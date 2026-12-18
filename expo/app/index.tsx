@@ -2,7 +2,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -11,11 +11,11 @@ import { Quiet } from "@/components/Quiet";
 import { EmptyState, HeaderActions, Meter } from "@/components/native";
 import { GlassButton } from "@/components/ui/GlassButton";
 import { useToast } from "@/components/ui/Toast";
-import { localUri, photosAvailable, pickFiles, pickPhotos } from "@/lib/device";
+import { libraryAvailable, photosAvailable, pickFiles, pickFolder, pickPhotos, thumbUri } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
-import { addPicked, behind, clearExamples, driveOnline, fileStep, runSummary, runSync, useStore } from "@/lib/store";
+import { addLibrary, addPicked, behind, clearExamples, driveOnline, refreshLibrary, runSummary, runSync, selectDrive, stepOn, targetDrive, useStore } from "@/lib/store";
 import { formatBytes, type Step, type VaultFile } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, radius, space, useThemeColors } from "@/lib/theme";
@@ -25,10 +25,11 @@ const isImage = (name: string) => /\.(jpe?g|png|heic|heif|gif|webp)$/i.test(name
 function Row({ file, step, onPress }: { file: VaultFile; step: Step; onPress: () => void }) {
   const c = useThemeColors();
   const state = step === "same" ? "backed up" : step === "changed" ? "changed, waiting" : "waiting";
+  const folder = file.path && file.path.includes("/") && !file.assetId ? file.path.slice(0, file.path.lastIndexOf("/")) : "";
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${file.name}, ${formatBytes(file.size)}, ${state}`}
+      accessibilityLabel={`${file.name}, ${state}`}
       onPress={onPress}
       className="min-h-[64px] flex-row items-center gap-item px-margin active:bg-secondary"
     >
@@ -36,8 +37,8 @@ function Row({ file, step, onPress }: { file: VaultFile; step: Step; onPress: ()
         className="items-center justify-center overflow-hidden bg-secondary"
         style={{ width: 40, height: 40, borderRadius: radius.control }}
       >
-        {file.uri && isImage(file.name) ? (
-          <Image source={{ uri: localUri(file.name, file.uri) }} style={{ width: 40, height: 40 }} contentFit="cover" transition={200} />
+        {file.uri && (file.assetId || isImage(file.name)) ? (
+          <Image source={{ uri: thumbUri(file) }} style={{ width: 40, height: 40 }} contentFit="cover" transition={200} />
         ) : (
           <SymbolView {...symbolProps(file.kind === "photo" ? "photo" : "doc")} size={22} tintColor={c.mutedForeground} />
         )}
@@ -47,7 +48,7 @@ function Row({ file, step, onPress }: { file: VaultFile; step: Step; onPress: ()
           {file.name}
         </Text>
         <Text className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18, fontVariant: ["tabular-nums"] }}>
-          {formatBytes(file.size)}
+          {folder ? folder : file.size ? formatBytes(file.size) : "Photo library"}
         </Text>
       </View>
       {step === "same" ? (
@@ -66,62 +67,79 @@ export default function VaultScreen() {
   const router = useRouter();
   const toast = useToast();
 
+  useEffect(refreshLibrary, []);
+
   const online = s.drives.filter(driveOnline);
+  const target = targetDrive(s);
   const rows = useMemo(() => {
     const order: Record<Step, number> = { new: 0, changed: 1, same: 2 };
-    const targets = online.length ? online : s.drives;
     return s.files
-      .map((file) => ({ file, step: fileStep(file, targets, s.encrypt) }))
+      .map((file) => ({ file, step: (target ? stepOn(file, target, s.encrypt) : "new") as Step }))
       .sort((a, b) => order[a.step] - order[b.step] || b.file.updatedAt - a.file.updatedAt);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s.files, s.drives, s.encrypt, online.length]);
+  }, [s.files, target, s.encrypt]);
   const waiting = rows.filter((r) => r.step !== "same").length;
 
   const bays: Bay[] = s.drives.map((d) => ({
     id: d.id,
     name: d.name,
+    selected: d.id === target?.id,
     light: !online.includes(d) ? "off" : behind(s, d) > 0 ? "waiting" : "ok",
   }));
 
-  const lastSync = Math.max(0, ...s.drives.map((d) => d.lastSyncAt ?? 0));
   const headline = s.sync
-    ? "Backing up"
+    ? `Backing up to ${target?.name ?? "the drive"}`
     : s.drives.length === 0
       ? "Add a drive to back up to"
-      : online.length === 0
+      : !target
         ? "Plug in a drive"
         : s.files.length === 0
           ? "Nothing to back up yet"
           : waiting > 0
-            ? `${plural(waiting, "file")} waiting`
-            : `All ${plural(s.files.length, "file")} backed up`;
+            ? `${plural(waiting, "file")} waiting for ${target.name}`
+            : `${target.name} has all ${plural(s.files.length, "file")}`;
   const detail = s.sync
     ? "Keep the drive plugged in."
-    : s.lastRun
+    : s.lastRun && s.lastRun.drive === target?.name
       ? runSummary(s.lastRun)
-      : lastSync
-        ? `Last backup ${when(lastSync)}`
+      : target?.lastSyncAt
+        ? `Last backup ${when(target.lastSyncAt)}`
         : s.drives.length === 0
           ? "A flash drive or hard drive, plugged into this iPhone."
-          : undefined;
+          : s.drives.length > 1
+            ? "One drive at a time. Tap a drive to choose it."
+            : undefined;
 
-  async function add(kind: "photos" | "files") {
+  const counted = (n: { added: number; changed: number; unchanged: number }) =>
+    [n.added ? `${n.added} added` : "", n.changed ? `${n.changed} changed` : "", n.unchanged ? `${n.unchanged} unchanged and skipped` : ""]
+      .filter(Boolean)
+      .join(", ");
+
+  async function add(kind: "photos" | "files" | "folder") {
     if (kind === "photos" && !photosAvailable) {
       toast.show({ message: "Photos can't be opened in this version of the app yet" });
       return;
     }
     try {
-      const picked = kind === "photos" ? await pickPhotos() : await pickFiles();
+      const picked = kind === "photos" ? await pickPhotos() : kind === "folder" ? await pickFolder() : await pickFiles();
       if (picked.length === 0) return;
-      const n = await addPicked(picked);
-      const parts = [
-        n.added ? `${n.added} added` : "",
-        n.changed ? `${n.changed} changed` : "",
-        n.unchanged ? `${n.unchanged} unchanged and skipped` : "",
-      ].filter(Boolean);
-      toast.show({ message: parts.join(", ") });
+      toast.show({ message: counted(await addPicked(picked)) });
     } catch {
       toast.show({ message: "Those couldn't be added. Try again." });
+    }
+  }
+
+  async function allPhotos() {
+    if (!libraryAvailable) {
+      toast.show({ message: "Your whole photo library can only be added on your iPhone" });
+      return;
+    }
+    try {
+      const result = await addLibrary();
+      if (!result.counts) toast.show({ message: "Allow access to all photos in Settings to back them up" });
+      else if (result.status === "limited") toast.show({ message: `${counted(result.counts) || "Nothing new"}. Only the photos you allowed; choose Full Access in Settings for the rest.` });
+      else toast.show({ message: counted(result.counts) || "No photos found" });
+    } catch {
+      toast.show({ message: "Your photos couldn't be read. Try again." });
     }
   }
 
@@ -140,7 +158,9 @@ export default function VaultScreen() {
             icon: "plus",
             label: "Add",
             menu: [
-              { label: "Photos", icon: "photo", onPress: () => add("photos") },
+              { label: "All photos", icon: "photo.on.rectangle", onPress: allPhotos },
+              { label: "Choose photos", icon: "photo", onPress: () => add("photos") },
+              { label: "A folder", icon: "folder", onPress: () => add("folder") },
               { label: "Files", icon: "doc", onPress: () => add("files") },
             ],
           },
@@ -150,11 +170,12 @@ export default function VaultScreen() {
       <FlatList
         data={rows}
         keyExtractor={(r) => r.file.id}
+        initialNumToRender={12}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ ...readable, flexGrow: 1, paddingBottom: insets.bottom + barHeight + space.pause }}
         ListHeaderComponent={
           <View className="px-margin pt-stack" style={{ paddingBottom: space.item }}>
-            <Enclosure bays={bays} busy={!!s.sync} headline={headline} detail={detail} />
+            <Enclosure bays={bays} busy={!!s.sync} headline={headline} detail={detail} onSelect={selectDrive} />
             {s.example ? (
               <View className="flex-row items-center justify-between pt-inset">
                 <Text className="flex-1 text-muted-foreground" style={{ fontSize: 15 }}>
@@ -171,13 +192,14 @@ export default function VaultScreen() {
           <View className="flex-1 justify-center gap-item px-margin pb-group">
             <EmptyState title="No files yet" description="Add the photos and files you want kept safe." />
             <View className="flex-row justify-center gap-item">
-              <Quiet label="Add photos" onPress={() => add("photos")} />
-              <Quiet label="Add files" onPress={() => add("files")} />
+              <Quiet label="All photos" onPress={allPhotos} />
+              <Quiet label="A folder" onPress={() => add("folder")} />
+              <Quiet label="Files" onPress={() => add("files")} />
             </View>
           </View>
         }
       />
-      {s.sync || s.drives.length === 0 || online.length === 0 || waiting > 0 ? (
+      {s.sync || !target || waiting > 0 ? (
         <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
           <LinearGradient
             pointerEvents="none"
@@ -200,7 +222,7 @@ export default function VaultScreen() {
                   valueText={`${s.sync.done} of ${s.sync.total} copies written`}
                 />
               </View>
-            ) : s.drives.length === 0 || online.length === 0 ? (
+            ) : !target ? (
               <GlassButton prominent fullWidth tint={c.primary} label={s.drives.length === 0 ? "Add a drive" : "Check drives"} onPress={() => router.push("/drives")} />
             ) : (
               <GlassButton prominent fullWidth tint={c.primary} systemImage="arrow.triangle.2.circlepath" label={`Back up ${plural(waiting, "file")}`} onPress={sync} />

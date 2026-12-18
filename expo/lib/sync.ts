@@ -14,7 +14,23 @@ export type VaultFile = {
   updatedAt: number;
   /** True when the copy on the drive must be encrypted. */
   sealed?: boolean;
+  /** Where the file sits on the drive, folders included ("Photos/IMG_1.HEIC"). Defaults to its name. */
+  path?: string;
+  /** Set for a photo or video that stays in the phone's photo library. */
+  assetId?: string;
 };
+
+export function filePath(file: Pick<VaultFile, "name" | "path">): string {
+  return file.path ?? file.name;
+}
+
+export const baseName = (path: string) => path.split("/").pop() ?? path;
+
+/** A backup goes to one drive at a time: the chosen one when it is plugged in, otherwise the first that is. */
+export function pickTarget<T extends { id: string }>(drives: readonly T[], selectedId: string | undefined, isOnline: (d: T) => boolean): T | null {
+  const online = drives.filter(isOnline);
+  return online.find((d) => d.id === selectedId) ?? online[0] ?? null;
+}
 
 export type Version = { savedAt: number; hash: string; size: number; path: string };
 export type Entry = { hash: string; size: number; syncedAt: number; versions: Version[]; sealed?: boolean; path?: string };
@@ -27,6 +43,8 @@ export interface Drive {
   copyIn(localUri: string, path: string, sealed?: boolean): Promise<void>;
   move(from: string, to: string): Promise<void>;
   remove(path: string): Promise<void>;
+  /** False when the phone's copy cannot be read right now (a photo that will not download, a deleted file). */
+  canRead?(localUri: string): Promise<boolean>;
 }
 
 export const MANIFEST_PATH = "_baykeep.json";
@@ -38,8 +56,8 @@ export type Step = "new" | "changed" | "same";
 /** Encrypted copies carry this ending on the drive, so nobody mistakes them for the readable file. */
 export const SEALED_SUFFIX = ".baykeep";
 
-export function diskName(file: Pick<VaultFile, "name" | "sealed">): string {
-  return file.sealed ? `${file.name}${SEALED_SUFFIX}` : file.name;
+export function diskName(file: Pick<VaultFile, "name" | "path" | "sealed">): string {
+  return file.sealed ? `${filePath(file)}${SEALED_SUFFIX}` : filePath(file);
 }
 
 export function planFile(entry: Entry | undefined, file: Pick<VaultFile, "hash" | "sealed">): Step {
@@ -51,10 +69,10 @@ export function planFile(entry: Entry | undefined, file: Pick<VaultFile, "hash" 
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** Older copies are plain files a person can browse: `_versions/<name>/2026-12-18 16.40.12 <name>`. */
-export function versionPath(name: string, savedAt: number): string {
+export function versionPath(path: string, savedAt: number): string {
   const d = new Date(savedAt);
   const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}.${pad(d.getMinutes())}.${pad(d.getSeconds())}`;
-  return `${VERSIONS_DIR}/${name}/${stamp} ${name}`;
+  return `${VERSIONS_DIR}/${path}/${stamp} ${baseName(path)}`;
 }
 
 export function parseManifest(text: string | null): Manifest {
@@ -67,7 +85,10 @@ export function parseManifest(text: string | null): Manifest {
   }
 }
 
-export type SyncResult = { manifest: Manifest; steps: Record<string, Step>; bytes: number };
+export type SyncResult = { manifest: Manifest; steps: Record<string, Step>; bytes: number; missing: string[] };
+
+/** New files are recorded in batches; a changed file is recorded at once, because its old copy has just moved. */
+const SAVE_EVERY = 25;
 
 export async function syncToDrive(
   files: readonly VaultFile[],
@@ -78,34 +99,57 @@ export async function syncToDrive(
   const now = options.now ?? Date.now;
   const manifest = parseManifest(await drive.readText(MANIFEST_PATH));
   const steps: Record<string, Step> = {};
+  const missing: string[] = [];
   let bytes = 0;
-
-  for (const file of files) {
-    const entry = manifest[file.name];
-    const step = planFile(entry, file);
-    steps[file.id] = step;
-    options.onFile?.(file, step);
-    // Same data as last time: nothing is written.
-    if (step === "same") continue;
-
-    let versions = entry?.versions ?? [];
-    if (entry) {
-      // The copy on the drive becomes an older version before the new data replaces it.
-      const current = entry.path ?? file.name;
-      const path = versionPath(current, entry.syncedAt);
-      await drive.move(current, path);
-      versions = [{ savedAt: entry.syncedAt, hash: entry.hash, size: entry.size, path }, ...versions];
-      for (const old of versions.slice(keep)) await drive.remove(old.path);
-      versions = versions.slice(0, keep);
-    }
-    const path = diskName(file);
-    await drive.copyIn(file.uri, path, file.sealed);
-    bytes += file.size;
-    manifest[file.name] = { hash: file.hash, size: file.size, syncedAt: now(), versions, sealed: !!file.sealed, path };
-    // Saved after every file, so an unplugged cable never loses track of what is already there.
+  let unsaved = 0;
+  const save = async () => {
+    unsaved = 0;
     await drive.writeText(MANIFEST_PATH, JSON.stringify(manifest));
+  };
+
+  try {
+    for (const file of files) {
+      const key = filePath(file);
+      const entry = manifest[key];
+      const step = planFile(entry, file);
+      // Same data as last time: nothing is written.
+      if (step === "same") {
+        steps[file.id] = step;
+        options.onFile?.(file, step);
+        continue;
+      }
+      // Checked before the drive is touched, so one unreadable file never disturbs what is already backed up.
+      if (drive.canRead && !(await drive.canRead(file.uri))) {
+        missing.push(file.id);
+        continue;
+      }
+      steps[file.id] = step;
+      options.onFile?.(file, step);
+
+      let versions = entry?.versions ?? [];
+      if (entry) {
+        // The copy on the drive becomes an older version before the new data replaces it.
+        const current = entry.path ?? key;
+        const path = versionPath(current, entry.syncedAt);
+        await drive.move(current, path);
+        versions = [{ savedAt: entry.syncedAt, hash: entry.hash, size: entry.size, path }, ...versions];
+        for (const old of versions.slice(keep)) await drive.remove(old.path);
+        versions = versions.slice(0, keep);
+      }
+      const path = diskName(file);
+      await drive.copyIn(file.uri, path, file.sealed);
+      bytes += file.size;
+      manifest[key] = { hash: file.hash, size: file.size, syncedAt: now(), versions, sealed: !!file.sealed, path };
+      unsaved++;
+      if (entry || unsaved >= SAVE_EVERY) await save();
+    }
+  } catch (error) {
+    // An unplugged cable: record what did get written before giving up.
+    if (unsaved > 0) await save().catch(() => {});
+    throw error;
   }
-  return { manifest, steps, bytes };
+  if (unsaved > 0) await save();
+  return { manifest, steps, bytes, missing };
 }
 
 /** A drive that lives in memory: the practice drive, and the tests. */

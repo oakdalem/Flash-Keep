@@ -10,7 +10,7 @@ import { restore } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
 import { driveOnline, removeFile, stepOn, useStore, type DriveLink } from "@/lib/store";
-import { formatBytes } from "@/lib/sync";
+import { filePath, formatBytes } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, radius, space, useThemeColors } from "@/lib/theme";
 
@@ -66,7 +66,7 @@ export default function FileScreen() {
             {file.name}
           </Text>
           <Text className="text-muted-foreground" style={{ fontSize: 15, fontVariant: ["tabular-nums"] }}>
-            {formatBytes(file.size)}
+            {file.assetId ? "In your photo library" : file.path && file.path.includes("/") ? `${file.path.slice(0, file.path.lastIndexOf("/"))} · ${formatBytes(file.size)}` : formatBytes(file.size)}
           </Text>
         </View>
       </View>
@@ -78,7 +78,7 @@ export default function FileScreen() {
       ) : null}
 
       {s.drives.map((drive) => {
-        const entry = drive.manifest[file.name];
+        const entry = drive.manifest[filePath(file)];
         const step = stepOn(file, drive, s.encrypt);
         const canRestore = drive.kind === "folder" && driveOnline(drive);
         const status = !entry ? "Not on this drive yet" : step === "same" ? `Backed up ${when(entry.syncedAt)}` : "An earlier copy is here; the new one is waiting";
@@ -93,7 +93,7 @@ export default function FileScreen() {
             ) : null}
             {entry && canRestore ? (
               <View className="items-start pt-item">
-                <Quiet label="Save a readable copy" onPress={() => bringBack(drive, entry.path ?? file.name, !!entry.sealed)} />
+                <Quiet label="Save a readable copy" onPress={() => bringBack(drive, entry.path ?? filePath(file), !!entry.sealed)} />
               </View>
             ) : null}
             {entry && entry.versions.length > 0 ? (
@@ -107,12 +107,12 @@ export default function FileScreen() {
                     <Pressable
                       disabled={!canRestore}
                       accessibilityRole={canRestore ? "button" : undefined}
-                      accessibilityLabel={`Copy from ${when(v.savedAt)}, ${formatBytes(v.size)}${canRestore ? ", save a readable copy" : ""}`}
+                      accessibilityLabel={`Copy from ${when(v.savedAt)}${canRestore ? ", save a readable copy" : ""}`}
                       onPress={() => bringBack(drive, v.path, !!entry.sealed)}
                       className="min-h-[44px] flex-row items-center justify-between gap-item active:opacity-60"
                     >
                       <Text className="flex-1 text-foreground" style={{ fontSize: 17 }}>{when(v.savedAt)}</Text>
-                      <Text className="text-muted-foreground" style={{ fontSize: 15, fontVariant: ["tabular-nums"] }}>{formatBytes(v.size)}</Text>
+                      <Text className="text-muted-foreground" style={{ fontSize: 15, fontVariant: ["tabular-nums"] }}>{v.size ? formatBytes(v.size) : ""}</Text>
                       {canRestore ? <SymbolView {...symbolProps("arrow.down")} size={18} tintColor={c.accent} /> : null}
                     </Pressable>
                   </Fragment>

@@ -32,12 +32,19 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Baykeep opens your photo library so you can pick the photos and videos to back up to your drives.",
+          "photosPermission": "Baykeep reads your photo library so every photo and video can be backed up to your drive.",
           "cameraPermission": false,
           "microphonePermission": false
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Baykeep reads your photo library so every photo and video can be backed up to your drive.",
+          "savePhotosPermission": false
+        }
+      ]
     ],
     "android": {
       "package": "app.p492d3263277848d09cc61a9ad5686c2e"

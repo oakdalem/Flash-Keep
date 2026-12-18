@@ -1,10 +1,10 @@
 import { useEffect } from "react";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 
 import { innerRadius, radius, space, useAppColorScheme, useThemeColors } from "@/lib/theme";
 
-export type Bay = { id: string; name: string; light: "ok" | "waiting" | "off" };
+export type Bay = { id: string; name: string; light: "ok" | "waiting" | "off"; selected: boolean };
 
 const INSET = space.item;
 
@@ -31,14 +31,12 @@ function Led({ light, busy }: { light: Bay["light"]; busy: boolean }) {
 }
 
 /** The front of a drive enclosure: one bay per drive, its light saying whether that drive is up to date. */
-export function Enclosure({ bays, busy, headline, detail }: { bays: Bay[]; busy: boolean; headline: string; detail?: string }) {
+export function Enclosure({ bays, busy, headline, detail, onSelect }: { bays: Bay[]; busy: boolean; headline: string; detail?: string; onSelect: (id: string) => void }) {
   const c = useThemeColors();
   const dark = useAppColorScheme() === "dark";
   const describe = (b: Bay) => `${b.name}: ${b.light === "ok" ? "up to date" : b.light === "waiting" ? "waiting for files" : "not plugged in"}`;
   return (
     <View
-      accessible
-      accessibilityLabel={`${headline}. ${detail ?? ""} ${bays.map(describe).join(". ")}`}
       style={{
         backgroundColor: c.enclosure,
         borderRadius: radius.card,
@@ -53,27 +51,36 @@ export function Enclosure({ bays, busy, headline, detail }: { bays: Bay[]; busy:
       }}
     >
       {bays.length > 0 ? (
-        <View style={{ flexDirection: "row", gap: space.stack }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.stack }}>
           {bays.map((bay, i) => (
-            <View
+            <Pressable
               key={bay.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: bay.selected }}
+              accessibilityLabel={`${describe(bay)}${bay.selected ? ", the next backup goes here" : ""}`}
+              disabled={busy}
+              onPress={() => onSelect(bay.id)}
+              className="active:opacity-70"
               style={{
-                flex: 1,
+                flexGrow: 1,
+                flexBasis: "30%",
                 minHeight: 76,
                 justifyContent: "space-between",
                 backgroundColor: c.tray,
                 borderRadius: innerRadius(radius.card, INSET),
+                borderWidth: 1.5,
+                borderColor: bay.selected ? c.led : c.tray,
                 padding: 10,
               }}
             >
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                <Led light={bay.light} busy={busy} />
+                <Led light={bay.light} busy={busy && bay.selected} />
                 <Text style={{ fontSize: 13, color: c.onEnclosureMuted, fontVariant: ["tabular-nums"] }}>{i + 1}</Text>
               </View>
-              <Text numberOfLines={1} style={{ fontSize: 13, color: c.onEnclosure, opacity: bay.light === "off" ? 0.6 : 1 }}>
+              <Text numberOfLines={1} style={{ fontSize: 13, color: c.onEnclosure, opacity: bay.selected ? 1 : 0.6 }}>
                 {bay.name}
               </Text>
-            </View>
+            </Pressable>
           ))}
         </View>
       ) : null}

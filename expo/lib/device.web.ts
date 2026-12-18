@@ -7,17 +7,19 @@ async function fingerprint(file) {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function choose(accept, kind) {
+function choose(accept, kind, folder) {
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
     input.multiple = true;
     if (accept) input.accept = accept;
+    if (folder) input.webkitdirectory = true;
     input.onchange = async () => {
       const out = [];
       for (const file of Array.from(input.files ?? [])) {
         out.push({
           name: file.name,
+          path: folder && file.webkitRelativePath ? file.webkitRelativePath : kind === "photo" ? `Photos/${file.name}` : file.name,
           sourceUri: URL.createObjectURL(file),
           size: file.size,
           hash: await fingerprint(file),
@@ -33,8 +35,18 @@ function choose(accept, kind) {
 
 export const pickFiles = () => choose("", undefined);
 export const pickPhotos = () => choose("image/*,video/*", "photo");
+export const pickFolder = () => choose("", undefined, true);
+export const libraryAvailable = false;
+export const scanLibrary = async () => ({ status: "unavailable", items: [] });
+export const importKey = async (text) => {
+  const hex = text.replace(/[^0-9a-fA-F]/g, "").toLowerCase();
+  if (hex.length !== 64) return false;
+  localStorage.setItem("baykeep.key", hex);
+  return true;
+};
 export const keepLocal = async (picked) => picked.sourceUri;
-export const localUri = (_name, storedUri) => storedUri;
+export const localUri = (file) => file.uri;
+export const thumbUri = (file) => file.uri;
 export const forgetLocal = () => {};
 export const pickDrive = async () => null;
 export const driveReachable = () => false;

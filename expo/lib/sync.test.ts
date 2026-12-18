@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { MANIFEST_PATH, memoryDrive, parseManifest, syncToDrive, type VaultFile } from "./sync";
+import { MANIFEST_PATH, memoryDrive, parseManifest, pickTarget, syncToDrive, type VaultFile } from "./sync";
 
 const file = (name: string, hash: string): VaultFile => ({
   id: name, name, kind: "file", size: 100, hash, uri: `local:${hash}`, addedAt: 0, updatedAt: 0,
@@ -61,4 +61,36 @@ test("each drive is tracked on its own, so a drive that was unplugged catches up
   await syncToDrive([file("a.pdf", "h1")], a);
   expect((await syncToDrive([file("a.pdf", "h1"), file("b.jpg", "h2")], a)).steps).toEqual({ "a.pdf": "same", "b.jpg": "new" });
   expect((await syncToDrive([file("a.pdf", "h1"), file("b.jpg", "h2")], b)).steps).toEqual({ "a.pdf": "new", "b.jpg": "new" });
+});
+
+test("a backup goes to one drive at a time", () => {
+  const drives = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  const all = () => true;
+  expect(pickTarget(drives, "b", all)).toEqual({ id: "b" });
+  expect(pickTarget(drives, undefined, all)).toEqual({ id: "a" });
+  // The chosen drive is unplugged: the one that is plugged in is used instead.
+  expect(pickTarget(drives, "b", (d) => d.id === "c")).toEqual({ id: "c" });
+  expect(pickTarget(drives, "b", () => false)).toBeNull();
+});
+
+test("files in folders keep their folder on the drive, and their older copies beside them", async () => {
+  const drive = memoryDrive();
+  const inFolder = (hash: string) => ({ ...file("a.pdf", hash), path: "Taxes/2025/a.pdf" });
+  await syncToDrive([inFolder("h1")], drive, { now: () => 1000 });
+  expect(drive.files.has("Taxes/2025/a.pdf")).toBe(true);
+  const result = await syncToDrive([inFolder("h2")], drive, { now: () => 2000 });
+  const version = result.manifest["Taxes/2025/a.pdf"].versions[0].path;
+  expect(version.startsWith("_versions/Taxes/2025/a.pdf/")).toBe(true);
+  expect(version.endsWith(" a.pdf")).toBe(true);
+});
+
+test("a file the phone cannot read is left out and the copy on the drive is untouched", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([file("a.pdf", "h1")], drive);
+  const picky = { ...drive, canRead: async (uri: string) => uri !== "local:h2" };
+  const result = await syncToDrive([file("a.pdf", "h2"), file("b.jpg", "h3")], picky);
+  expect(result.missing).toEqual(["a.pdf"]);
+  expect(result.steps).toEqual({ "b.jpg": "new" });
+  expect(drive.files.get("a.pdf")).toBe("local:h1");
+  expect(result.manifest["a.pdf"].versions).toHaveLength(0);
 });

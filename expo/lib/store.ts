@@ -4,7 +4,11 @@ import { useSyncExternalStore } from "react";
 import * as device from "./device";
 import {
   DEFAULT_KEEP,
+  MANIFEST_PATH,
+  filePath,
   memoryDrive,
+  parseManifest,
+  pickTarget,
   planFile,
   syncToDrive,
   versionPath,
@@ -24,7 +28,7 @@ export type DriveLink = {
   lastSyncAt?: number;
 };
 
-export type Run = { at: number; written: number; updated: number; skipped: number; failed?: "drive" | "encryption" };
+export type Run = { at: number; written: number; updated: number; skipped: number; failed?: "drive" | "encryption"; missing?: number; drive?: string };
 
 export type State = {
   files: VaultFile[];
@@ -33,6 +37,10 @@ export type State = {
   keep: number;
   /** Copies on the drives are locked with the phone's key. */
   encrypt: boolean;
+  /** The drive the next backup goes to; one drive at a time. */
+  selected?: string;
+  /** True once the whole photo library has been added, so new photos are picked up on opening. */
+  library?: boolean;
   /** True while the app still shows its example files and drive. */
   example: boolean;
   sync: { name: string; done: number; total: number } | null;
@@ -104,13 +112,18 @@ let state: State = {
 
 const listeners = new Set<() => void>();
 let hydrated = false;
+let saving: ReturnType<typeof setTimeout> | undefined;
 
 function set(patch: Partial<State>) {
   state = { ...state, ...patch };
   listeners.forEach((l) => l());
-  if (!hydrated) return;
-  const { sync: _sync, lastRun: _lastRun, ...saved } = state;
-  AsyncStorage.setItem(KEY, JSON.stringify(saved)).catch(() => {});
+  // Progress ticks are not worth saving, and a big library is not written out on every one of them.
+  if (!hydrated || Object.keys(patch).every((k) => k === "sync")) return;
+  clearTimeout(saving);
+  saving = setTimeout(() => {
+    const { sync: _sync, lastRun: _lastRun, ...saved } = state;
+    AsyncStorage.setItem(KEY, JSON.stringify(saved)).catch(() => {});
+  }, 300);
 }
 
 AsyncStorage.getItem(KEY)
@@ -138,24 +151,28 @@ export function driveOnline(d: DriveLink): boolean {
   return d.kind === "practice" || device.driveReachable(d.uri);
 }
 
+/** The one drive the next backup goes to. */
+export function targetDrive(s: Pick<State, "drives" | "selected">): DriveLink | null {
+  return pickTarget(s.drives, s.selected, driveOnline);
+}
+
+export function selectDrive(id: string) {
+  set({ selected: id });
+}
+
 export function stepOn(file: VaultFile, drive: DriveLink, encrypt: boolean): Step {
-  return planFile(drive.manifest[file.name], { hash: file.hash, sealed: encrypt });
+  return planFile(drive.manifest[filePath(file)], { hash: file.hash, sealed: encrypt });
 }
 
 /** How many files a drive still needs. */
 export function behind(s: Pick<State, "files" | "encrypt">, drive: DriveLink): number {
-  return s.files.filter((f) => stepOn(f, drive, s.encrypt) !== "same").length;
-}
-
-/** What a sync to these drives would do with a file: the most work any of them needs. */
-export function fileStep(file: VaultFile, drives: readonly DriveLink[], encrypt: boolean): Step {
-  const steps = drives.map((d) => stepOn(file, d, encrypt));
-  if (steps.length === 0 || steps.includes("new")) return "new";
-  return steps.includes("changed") ? "changed" : "same";
+  let n = 0;
+  for (const f of s.files) if (stepOn(f, drive, s.encrypt) !== "same") n++;
+  return n;
 }
 
 function dropExamples(): Partial<State> {
-  return state.example ? { files: [], drives: [], log: [], example: false, lastRun: null } : {};
+  return state.example ? { files: [], drives: [], log: [], example: false, lastRun: null, selected: undefined } : {};
 }
 
 export function clearExamples() {
@@ -164,37 +181,54 @@ export function clearExamples() {
 
 export async function addPicked(picked: device.Picked[]) {
   const base = { ...state, ...dropExamples() };
-  const files = [...base.files];
+  const byPath = new Map(base.files.map((f) => [filePath(f), f]));
+  const fresh: VaultFile[] = [];
+  const replaced = new Map<string, VaultFile>();
   const counts = { added: 0, changed: 0, unchanged: 0 };
   for (const p of picked) {
-    const at = files.findIndex((f) => f.name === p.name);
-    if (at >= 0 && files[at].hash === p.hash) {
+    const old = byPath.get(p.path);
+    if (old && old.hash === p.hash) {
       counts.unchanged++;
       continue;
     }
     const uri = await device.keepLocal(p);
     const now = Date.now();
-    if (at >= 0) {
-      files.splice(at, 1);
-      files.unshift({ ...base.files[at], size: p.size, hash: p.hash, uri, updatedAt: now });
+    if (old) {
+      replaced.set(old.id, { ...old, size: p.size, hash: p.hash, uri, updatedAt: now, assetId: p.assetId });
       counts.changed++;
     } else {
-      files.unshift({ id: uid(), name: p.name, kind: p.kind, size: p.size, hash: p.hash, uri, addedAt: now, updatedAt: now });
+      const file: VaultFile = { id: uid(), name: p.name, path: p.path, kind: p.kind, size: p.size, hash: p.hash, uri, addedAt: now, updatedAt: now, assetId: p.assetId };
+      fresh.push(file);
+      byPath.set(p.path, file);
       counts.added++;
     }
   }
-  set({ ...dropExamples(), files });
+  set({ ...dropExamples(), files: [...fresh.reverse(), ...base.files.map((f) => replaced.get(f.id) ?? f)] });
   return counts;
 }
 
-/** Takes a file out of the app; copies already on the DAS stay there. Returns a way to put it back. */
+/** Adds every photo and video in the phone's library. `ask` false only looks when access was already given. */
+export async function addLibrary(ask = true) {
+  const scan = await device.scanLibrary(ask);
+  if (scan.status === "denied" || scan.status === "unavailable") return { status: scan.status, counts: null };
+  const counts = await addPicked(scan.items);
+  set({ library: true });
+  return { status: scan.status, counts };
+}
+
+/** On opening the app: photos taken since last time join the backup without being asked for. */
+export function refreshLibrary() {
+  if (state.library && !state.example && !state.sync) addLibrary(false).catch(() => {});
+}
+
+/** Takes a file out of the app; copies already on a drive stay there. Returns a way to put it back. */
 export function removeFile(id: string): () => void {
   const at = state.files.findIndex((f) => f.id === id);
   if (at < 0) return () => {};
   const file = state.files[at];
   set({ files: state.files.filter((f) => f.id !== id) });
-  // The phone's copy is deleted a little later, so Undo still has it.
-  const timer = setTimeout(() => device.forgetLocal(file.name), 8000);
+  // The phone's copy is deleted a little later, so Undo still has it. A library photo is never deleted.
+  const timer = file.assetId ? undefined : setTimeout(() => device.forgetLocal(filePath(file)), 8000);
   return () => {
     clearTimeout(timer);
     const files = [...state.files];
@@ -203,21 +237,27 @@ export function removeFile(id: string): () => void {
   };
 }
 
-/** Lets the person choose a folder on the DAS. `replace` re-links a drive that is no longer reachable. */
+/** Lets the person choose a folder on a drive. `replace` re-links a drive that is no longer found. */
 export async function chooseDrive(replace?: string): Promise<boolean> {
   let link: DriveLink;
   if (device.foldersAvailable) {
     const picked = await device.pickDrive();
     if (!picked) return false;
-    link = { id: uid(), name: picked.name, kind: "folder", uri: picked.uri, manifest: {} };
+    // A drive that already holds a backup keeps its record of what is on it.
+    let manifest = {};
+    try {
+      manifest = parseManifest(await device.openDrive(picked.uri, null).readText(MANIFEST_PATH));
+    } catch {}
+    link = { id: uid(), name: picked.name, kind: "folder", uri: picked.uri, manifest };
   } else {
-    link = { id: uid(), name: "Practice drive", kind: "practice", uri: "", manifest: {} };
+    const n = (state.example ? [] : state.drives).filter((d) => d.kind === "practice").length + 1;
+    link = { id: uid(), name: `Practice drive ${n}`, kind: "practice", uri: "", manifest: {} };
   }
   const drives = (state.example ? [] : state.drives).slice();
   const at = replace ? drives.findIndex((d) => d.id === replace) : -1;
   if (at >= 0) drives[at] = { ...drives[at], uri: link.uri, name: link.name };
   else drives.push(link);
-  set({ ...dropExamples(), drives });
+  set({ ...dropExamples(), drives, selected: at >= 0 ? drives[at].id : link.id });
   return true;
 }
 
@@ -235,53 +275,58 @@ export function setEncrypt(encrypt: boolean) {
   set({ encrypt });
 }
 
+/** Backs up to one drive: the chosen one. Only new and changed files are written. */
 export async function runSync(): Promise<Run | null> {
   if (state.sync) return null;
-  const targets = state.drives.filter(driveOnline);
-  if (targets.length === 0) return null;
+  const target = targetDrive(state);
+  if (!target) return null;
   const encrypt = state.encrypt;
-  const files = state.files.map((f) => ({ ...f, sealed: encrypt, uri: f.uri ? device.localUri(f.name, f.uri) : "" }));
-  const total = targets.reduce((n, d) => n + files.filter((f) => planFile(d.manifest[f.name], f) !== "same").length, 0);
-  const rank: Record<Step, number> = { same: 0, changed: 1, new: 2 };
-  const worst: Record<string, Step> = {};
+  const files = state.files.map((f) => ({ ...f, sealed: encrypt, uri: f.uri || f.assetId ? device.localUri(f) : "" }));
+  const total = files.filter((f) => planFile(target.manifest[filePath(f)], f) !== "same").length;
+  let steps: Step[] = [];
+  let missing = 0;
   let done = 0;
   let failed: Run["failed"];
   set({ sync: { name: "", done: 0, total } });
 
   let key: device.Key | null = null;
-  const real = targets.some((t) => t.kind === "folder");
-  if (encrypt && real) {
+  if (encrypt && target.kind === "folder") {
     key = await device.encryptionKey().catch(() => null);
     if (!key) failed = "encryption";
   }
 
   if (!failed) {
-    for (const target of targets) {
+    const seen: Step[] = [];
+    try {
+      const drive: Drive = target.kind === "folder" ? device.openDrive(target.uri, key) : memoryDrive(target.manifest, 450);
+      const result = await syncToDrive(files, drive, {
+        keep: state.keep,
+        onFile: (file, step) => {
+          seen.push(step);
+          if (step !== "same") set({ sync: { name: file.name, done: done++, total } });
+        },
+      });
+      missing = result.missing.length;
+      set({ drives: state.drives.map((d) => (d.id === target.id ? { ...d, manifest: result.manifest, lastSyncAt: Date.now() } : d)) });
+    } catch {
+      failed = "drive";
+      // What was written before the drive went away is on record there; read it back so the app agrees.
       try {
-        const drive: Drive = target.kind === "folder" ? device.openDrive(target.uri, key) : memoryDrive(target.manifest, 450);
-        const result = await syncToDrive(files, drive, {
-          keep: state.keep,
-          onFile: (file, step) => {
-            if (!worst[file.id] || rank[step] > rank[worst[file.id]]) worst[file.id] = step;
-            if (step !== "same") set({ sync: { name: file.name, done: done++, total } });
-          },
-        });
-        set({
-          drives: state.drives.map((d) => (d.id === target.id ? { ...d, manifest: result.manifest, lastSyncAt: Date.now() } : d)),
-        });
-      } catch {
-        failed = "drive";
-      }
+        const manifest = parseManifest(await device.openDrive(target.uri, null).readText(MANIFEST_PATH));
+        set({ drives: state.drives.map((d) => (d.id === target.id ? { ...d, manifest } : d)) });
+      } catch {}
     }
+    steps = seen;
   }
 
-  const steps = Object.values(worst);
   const run: Run = {
     at: Date.now(),
     written: steps.filter((s) => s === "new").length,
     updated: steps.filter((s) => s === "changed").length,
     skipped: steps.filter((s) => s === "same").length,
     failed,
+    missing: missing || undefined,
+    drive: target.name,
   };
   set({ sync: null, lastRun: run, log: [run, ...state.log].slice(0, 30) });
   return run;
@@ -293,7 +338,8 @@ export function runSummary(run: Run): string {
     run.written ? `${run.written} new` : "",
     run.updated ? `${run.updated} changed` : "",
     run.skipped ? `${run.skipped} unchanged and skipped` : "",
+    run.missing ? `${run.missing} couldn't be read from this phone` : "",
   ].filter(Boolean);
   const text = parts.length ? parts.join(", ") : "Nothing to write";
-  return run.failed ? `A drive stopped responding. ${text}.` : `${text}.`;
+  return run.failed ? `The drive stopped responding. ${text}.` : `${text}.`;
 }

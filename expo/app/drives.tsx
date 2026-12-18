@@ -1,14 +1,18 @@
+import { useRouter } from "expo-router";
+import { SymbolView } from "expo-symbols";
 import { useState } from "react";
-import { Platform, ScrollView, Text, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Quiet } from "@/components/Quiet";
 import { Stepper, Toggle } from "@/components/native";
+import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
-import { encryptionAvailable, foldersAvailable, recoveryKey } from "@/lib/device";
+import { encryptionAvailable, foldersAvailable, importKey, recoveryKey } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
 import { behind, chooseDrive, clearExamples, driveOnline, removeDrive, runSummary, setEncrypt, setKeep, useStore } from "@/lib/store";
+import { symbolProps } from "@/lib/symbols";
 import { hairline, space, useThemeColors } from "@/lib/theme";
 
 function Heading({ children }: { children: string }) {
@@ -25,6 +29,22 @@ export default function DrivesScreen() {
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const [key, setKey] = useState<string | null>(null);
+  const [entering, setEntering] = useState(false);
+  const [typed, setTyped] = useState("");
+  const router = useRouter();
+
+  async function useTyped() {
+    try {
+      if (await importKey(typed)) {
+        setEntering(false);
+        setTyped("");
+        setKey(null);
+        toast.show({ message: "This phone now uses that key", symbol: "checkmark.circle" });
+      } else toast.show({ message: "That isn't a whole key: it has 64 letters and numbers" });
+    } catch {
+      toast.show({ message: "The key couldn't be saved. Try again." });
+    }
+  }
 
   async function add(replace?: string) {
     try {
@@ -47,13 +67,15 @@ export default function DrivesScreen() {
   const line = <View style={{ height: hairline, backgroundColor: c.border }} />;
 
   return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
     <ScrollView
       className="flex-1 bg-background"
       contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ ...readable, paddingHorizontal: space.margin, paddingBottom: insets.bottom + space.group }}
     >
       <Text className="pt-stack text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
-        Every drive gets its own full copy of your backup. Plug one in, choose a folder on it once, and it catches up each time you back up.
+        A backup goes to one drive at a time: the one you choose on the first screen. Each drive holds its own full copy and only receives what is new or changed since it was last plugged in.
       </Text>
 
       <View className="pt-inset">
@@ -70,10 +92,18 @@ export default function DrivesScreen() {
             <View key={drive.id}>
               {i > 0 ? line : null}
               <View className="min-h-[64px] flex-row items-center gap-item py-stack">
-                <View className="flex-1 gap-[2px]">
-                  <Text className="text-foreground" style={{ fontSize: 17, lineHeight: 22 }}>{drive.name}</Text>
-                  <Text style={{ fontSize: 15, lineHeight: 20, color: status === "Up to date" ? c.accent : online ? c.waiting : c.mutedForeground }}>{status}</Text>
-                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${drive.name}, ${status}, see what is on it`}
+                  onPress={() => router.push(`/drive/${drive.id}`)}
+                  className="min-h-[44px] flex-1 flex-row items-center gap-stack active:opacity-60"
+                >
+                  <View className="flex-1 gap-[2px]">
+                    <Text className="text-foreground" style={{ fontSize: 17, lineHeight: 22 }}>{drive.name}</Text>
+                    <Text style={{ fontSize: 15, lineHeight: 20, color: status === "Up to date" ? c.accent : online ? c.waiting : c.mutedForeground }}>{status}</Text>
+                  </View>
+                  <SymbolView {...symbolProps("chevron.right")} size={16} tintColor={c.mutedForeground} />
+                </Pressable>
                 {drive.kind === "folder" && !online ? <Quiet label="Find it" onPress={() => add(drive.id)} /> : null}
                 <Quiet
                   destructive
@@ -137,8 +167,32 @@ export default function DrivesScreen() {
             </View>
           )}
           <Text className="pt-stack text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>
-            Write this key down and keep it somewhere safe. Without it, the encrypted copies cannot be opened by anyone.
+            Write this key down and keep it somewhere safe, away from the drives. Without it, the encrypted copies cannot be opened by anyone. On a new phone, enter it below before adding your drives.
           </Text>
+          {entering ? (
+            <View className="gap-stack pt-inset">
+              <Input
+                value={typed}
+                onChangeText={setTyped}
+                placeholder="Recovery key"
+                autoCapitalize="characters"
+                autoCorrect={false}
+                multiline
+                accessibilityLabel="Recovery key"
+              />
+              <Text style={{ fontSize: 13, lineHeight: 18, color: c.waiting }}>
+                This replaces this phone's own key. Copies made with the key it has now can only be opened with that one, so write it down first.
+              </Text>
+              <View className="flex-row gap-stack">
+                <Quiet label="Use this key" onPress={useTyped} />
+                <Quiet label="Cancel" onPress={() => { setEntering(false); setTyped(""); }} />
+              </View>
+            </View>
+          ) : (
+            <View className="items-start pt-item">
+              <Quiet label="Enter a key from another phone" onPress={() => setEntering(true)} />
+            </View>
+          )}
         </View>
       ) : null}
 
@@ -161,5 +215,6 @@ export default function DrivesScreen() {
         BAYKEEP
       </Text>
     </ScrollView>
+    </KeyboardAvoidingView>
   );
 }

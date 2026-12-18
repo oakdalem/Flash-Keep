@@ -4,6 +4,7 @@ import type * as CryptoModule from "expo-crypto";
 import { Directory, File, FileMode, Paths } from "expo-file-system";
 import type * as ImagePickerModule from "expo-image-picker";
 
+import type * as MediaLibraryModule from "expo-media-library/legacy";
 import type * as SecureStoreModule from "expo-secure-store";
 
 import type { Drive } from "./sync";
@@ -12,6 +13,13 @@ const Crypto: typeof CryptoModule | null = requireOptionalNativeModule("ExpoCryp
 const SecureStore: typeof SecureStoreModule | null = requireOptionalNativeModule("ExpoSecureStore")
   ? require("expo-secure-store")
   : null;
+
+const MediaLibrary: typeof MediaLibraryModule | null = requireOptionalNativeModule("ExpoMediaLibrary")
+  ? require("expo-media-library/legacy")
+  : null;
+
+/** False where the whole photo library cannot be read. */
+export const libraryAvailable = MediaLibrary !== null;
 
 /** False where this version of the app cannot encrypt yet. */
 export const encryptionAvailable = Crypto !== null && SecureStore !== null;
@@ -31,6 +39,15 @@ export async function encryptionKey(create = true): Promise<Key | null> {
   const key = await Crypto.AESEncryptionKey.generate(256);
   await SecureStore.setItemAsync(KEY_NAME, await key.encoded("hex"));
   return key;
+}
+
+/** Replaces this phone's key with one written down earlier. False when the text is not a whole key. */
+export async function importKey(text: string): Promise<boolean> {
+  if (!Crypto || !SecureStore) return false;
+  const hex = text.replace(/[^0-9a-fA-F]/g, "").toLowerCase();
+  if (hex.length !== 64) return false;
+  await SecureStore.setItemAsync(KEY_NAME, hex);
+  return true;
 }
 
 /** The key in groups of four, for writing down. */
@@ -94,7 +111,7 @@ export async function restore(options: { driveUri: string; path: string; sealed:
     return "canceled";
   }
   const source = new File(new Directory(options.driveUri), ...options.path.split("/"));
-  const dest = new File(folder, options.name);
+  const dest = new File(folder, options.name.split("/").pop() ?? options.name);
   if (!options.sealed) {
     await source.copy(dest, { overwrite: true });
     return "done";
@@ -118,7 +135,7 @@ const ImagePicker: typeof ImagePickerModule | null = requireOptionalNativeModule
   ? require("expo-image-picker")
   : null;
 
-export type Picked = { name: string; sourceUri: string; size: number; hash: string; kind: "photo" | "file" };
+export type Picked = { name: string; path: string; sourceUri: string; size: number; hash: string; kind: "photo" | "file"; assetId?: string };
 
 /** False where the phone's photo library cannot be opened yet. */
 export const photosAvailable = ImagePicker !== null;
@@ -131,17 +148,61 @@ function vaultDir(): Directory {
   return dir;
 }
 
-function describe(file: File, name: string, kind: Picked["kind"]): Picked {
-  const info = file.info({ md5: true });
-  return { name, sourceUri: file.uri, size: info.size ?? 0, hash: info.md5 ?? `${info.size}-${info.modificationTime}`, kind };
+function vaultFile(path: string): File {
+  const file = new File(vaultDir(), ...path.split("/"));
+  const parent = file.parentDirectory;
+  if (!parent.exists) parent.create({ intermediates: true, idempotent: true });
+  return file;
 }
 
 const isPhoto = (name: string) => /\.(jpe?g|png|heic|heif|gif|webp|tiff?|raw|dng|mov|mp4|m4v)$/i.test(name);
 
+function plain(name: string): string {
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
+}
+
+function describe(file: File, path: string): Picked {
+  const info = file.info({ md5: true });
+  const name = path.split("/").pop() ?? path;
+  return {
+    name,
+    path,
+    sourceUri: file.uri,
+    size: info.size ?? 0,
+    hash: info.md5 ?? `${info.size}-${info.modificationTime}`,
+    kind: isPhoto(name) ? "photo" : "file",
+  };
+}
+
 export async function pickFiles(): Promise<Picked[]> {
   const picked = await File.pickFileAsync({ multipleFiles: true });
   if (picked.canceled) return [];
-  return picked.result.map((f) => describe(f, f.name, isPhoto(f.name) ? "photo" : "file"));
+  return picked.result.map((f) => describe(f, plain(f.name)));
+}
+
+/** A whole folder, with everything inside it; the folders are kept as they are. */
+export async function pickFolder(): Promise<Picked[]> {
+  let root: Directory;
+  try {
+    root = await Directory.pickDirectoryAsync();
+  } catch {
+    return [];
+  }
+  const out: Picked[] = [];
+  const walk = (dir: Directory, prefix: string) => {
+    for (const item of dir.list()) {
+      const name = plain(item.name);
+      if (name.startsWith(".")) continue;
+      if (item instanceof Directory) walk(item, `${prefix}/${name}`);
+      else out.push(describe(item, `${prefix}/${name}`));
+    }
+  };
+  walk(root, plain(root.name) || "Folder");
+  return out;
 }
 
 export async function pickPhotos(): Promise<Picked[]> {
@@ -154,27 +215,88 @@ export async function pickPhotos(): Promise<Picked[]> {
   if (picked.canceled) return [];
   return picked.assets.map((asset, i) => {
     const file = new File(asset.uri);
-    return describe(file, asset.fileName ?? `Photo ${Date.now()}-${i}${file.extension || ".jpg"}`, "photo");
+    return describe(file, `Photos/${asset.fileName ?? `Photo ${Date.now()}-${i}${file.extension || ".jpg"}`}`);
   });
 }
 
-/** Copies a picked file into the app, replacing an earlier copy of the same name. */
+export type LibraryScan = { status: "all" | "limited" | "denied" | "unavailable"; items: Picked[] };
+
+/** Asks for the photo library and lists every photo and video in it. Nothing is copied: they are read when backed up. */
+export async function scanLibrary(ask = true): Promise<LibraryScan> {
+  if (!MediaLibrary) return { status: "unavailable", items: [] };
+  const permission = ask
+    ? await MediaLibrary.requestPermissionsAsync(false, ["photo", "video"])
+    : await MediaLibrary.getPermissionsAsync(false, ["photo", "video"]);
+  if (!permission.granted) return { status: "denied", items: [] };
+  const items: Picked[] = [];
+  const taken = new Set<string>();
+  let after: string | undefined;
+  for (;;) {
+    // Oldest first, so a photo keeps its place on the drive when a newer one has the same name.
+    const page = await MediaLibrary.getAssetsAsync({ first: 500, after, mediaType: ["photo", "video"], sortBy: [["creationTime", true]] });
+    for (const asset of page.assets) {
+      let path = `Photos/${asset.filename}`;
+      if (taken.has(path.toLowerCase())) {
+        const dot = asset.filename.lastIndexOf(".");
+        const stem = dot > 0 ? asset.filename.slice(0, dot) : asset.filename;
+        const ext = dot > 0 ? asset.filename.slice(dot) : "";
+        path = `Photos/${stem} (${asset.id.replace(/[^A-Za-z0-9]/g, "").slice(0, 8)})${ext}`;
+      }
+      taken.add(path.toLowerCase());
+      items.push({
+        name: path.slice(7),
+        path,
+        sourceUri: asset.uri,
+        size: 0,
+        hash: `${asset.id}:${asset.modificationTime}`,
+        kind: "photo",
+        assetId: asset.id,
+      });
+    }
+    if (!page.hasNextPage || page.assets.length === 0) break;
+    after = page.endCursor;
+  }
+  return { status: permission.accessPrivileges === "limited" ? "limited" : "all", items };
+}
+
+/** Copies a picked file into the app, replacing an earlier copy. Library photos stay where they are. */
 export async function keepLocal(picked: Picked): Promise<string> {
-  const dest = new File(vaultDir(), picked.name);
+  if (picked.assetId) return picked.sourceUri;
+  const dest = vaultFile(picked.path);
   await new File(picked.sourceUri).copy(dest, { overwrite: true });
   return dest.uri;
 }
 
-/** The app's folder moves when the app is updated, so the phone's copy is always found by name. */
-export function localUri(name: string, _storedUri: string): string {
-  return new File(vaultDir(), name).uri;
+/** Where a backup reads the phone's copy from. The app's folder moves on an update, so files are found by path. */
+export function localUri(file: { name: string; path?: string; uri: string; assetId?: string }): string {
+  if (file.assetId) return `asset:${file.assetId}`;
+  return new File(vaultDir(), ...(file.path ?? file.name).split("/")).uri;
 }
 
-export function forgetLocal(name: string) {
+/** What a small picture of the file can be drawn from. */
+export function thumbUri(file: { name: string; path?: string; uri: string; assetId?: string }): string {
+  return file.assetId ? file.uri : localUri(file);
+}
+
+export function forgetLocal(path: string) {
   try {
-    const file = new File(vaultDir(), name);
+    const file = new File(vaultDir(), ...path.split("/"));
     if (file.exists) file.delete();
   } catch {}
+}
+
+// A library photo is fetched (from iCloud when it has to be) the moment it is backed up.
+const resolved = new Map<string, File>();
+async function source(uri: string): Promise<File> {
+  if (!uri.startsWith("asset:")) return new File(uri);
+  const hit = resolved.get(uri);
+  if (hit) return hit;
+  const info = await MediaLibrary!.getAssetInfoAsync(uri.slice(6), { shouldDownloadFromNetwork: true });
+  if (!info.localUri) throw new Error("photo unavailable");
+  const file = new File(info.localUri.split("#")[0]);
+  resolved.clear();
+  resolved.set(uri, file);
+  return file;
 }
 
 export async function pickDrive(): Promise<{ uri: string; name: string } | null> {
@@ -203,6 +325,13 @@ export function openDrive(uri: string, key: Key | null): Drive {
     return file;
   };
   return {
+    canRead: async (uri) => {
+      try {
+        return (await source(uri)).exists;
+      } catch {
+        return false;
+      }
+    },
     readText: async (path) => {
       const file = at(path);
       return file.exists ? await file.text() : null;
@@ -212,13 +341,13 @@ export function openDrive(uri: string, key: Key | null): Drive {
       if (!file.exists) file.create({ overwrite: true });
       await file.write(text);
     },
-    copyIn: async (source, path, sealed) => {
+    copyIn: async (from, path, sealed) => {
       if (!sealed) {
-        await new File(source).copy(ready(at(path)), { overwrite: true });
+        await (await source(from)).copy(ready(at(path)), { overwrite: true });
         return;
       }
       if (!key) throw new Error("no key");
-      const locked = await seal(new File(source), key);
+      const locked = await seal(await source(from), key);
       try {
         await locked.copy(ready(at(path)), { overwrite: true });
       } finally {
