@@ -1,0 +1,34 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "info": {
+      "en-US": {
+        "title": "Baykeep: File Backup",
+        "subtitle": "Encrypted copies on your drive",
+        "description": "Keep your important files safe by backing them up to the drives you choose.\n\nBaykeep shows you which files are protected and which are not yet on any drive. When a file has no copy, you see it right away and can add a drive to back it up.\n\nWhat you can do:\n\nSee every file and the drives that hold its copies.\n\nSpot files that are not on any drive yet.\n\nKeep files encrypted, with a clear label on each one.\n\nRest easy knowing that copies already on your drives stay there, even if a file is removed from the app.\n\nSimple, calm and focused on one job: knowing your files have a safe place to live.",
+        "keywords": [
+          "storage",
+          "secure",
+          "vault",
+          "photos",
+          "documents",
+          "protect",
+          "sync",
+          "external",
+          "archive",
+          "safe"
+        ],
+        "promoText": ""
+      }
+    }
+  },
+  "play": {
+    "info": {
+      "en-US": {
+        "title": "Baykeep: File Backup",
+        "shortDescription": "Back up files to your drives and see which ones are still unprotected.",
+        "fullDescription": "Baykeep helps you keep important files safe by backing them up to the drives you choose.\n\nOpen the app and see your files in one list. Each file shows whether it already has a copy on a drive. If a file is not on any drive yet, you will see a clear prompt to add a drive and back it up, so nothing is left unprotected by accident.\n\nEncryption is shown on each file, so you can tell at a glance that your data is protected. Opening a file gives you its details, including where its copies are stored.\n\nYour copies stay put. If a file is removed from the app, the copies already stored on your drives are left untouched, which keeps your safety net intact.\n\nWhat you get:\n\n- A simple overview of your files and drives\n- Clear notice of files that have no copy yet\n- Encrypted file labels for peace of mind\n- Copies that remain on your drives even after a file leaves the app\n\nThe interface is clean and quick to learn. There is no clutter, just a straightforward way to check that your files have a safe home.\n\nIf you want a calm, focused tool to track what is protected and what still needs attention, this app gives you that view in seconds."
+      }
+    }
+  }
+}
