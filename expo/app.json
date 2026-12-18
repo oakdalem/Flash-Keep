@@ -47,7 +47,8 @@
       ]
     ],
     "android": {
-      "package": "app.p492d3263277848d09cc61a9ad5686c2e"
+      "package": "app.p492d3263277848d09cc61a9ad5686c2e",
+      "versionCode": 2
     }
   }
 }
