@@ -2,41 +2,41 @@
 @tailwind components;
 @tailwind utilities;
 
-/* RGB channels so tailwind.config.ts can add alpha; lib/theme.ts mirrors them as hex. iOS system colors, with the
-   accents from Apple's increased-contrast set and a darker light muted text so every pairing clears 4.5:1. */
+/* RGB channels so tailwind.config.ts can add alpha; lib/theme.ts mirrors them as hex. The look comes from a drive
+   enclosure: graphite metal, white label lettering, and the green of a status LED. */
 @layer base {
   :root {
-    --background: 242 242 247;
-    --foreground: 0 0 0;
+    --background: 243 244 245;
+    --foreground: 20 23 26;
     --card: 255 255 255;
-    --card-foreground: 0 0 0;
-    --primary: 0 64 221;
+    --card-foreground: 20 23 26;
+    --primary: 23 128 63;
     --primary-foreground: 255 255 255;
-    --secondary: 229 229 234;
-    --secondary-foreground: 0 0 0;
-    --muted: 229 229 234;
-    --muted-foreground: 92 92 97;
-    --destructive: 215 0 21;
+    --secondary: 228 230 232;
+    --secondary-foreground: 20 23 26;
+    --muted: 228 230 232;
+    --muted-foreground: 89 96 103;
+    --destructive: 200 16 36;
     --destructive-foreground: 255 255 255;
-    --border: 231 231 232;
-    --input: 229 229 234;
+    --border: 220 223 226;
+    --input: 228 230 232;
   }
 
   .dark:root {
-    --background: 0 0 0;
-    --foreground: 255 255 255;
-    --card: 28 28 30;
-    --card-foreground: 255 255 255;
-    --primary: 64 156 255;
-    --primary-foreground: 0 0 0;
-    --secondary: 44 44 46;
-    --secondary-foreground: 255 255 255;
-    --muted: 44 44 46;
-    --muted-foreground: 152 152 157;
-    --destructive: 255 69 58;
-    --destructive-foreground: 0 0 0;
-    --border: 56 56 58;
-    --input: 44 44 46;
+    --background: 14 16 17;
+    --foreground: 241 243 244;
+    --card: 26 29 31;
+    --card-foreground: 241 243 244;
+    --primary: 26 135 72;
+    --primary-foreground: 255 255 255;
+    --secondary: 37 41 44;
+    --secondary-foreground: 241 243 244;
+    --muted: 37 41 44;
+    --muted-foreground: 160 166 172;
+    --destructive: 255 99 89;
+    --destructive-foreground: 20 0 0;
+    --border: 46 51 54;
+    --input: 37 41 44;
   }
 }
 

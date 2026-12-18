@@ -17,7 +17,7 @@ import { platformStackOptions } from "../components/native/stackOptions";
 import { OSBridge } from "../components/os/OSBridge";
 import { ExpandHost } from "../components/ui/ExpandCard";
 import { ReduceMotionSync, useEntranceReady } from "../lib/motion";
-import { navigationThemes, useAppColorScheme } from "../lib/theme";
+import { navigationThemes, palette, useAppColorScheme } from "../lib/theme";
 import { ToastHost } from "../components/ui/Toast";
 
 // Only Quick view has a document; the phone's type check has no DOM types.
@@ -88,10 +88,17 @@ export default function RootLayout() {
                 <ExpandHost>
                   <Stack
                     screenOptions={{
-                      headerShown: false,
+                      headerShown: true,
+                      headerShadowVisible: false,
+                      headerStyle: Platform.OS === "web" ? { backgroundColor: palette[scheme].background } : undefined,
+                      contentStyle: { backgroundColor: palette[scheme].background },
                       ...platformStackOptions,
                     }}
-                  />
+                  >
+                    <Stack.Screen name="index" options={{ title: "Vault", headerLargeTitleEnabled: true }} />
+                    <Stack.Screen name="drives" options={{ title: "Drives", headerLargeTitleEnabled: true }} />
+                    <Stack.Screen name="file/[id]" options={{ title: "" }} />
+                  </Stack>
                 </ExpandHost>
                 <ToastHost />
               </ThemeProvider>
