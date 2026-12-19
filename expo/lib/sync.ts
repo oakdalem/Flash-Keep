@@ -32,6 +32,16 @@ export function pickTarget<T extends { id: string }>(drives: readonly T[], selec
   return online.find((d) => d.id === selectedId) ?? online[0] ?? null;
 }
 
+/**
+ * What a newly chosen drive is called in the app. A folder with a plain name keeps it; one that is only a long
+ * id ("DCBFF800-F326-32F6-B54A-9389A4F82352") becomes "Drive 1", "Drive 2", taking the first number not in use.
+ */
+export function driveNickname(folder: string, taken: readonly string[]): string {
+  const id = /^[0-9A-Fa-f]{4,}(-[0-9A-Fa-f]{2,})+$/.test(folder) || folder.length > 24 || !folder.trim();
+  if (!id) return folder;
+  for (let n = 1; ; n++) if (!taken.includes(`Drive ${n}`)) return `Drive ${n}`;
+}
+
 export type Version = { savedAt: number; hash: string; size: number; path: string };
 export type Entry = {
   hash: string;

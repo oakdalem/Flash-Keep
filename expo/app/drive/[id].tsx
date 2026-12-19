@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useMemo, useState } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { Alert, FlatList, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Quiet } from "@/components/Quiet";
@@ -9,7 +9,7 @@ import { useToast } from "@/components/ui/Toast";
 import { previewCopy, restore } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
-import { driveOnline, recheckDrive, useStore } from "@/lib/store";
+import { driveOnline, recheckDrive, renameDrive, useStore } from "@/lib/store";
 import { baseName, isSealedPath } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, space, useThemeColors } from "@/lib/theme";
@@ -47,6 +47,17 @@ export default function DriveScreen() {
     );
   }
   const canRestore = drive.kind === "folder" && driveOnline(drive);
+
+  // The name is only what the app calls the drive; the folder on the drive keeps its own.
+  const canRename = Platform.OS === "ios" || Platform.OS === "web";
+  function rename() {
+    if (Platform.OS === "web") {
+      const next = (globalThis as { prompt?: (text: string, value?: string) => string | null }).prompt?.("Name this drive", drive!.name);
+      if (next) renameDrive(drive!.id, next);
+      return;
+    }
+    Alert.prompt("Name this drive", "Only the app uses this name. Nothing on the drive changes.", (next) => renameDrive(drive!.id, next), "plain-text", drive!.name);
+  }
 
   async function check() {
     if (busy) return;
@@ -95,6 +106,9 @@ export default function DriveScreen() {
           <Text accessibilityRole="header" className="text-foreground" style={{ fontSize: 22, lineHeight: 28, fontWeight: "600", letterSpacing: -0.3 }}>
             {drive.name}
           </Text>
+          {drive.folder && drive.folder !== drive.name ? (
+            <Text selectable className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>Folder on the drive: {drive.folder}</Text>
+          ) : null}
           <Text className="text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
             {count === 0
               ? "Nothing has been backed up to this drive yet."
@@ -106,6 +120,7 @@ export default function DriveScreen() {
             <View className="flex-row flex-wrap gap-stack pt-stack">
               {count > 0 ? <Quiet label="Restore many at once" onPress={() => router.push(`/restore/${drive.id}`)} /> : null}
               {count > 0 && canRestore ? <Quiet label="Recheck the drive" onPress={check} /> : null}
+              {canRename ? <Quiet label="Rename" onPress={rename} /> : null}
               <Quiet label={inTrash > 0 ? `Trash (${inTrash})` : "Trash"} onPress={() => router.push(`/trash/${drive.id}`)} />
             </View>
           )}

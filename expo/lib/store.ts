@@ -8,6 +8,7 @@ import {
   dueForTrash,
   purgeTrash,
   putBack,
+  driveNickname,
   newestCopy,
   isPlain,
   plainRules,
@@ -32,6 +33,8 @@ export type DriveLink = {
   name: string;
   /** folder: a real folder on the DAS. practice: a stand-in where nothing is written. */
   kind: "folder" | "practice";
+  /** What the folder is called on the drive itself, when the app shows a shorter name for it. */
+  folder?: string;
   uri: string;
   manifest: Manifest;
   lastSyncAt?: number;
@@ -147,6 +150,13 @@ function set(patch: Partial<State>) {
 AsyncStorage.getItem(KEY)
   .then((raw) => {
     if (raw) state = { ...state, ...JSON.parse(raw), sync: null, lastRun: null };
+    // Drives added before nicknames existed: a long id as a name becomes "Drive 1", and the id is kept as the folder's name.
+    const names: string[] = [];
+    state.drives = state.drives.map((d) => {
+      const name = d.kind === "folder" && !d.folder ? driveNickname(d.name, [...names, ...state.drives.map((o) => o.name)]) : d.name;
+      names.push(name);
+      return name === d.name ? d : { ...d, name, folder: d.name };
+    });
   })
   .catch(() => {})
   .finally(() => {
@@ -444,7 +454,8 @@ export async function chooseDrive(replace?: string): Promise<boolean> {
     const found = await withVersions(drive, parseManifest(await drive.readText(MANIFEST_PATH)));
     if (found.adopted > 0) await drive.writeText(MANIFEST_PATH, JSON.stringify(found.manifest)).catch(() => {});
     const manifest = found.manifest;
-    link = { id: uid(), name: picked.name, kind: "folder", uri: picked.uri, manifest };
+    const others = (state.example ? [] : state.drives).map((d) => d.name);
+    link = { id: uid(), name: driveNickname(picked.name, others), folder: picked.name, kind: "folder", uri: picked.uri, manifest };
   } else {
     const n = (state.example ? [] : state.drives).filter((d) => d.kind === "practice").length + 1;
     link = { id: uid(), name: `Practice drive ${n}`, kind: "practice", uri: "", manifest: {} };
@@ -452,10 +463,17 @@ export async function chooseDrive(replace?: string): Promise<boolean> {
   const drives = (state.example ? [] : state.drives).slice();
   const at = replace ? drives.findIndex((d) => d.id === replace) : -1;
   // What is on the drive is the record: the app's own memory of it is replaced.
-  if (at >= 0) drives[at] = { ...drives[at], uri: link.uri, name: link.name, manifest: link.manifest };
+  // The name the person knows it by stays.
+  if (at >= 0) drives[at] = { ...drives[at], uri: link.uri, folder: link.folder, manifest: link.manifest };
   else drives.push(link);
   set({ ...dropExamples(), drives, selected: at >= 0 ? drives[at].id : link.id });
   return true;
+}
+
+/** Gives a drive the name it goes by in the app. The folder on the drive is not renamed. */
+export function renameDrive(id: string, name: string) {
+  const clean = name.trim().slice(0, 30);
+  if (clean) set({ drives: state.drives.map((d) => (d.id === id ? { ...d, name: clean } : d)) });
 }
 
 export function removeDrive(id: string): () => void {

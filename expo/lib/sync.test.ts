@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { adoptVersions, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
+import { adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
 
 const file = (name: string, hash: string): VaultFile => ({
   id: name, name, kind: "file", size: 100, hash, uri: `local:${hash}`, addedAt: 0, updatedAt: 0,
@@ -352,4 +352,10 @@ test("a file found on the drive that its record lost is never written over", asy
   expect(result.steps["notes.txt"]).toBe("same");
   expect(result.bytes).toBe(100);
   expect(result.manifest["notes.txt"].versions).toHaveLength(0);
+});
+
+test("a drive whose folder is only a long id gets a short name; a named folder keeps its name", () => {
+  expect(driveNickname("DCBFF800-F326-32F6-B54A-9389A4F82352", [])).toBe("Drive 1");
+  expect(driveNickname("DCBFF800-F326-32F6-B54A-9389A4F82352", ["Drive 1", "Backup"])).toBe("Drive 2");
+  expect(driveNickname("Backup", ["Drive 1"])).toBe("Backup");
 });
