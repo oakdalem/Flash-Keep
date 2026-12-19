@@ -17,7 +17,8 @@ import { libraryAvailable, photosAvailable, pickFiles, pickFolder, pickPhotos, t
 import { plural, when } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
-import { addLibrary, addPicked, behind, chooseDrive, clearExamples, driveOnline, refreshLibrary, deleteFiles, runSummary, runSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, useStore } from "@/lib/store";
+import { askWhere, deletedMessage } from "@/lib/ask";
+import { addLibrary, addPicked, behind, chooseDrive, clearExamples, driveOnline, refreshLibrary, deleteFiles, photosAmong, runSummary, runSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, useStore } from "@/lib/store";
 import { filePath, formatBytes, isPlain, type Step, type VaultFile } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, radius, space, useThemeColors } from "@/lib/theme";
@@ -141,14 +142,18 @@ export default function VaultScreen() {
   const startPicking = (ids: string[]) => { if (!picked && !s.sync) setPicked(new Set(ids)); };
   async function deletePicked() {
     if (!picked || picked.size === 0) return;
-    const result = await deleteFiles([...picked]);
+    const ids = [...picked];
+    const { photos, unsaved } = photosAmong(s, ids);
+    const where = await askWhere(ids.length, photos, unsaved);
+    if (!where) return;
+    const result = await deleteFiles(ids, where);
     if (!result) {
       toast.show({ message: "Nothing was deleted." });
       return;
     }
     setPicked(null);
     toast.show({
-      message: `${plural(result.count, "file")} deleted. ${result.count === 1 ? "It moves" : "They move"} to the trash on your drives at the next backup.`,
+      message: deletedMessage(result.count, where, photos),
       action: result.undo ? { label: "Undo", onPress: result.undo } : undefined,
     });
   }
@@ -392,13 +397,13 @@ export default function VaultScreen() {
                 </View>
               ) : (
                 <Text className="text-center text-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
-                  Tap files or folders, or Select all, to delete them{s.encrypt ? " or leave them unencrypted" : ""}. Deleted files leave this phone and go to the trash on your drives.
+                  Tap files or folders, or Select all, to delete them{s.encrypt ? " or leave them unencrypted" : ""}. Deleted files go to the trash on your drives; for photos you choose whether Photos keeps them.
                 </Text>
               )
             ) : s.sync ? (
               <View className="gap-stack rounded-card bg-card p-inset" style={{ borderWidth: hairline, borderColor: c.border }}>
                 <Text numberOfLines={1} ellipsizeMode="middle" className="text-foreground" style={{ fontSize: 15 }}>
-                  {s.sync.name ? `Copying ${s.sync.name}` : "Checking what changed"}
+                  {s.sync.name ? `${s.sync.checking ? "Checking" : "Copying"} ${s.sync.name}` : "Checking what changed"}
                 </Text>
                 <Meter
                   bare

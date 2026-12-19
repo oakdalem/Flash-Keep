@@ -1,0 +1,40 @@
+import { Alert, Platform } from "react-native";
+
+import type { Where } from "./store";
+
+/**
+ * Asks where library photos should be deleted from. Files that are not in the photo library have one place only,
+ * so nothing is asked for them. Null when the person backs out.
+ */
+export function askWhere(count: number, photos: number, unsaved: number): Promise<Where | null> {
+  if (photos === 0 || Platform.OS === "web") return Promise.resolve({ app: true, library: true });
+  return new Promise((resolve) => {
+    const what = photos === count ? (count === 1 ? "this photo" : `these ${count} photos`) : `${count} files, ${photos} of them in Photos`;
+    const lines = [
+      "From the app: the copies on your drives go to the trash at the next backup, and Photos keeps them.",
+      "From Photos only: they leave this phone and the backup on your drives stays.",
+      unsaved > 0 ? `${unsaved === 1 ? "1 is" : `${unsaved} are`} not on any drive yet.` : "",
+    ].filter(Boolean);
+    Alert.alert(
+      `Delete ${what}?`,
+      lines.join("\n\n"),
+      [
+        { text: "From the app only", onPress: () => resolve({ app: true, library: false }) },
+        { text: "From Photos only", onPress: () => resolve({ app: false, library: true }) },
+        { text: "From both", style: "destructive", onPress: () => resolve({ app: true, library: true }) },
+        // Android shows three buttons at most; tapping outside cancels there.
+        ...(Platform.OS === "ios" ? [{ text: "Cancel", style: "cancel" as const, onPress: () => resolve(null) }] : []),
+      ],
+      { cancelable: true, onDismiss: () => resolve(null) },
+    );
+  });
+}
+
+/** What to tell the person once it is done. */
+export function deletedMessage(count: number, where: Where, photos: number): string {
+  const files = count === 1 ? "1 file" : `${count} files`;
+  const they = count === 1 ? "It" : "They";
+  if (!where.app) return `${files} deleted from Photos. ${count === 1 ? "Its backup stays" : "Their backups stay"} on your drives.`;
+  const trash = `${they} ${count === 1 ? "moves" : "move"} to the trash on your drives at the next backup.`;
+  return photos > 0 && !where.library ? `${files} deleted from the app. ${trash} Photos keeps ${count === 1 ? "it" : "them"}.` : `${files} deleted. ${trash}`;
+}

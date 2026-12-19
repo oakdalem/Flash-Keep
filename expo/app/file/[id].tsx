@@ -7,10 +7,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Quiet } from "@/components/Quiet";
 import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
+import { askWhere, deletedMessage } from "@/lib/ask";
 import { previewCopy, previewLocal, restore, type Shown } from "@/lib/device";
 import { when } from "@/lib/format";
 import { readable } from "@/lib/layout";
-import { driveOnline, deleteFiles, sealedOf, setPlain, stepOn, useStore, type DriveLink } from "@/lib/store";
+import { driveOnline, deleteFiles, photosAmong, sealedOf, setPlain, stepOn, useStore, type DriveLink } from "@/lib/store";
 import { filePath, formatBytes, isSealedPath } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, radius, space, useThemeColors } from "@/lib/theme";
@@ -78,15 +79,18 @@ export default function FileScreen() {
 
   async function remove() {
     if (busy) return;
+    const { photos, unsaved } = photosAmong(s, [file!.id]);
+    const where = await askWhere(1, photos, unsaved);
+    if (!where) return;
     setBusy(true);
-    const result = await deleteFiles([file!.id]);
+    const result = await deleteFiles([file!.id], where);
     setBusy(false);
     if (!result) {
       toast.show({ message: "Nothing was deleted." });
       return;
     }
     router.back();
-    toast.show({ message: "Deleted. It moves to the trash on your drives at the next backup.", action: result.undo ? { label: "Undo", onPress: result.undo } : undefined });
+    toast.show({ message: deletedMessage(1, where, photos), action: result.undo ? { label: "Undo", onPress: result.undo } : undefined });
   }
 
   return (
@@ -192,8 +196,9 @@ export default function FileScreen() {
       <View className="items-start pt-pause">
         <Quiet destructive label="Delete" onPress={remove} />
         <Text className="pt-stack text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>
-          {file.assetId ? "It is deleted from your photo library." : "The app's copy is deleted from this phone."} Its copies on your drives move to the trash at the next
-          backup and stay there for at least 90 days.
+          {file.assetId
+            ? "You choose where: from the app, from Photos, or both. Deleted from the app, its copies on your drives move to the trash at the next backup and stay there for at least 90 days."
+            : "The app's copy is deleted from this phone. Its copies on your drives move to the trash at the next backup and stay there for at least 90 days."}
         </Text>
       </View>
     </ScrollView>

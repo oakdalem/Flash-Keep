@@ -46,6 +46,8 @@ export type Entry = {
   trashedAt?: number;
   /** When the file was last put back out of the trash. */
   restoredAt?: number;
+  /** Fingerprint of the data itself, for a library photo, whose `hash` changes when it is restored or comes from another phone. */
+  content?: string;
 };
 export type Manifest = Record<string, Entry>;
 
@@ -60,6 +62,10 @@ export interface Drive {
   canRead?(localUri: string): Promise<boolean>;
   /** Whether a file is really on the drive. */
   exists?(path: string): Promise<boolean>;
+  /** Fingerprint of the data in the phone's copy. Null when it cannot be read. */
+  fingerprint?(localUri: string): Promise<string | null>;
+  /** Fingerprint of the readable data in a copy on the drive, for copies written before fingerprints were recorded. */
+  contentOf?(path: string, sealed: boolean): Promise<string | null>;
 }
 
 export const MANIFEST_PATH = "_baykeep.json";
@@ -153,7 +159,15 @@ export function parseManifest(text: string | null): Manifest {
   }
 }
 
-export type SyncResult = { manifest: Manifest; steps: Record<string, Step>; bytes: number; missing: string[]; trashed: number };
+export type SyncResult = {
+  manifest: Manifest;
+  steps: Record<string, Step>;
+  bytes: number;
+  missing: string[];
+  trashed: number;
+  /** Photos found on the drive under another name: file id to the path the drive already holds them at. */
+  moved: Record<string, string>;
+};
 
 /** New files are recorded in batches; a changed file is recorded at once, because its old copy has just moved. */
 const SAVE_EVERY = 25;
@@ -161,13 +175,16 @@ const SAVE_EVERY = 25;
 export async function syncToDrive(
   files: readonly VaultFile[],
   drive: Drive,
-  options: { keep?: number; now?: () => number; onFile?: (file: VaultFile, step: Step) => void; deleted?: Readonly<Record<string, number>> } = {},
+  options: { keep?: number; now?: () => number; onFile?: (file: VaultFile, step: Step) => void; onLook?: (file: VaultFile) => void; deleted?: Readonly<Record<string, number>> } = {},
 ): Promise<SyncResult> {
   const keep = options.keep ?? DEFAULT_KEEP;
   const now = options.now ?? Date.now;
   const manifest = parseManifest(await drive.readText(MANIFEST_PATH));
   const steps: Record<string, Step> = {};
   const missing: string[] = [];
+  const moved: Record<string, string> = {};
+  const byContent = new Map<string, string>();
+  for (const [path, entry] of Object.entries(manifest)) if (entry.content) byContent.set(entry.content, path);
   let bytes = 0;
   let unsaved = 0;
   const save = async () => {
@@ -210,6 +227,34 @@ export async function syncToDrive(
         missing.push(file.id);
         continue;
       }
+      // A photo restored to the phone, or arriving from another one, has a new fingerprint but the same data:
+      // the data decides, whichever drive it came back from and whatever it is called now.
+      let content: string | undefined;
+      if (file.assetId && drive.fingerprint) {
+        options.onLook?.(file);
+        content = (await drive.fingerprint(file.uri)) ?? undefined;
+        const fits = (e: Entry | undefined): e is Entry => !!e && !e.missing && !!e.sealed === !!file.sealed;
+        let at: string | undefined;
+        if (content && fits(entry)) {
+          const known = entry.content ?? (drive.contentOf ? await drive.contentOf(entry.path ?? key, !!entry.sealed).catch(() => null) : null);
+          if (known === content) at = key;
+        }
+        const other = content ? byContent.get(content) : undefined;
+        if (!at && other && !held.has(other) && fits(manifest[other])) at = other;
+        if (at && content) {
+          const found = manifest[at];
+          manifest[at] = { ...found, hash: file.hash, content, trashedAt: undefined, restoredAt: found.trashedAt ? now() : found.restoredAt };
+          byContent.set(content, at);
+          if (at !== key) {
+            moved[file.id] = at;
+            held.add(at);
+          }
+          steps[file.id] = "same";
+          options.onFile?.(file, "same");
+          if (++unsaved >= SAVE_EVERY) await save();
+          continue;
+        }
+      }
       steps[file.id] = step;
       options.onFile?.(file, step);
 
@@ -226,7 +271,8 @@ export async function syncToDrive(
       const path = diskName(file);
       await drive.copyIn(file.uri, path, file.sealed);
       bytes += file.size;
-      manifest[key] = { hash: file.hash, size: file.size, syncedAt: now(), versions, sealed: !!file.sealed, path };
+      manifest[key] = { hash: file.hash, size: file.size, syncedAt: now(), versions, sealed: !!file.sealed, path, ...(content ? { content } : {}) };
+      if (content) byContent.set(content, key);
       unsaved++;
       if ((entry && !entry.missing) || unsaved >= SAVE_EVERY) await save();
     }
@@ -236,7 +282,7 @@ export async function syncToDrive(
     throw error;
   }
   if (unsaved > 0) await save();
-  return { manifest, steps, bytes, missing, trashed };
+  return { manifest, steps, bytes, missing, trashed, moved };
 }
 
 /** Takes files back out of a drive's trash. They stay on the drive as they were. */
@@ -323,6 +369,8 @@ export function memoryDrive(seed?: Manifest, delayMs = 0): Drive & { files: Map<
     },
     remove: async (path) => void files.delete(path),
     exists: async (path) => files.has(path),
+    fingerprint: async (localUri) => localUri,
+    contentOf: async (path) => files.get(path) ?? null,
   };
 }
 

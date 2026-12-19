@@ -224,3 +224,70 @@ test("a file put back, or still held by a phone, leaves the trash and is not tra
   expect(other.manifest["b.jpg"].trashedAt).toBeUndefined();
   expect(other.bytes).toBe(0);
 });
+
+const photo = (name: string, asset: string, data: string): VaultFile => ({
+  id: asset, name, path: `Photos/${name}`, kind: "photo", size: 0, hash: `${asset}:1`, uri: data, addedAt: 0, updatedAt: 0, assetId: asset,
+});
+
+test("a photo restored to the phone is recognised by its data and not written again, on any drive that holds it", async () => {
+  const a = memoryDrive();
+  const b = memoryDrive();
+  for (const d of [a, b]) await syncToDrive([photo("IMG_1.HEIC", "old", "pixels")], d, { now: () => 1000 });
+
+  // Deleted from the library and restored from one drive: a new library id, the same data.
+  for (const d of [a, b]) {
+    const again = await syncToDrive([photo("IMG_1.HEIC", "new", "pixels")], d, { now: () => 2000 });
+    expect(again.steps).toEqual({ new: "same" });
+    expect(again.bytes).toBe(0);
+    expect(again.manifest["Photos/IMG_1.HEIC"].versions).toHaveLength(0);
+    expect(again.manifest["Photos/IMG_1.HEIC"].syncedAt).toBe(1000);
+    // From now on it is skipped without looking at the data.
+    expect(again.manifest["Photos/IMG_1.HEIC"].hash).toBe("new:1");
+  }
+});
+
+test("a restored photo that comes back under another name is matched to the copy the drive already holds", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([photo("IMG_1.HEIC", "old", "pixels")], drive);
+  const again = await syncToDrive([photo("IMG_9001.HEIC", "new", "pixels")], drive);
+  expect(again.steps).toEqual({ new: "same" });
+  expect(again.moved).toEqual({ new: "Photos/IMG_1.HEIC" });
+  expect(drive.files.has("Photos/IMG_9001.HEIC")).toBe(false);
+});
+
+test("two photos with the same data that the phone both holds are both kept", async () => {
+  const drive = memoryDrive();
+  const both = [photo("IMG_1.HEIC", "a", "pixels"), photo("IMG_2.HEIC", "b", "pixels")];
+  const result = await syncToDrive(both, drive);
+  expect(result.steps).toEqual({ a: "new", b: "new" });
+  expect(result.moved).toEqual({});
+});
+
+test("a photo whose data really changed is written, with the old copy kept as a version", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([photo("IMG_1.HEIC", "old", "pixels")], drive);
+  const result = await syncToDrive([photo("IMG_1.HEIC", "old2", "edited")], drive);
+  expect(result.steps).toEqual({ old2: "changed" });
+  expect(result.manifest["Photos/IMG_1.HEIC"].versions).toHaveLength(1);
+});
+
+test("a copy written before fingerprints were recorded is checked against the data on the drive", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([photo("IMG_1.HEIC", "old", "pixels")], drive);
+  const legacy = parseManifest(drive.files.get(MANIFEST_PATH)!);
+  delete legacy["Photos/IMG_1.HEIC"].content;
+  drive.files.set(MANIFEST_PATH, JSON.stringify(legacy));
+  const again = await syncToDrive([photo("IMG_1.HEIC", "new", "pixels")], drive);
+  expect(again.steps).toEqual({ new: "same" });
+  expect(again.manifest["Photos/IMG_1.HEIC"].content).toBe("pixels");
+});
+
+test("a restored photo whose copy sits in the drive's trash comes back out without being written again", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([photo("IMG_1.HEIC", "old", "pixels")], drive, { now: () => 1000 });
+  await syncToDrive([], drive, { now: () => 3000, deleted: { "Photos/IMG_1.HEIC": 2000 } });
+  const again = await syncToDrive([photo("IMG_1.HEIC", "new", "pixels")], drive, { now: () => 4000 });
+  expect(again.steps).toEqual({ new: "same" });
+  expect(again.manifest["Photos/IMG_1.HEIC"].trashedAt).toBeUndefined();
+  expect(again.manifest["Photos/IMG_1.HEIC"].restoredAt).toBe(4000);
+});

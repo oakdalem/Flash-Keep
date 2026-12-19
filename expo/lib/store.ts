@@ -11,6 +11,7 @@ import {
   plainRules,
   DEFAULT_KEEP,
   MANIFEST_PATH,
+  baseName,
   filePath,
   memoryDrive,
   parseManifest,
@@ -55,7 +56,7 @@ export type State = {
   deleted?: Record<string, number>;
   /** True while the app still shows its example files and drive. */
   example: boolean;
-  sync: { name: string; done: number; total: number } | null;
+  sync: { name: string; done: number; total: number; checking?: boolean } | null;
   lastRun: Run | null;
 };
 
@@ -261,6 +262,12 @@ export async function addLibrary(ask = true) {
   const skip = new Set(ask ? [] : (state.skipAssets ?? []));
   const counts = await addPicked(scan.items.filter((p) => !p.assetId || !skip.has(p.assetId)));
   set({ library: true, skipAssets: [...skip] });
+  // A photo deleted in the Photos app leaves the app's list. Its copies on the drives stay where they are, out of the trash.
+  if (scan.status === "all" && !state.sync) {
+    const here = new Set(scan.items.map((p) => p.assetId));
+    const files = state.files.filter((f) => !f.assetId || here.has(f.assetId));
+    if (files.length !== state.files.length) set({ files });
+  }
   return { status: scan.status, counts };
 }
 
@@ -269,38 +276,64 @@ export function refreshLibrary() {
   if (state.library && !state.example && !state.sync) addLibrary(false).catch(() => {});
 }
 
+/** Where a deletion reaches: the app (and, at the next backup, the trash on its drives), the phone's photo library, or both. */
+export type Where = { app: boolean; library: boolean };
+
 /**
- * Deletes files: they leave this phone now, and each drive moves its copy to its trash at its next backup.
- * Null when the iPhone refused to delete the photos. Undo is only there when no library photo was deleted.
+ * Deletes files. From the app: they leave the app now, and each drive moves its copy to its trash at its next backup.
+ * From the photo library: the iPhone deletes the photo; with the app left out, the copies on the drives stay as they are.
+ * Null when nothing was deleted. Undo is only there when no library photo was deleted.
  */
-export async function deleteFiles(ids: readonly string[]): Promise<{ count: number; undo?: () => void } | null> {
+export async function deleteFiles(ids: readonly string[], where: Where = { app: true, library: true }): Promise<{ count: number; undo?: () => void } | null> {
   const gone = new Set(ids);
-  const removed = state.files.filter((f) => gone.has(f.id));
+  // "From Photos only" concerns library photos alone.
+  const removed = state.files.filter((f) => gone.has(f.id) && (where.app || (where.library && !!f.assetId)));
   if (removed.length === 0) return null;
   const assets = removed.flatMap((f) => (f.assetId ? [f.assetId] : []));
-  if (assets.length > 0 && !(await device.deleteFromLibrary(assets))) return null;
+  const fromLibrary = where.library && assets.length > 0;
+  if (fromLibrary && !(await device.deleteFromLibrary(assets))) return null;
   const before = state.files;
   const deletedBefore = state.deleted ?? {};
+  const skipBefore = state.skipAssets ?? [];
+  const drop = new Set(removed.map((f) => f.id));
   const at = Date.now();
   const deleted = { ...deletedBefore };
-  for (const f of removed) deleted[filePath(f)] = at;
-  set({ files: before.filter((f) => !gone.has(f.id)), deleted });
+  if (where.app) for (const f of removed) deleted[filePath(f)] = at;
+  set({
+    files: before.filter((f) => !drop.has(f.id)),
+    deleted,
+    // A photo kept in the library must not come straight back into the app.
+    skipAssets: fromLibrary ? skipBefore : [...new Set([...skipBefore, ...assets])],
+  });
   // The app's own copies are deleted a little later, so Undo still has them.
   const timer = setTimeout(() => {
     // A file added again in the meantime keeps its copy.
     const back = new Set(state.files.map(filePath));
     for (const f of removed) if (!f.assetId && !back.has(filePath(f))) device.forgetLocal(filePath(f));
   }, 8000);
-  if (assets.length > 0) return { count: removed.length };
+  if (fromLibrary) return { count: removed.length };
   return {
     count: removed.length,
     undo: () => {
       clearTimeout(timer);
       // Put back in their old places, keeping anything added since.
       const old = new Set(before.map((f) => f.id));
-      set({ files: [...state.files.filter((f) => !old.has(f.id)), ...before], deleted: deletedBefore });
+      set({ files: [...state.files.filter((f) => !old.has(f.id)), ...before], deleted: deletedBefore, skipAssets: skipBefore });
     },
   };
+}
+
+/** How many of these files are library photos, and how many of those are on no drive yet. */
+export function photosAmong(s: Pick<State, "files" | "drives">, ids: readonly string[]): { photos: number; unsaved: number } {
+  const picked = new Set(ids);
+  let photos = 0;
+  let unsaved = 0;
+  for (const f of s.files) {
+    if (!picked.has(f.id) || !f.assetId) continue;
+    photos++;
+    if (!s.drives.some((d) => d.manifest[filePath(f)] && !d.manifest[filePath(f)].missing)) unsaved++;
+  }
+  return { photos, unsaved };
 }
 
 function opened(link: DriveLink): Drive {
@@ -401,6 +434,7 @@ export async function runSync(): Promise<Run | null> {
   let stoppedAt: string | undefined;
   let reason: string | undefined;
   let current = "";
+  let writing = false;
   set({ sync: { name: "", done: 0, total } });
 
   let key: device.Key | null = null;
@@ -416,21 +450,34 @@ export async function runSync(): Promise<Run | null> {
       const result = await syncToDrive(files, drive, {
         keep: state.keep,
         deleted: state.deleted,
+        onLook: (file) => {
+          current = file.name;
+          writing = false;
+          set({ sync: { name: file.name, done, total, checking: true } });
+        },
         onFile: (file, step) => {
           seen.push(step);
           current = file.name;
+          writing = step !== "same";
           if (step !== "same") set({ sync: { name: file.name, done: done++, total } });
+          // A photo that turned out to be on the drive already still counts as dealt with.
+          else if (planFile(target.manifest[filePath(file)], file) !== "same") set({ sync: { name: file.name, done: done++, total, checking: true } });
         },
       });
       missing = result.missing.length;
       trashed = result.trashed;
+      // A photo the drive already holds under another name takes that name in the app.
+      const moved = result.moved;
+      if (Object.keys(moved).length > 0) {
+        set({ files: state.files.map((f) => (moved[f.id] ? { ...f, path: moved[f.id], name: baseName(moved[f.id]) } : f)) });
+      }
       set({ drives: state.drives.map((d) => (d.id === target.id ? { ...d, manifest: result.manifest, lastSyncAt: Date.now() } : d)) });
     } catch (error) {
       failed = "drive";
       stoppedAt = current || undefined;
       reason = String((error as Error)?.message ?? error).slice(0, 160);
       // A file that was being written when it failed did not make it.
-      if (current && seen.length > 0 && seen[seen.length - 1] !== "same") seen.pop();
+      if (writing && seen.length > 0 && seen[seen.length - 1] !== "same") seen.pop();
       // What was written before the drive went away is on record there; read it back so the app agrees.
       try {
         const manifest = parseManifest(await device.openDrive(target.uri, null).readText(MANIFEST_PATH));

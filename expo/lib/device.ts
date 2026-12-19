@@ -460,6 +460,23 @@ export function openDrive(uri: string, key: Key | null): Drive {
       }
     },
     exists: async (path) => at(path).exists,
+    fingerprint: async (uri) => {
+      try {
+        return (await source(uri)).info({ md5: true }).md5 ?? null;
+      } catch {
+        return null;
+      }
+    },
+    contentOf: async (path, sealed) => {
+      if (!sealed) return at(path).info({ md5: true }).md5 ?? null;
+      const temp = new File(Paths.cache, `check-${Date.now()}.tmp`);
+      try {
+        await fetchCopy({ driveUri: root.uri, path, sealed, name: path }, temp);
+        return temp.info({ md5: true }).md5 ?? null;
+      } finally {
+        if (temp.exists) temp.delete();
+      }
+    },
     readText: async (path) => {
       const file = at(path);
       if (file.exists) return await file.text();
