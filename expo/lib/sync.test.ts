@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
+import { goneFromPhone, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
 
 const file = (name: string, hash: string): VaultFile => ({
   id: name, name, kind: "file", size: 100, hash, uri: `local:${hash}`, addedAt: 0, updatedAt: 0,
@@ -358,4 +358,29 @@ test("a drive whose folder is only a long id gets a short name; a named folder k
   expect(driveNickname("DCBFF800-F326-32F6-B54A-9389A4F82352", [])).toBe("Drive 1");
   expect(driveNickname("DCBFF800-F326-32F6-B54A-9389A4F82352", ["Drive 1", "Backup"])).toBe("Drive 2");
   expect(driveNickname("Backup", ["Drive 1"])).toBe("Backup");
+});
+
+test("a photo deleted in Photos counts as deleted, a renamed or restored one does not", () => {
+  const have = [
+    { name: "a.jpg", path: "Photos/a.jpg", assetId: "1" },
+    { name: "b.jpg", path: "Photos/b.jpg", assetId: "2" },
+    { name: "c.jpg", path: "Photos/c.jpg", assetId: "3" },
+    { name: "notes.txt", path: "Docs/notes.txt" },
+  ];
+  // a is still there, b came back under a new library id, c is gone.
+  const found = [{ path: "Photos/a.jpg", assetId: "1" }, { path: "Photos/b.jpg", assetId: "9" }];
+  expect(goneFromPhone(have, found, "library").map((f) => f.path)).toEqual(["Photos/c.jpg"]);
+  // A look that finds nothing deletes nothing.
+  expect(goneFromPhone(have, [], "library")).toEqual([]);
+});
+
+test("choosing a folder again finds the files deleted from it, and leaves other folders alone", () => {
+  const have = [
+    { name: "a.txt", path: "Docs/a.txt" },
+    { name: "b.txt", path: "Docs/Old/b.txt" },
+    { name: "c.txt", path: "Docs2/c.txt" },
+    { name: "d.jpg", path: "Docs/d.jpg", assetId: "4" },
+  ];
+  expect(goneFromPhone(have, [{ path: "Docs/a.txt" }], "folder").map((f) => f.path)).toEqual(["Docs/Old/b.txt"]);
+  expect(goneFromPhone(have, [], "folder")).toEqual([]);
 });

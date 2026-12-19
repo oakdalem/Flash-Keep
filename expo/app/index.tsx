@@ -18,7 +18,7 @@ import { plural, when } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
 import { askWhere, deletedMessage } from "@/lib/ask";
-import { addLibrary, addPicked, behind, chooseDrive, clearExamples, driveOnline, refreshLibrary, deleteFiles, photosAmong, runSummary, runSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, useStore } from "@/lib/store";
+import { addFolder, addLibrary, addPicked, behind, chooseDrive, clearExamples, driveOnline, refreshLibrary, deleteFiles, photosAmong, runSummary, runSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, useStore } from "@/lib/store";
 import { filePath, formatBytes, isPlain, type Step, type VaultFile } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, radius, space, useThemeColors } from "@/lib/theme";
@@ -237,7 +237,16 @@ export default function VaultScreen() {
     try {
       const picked = kind === "photos" ? await pickPhotos() : kind === "folder" ? await pickFolder() : await pickFiles();
       if (picked.length === 0) return;
-      toast.show({ message: counted(await addPicked(picked)) });
+      if (kind !== "folder") {
+        toast.show({ message: counted(await addPicked(picked)) });
+        return;
+      }
+      const { counts, removed } = await addFolder(picked);
+      const gone = removed ? `${plural(removed.count, "file")} no longer in the folder ${removed.count === 1 ? "moves" : "move"} to the trash at the next backup` : "";
+      toast.show({
+        message: [counted(counts), gone].filter(Boolean).join(". ") || "Nothing new",
+        action: removed?.undo ? { label: "Undo", onPress: removed.undo } : undefined,
+      });
     } catch {
       toast.show({ message: "Those couldn't be added. Try again." });
     }
@@ -252,7 +261,10 @@ export default function VaultScreen() {
       const result = await addLibrary();
       if (!result.counts) toast.show({ message: "Allow access to all photos in Settings to back them up" });
       else if (result.status === "limited") toast.show({ message: `${counted(result.counts) || "Nothing new"}. Only the photos you allowed; choose Full Access in Settings for the rest.` });
-      else toast.show({ message: counted(result.counts) || "No photos found" });
+      else {
+        const gone = result.gone > 0 ? `${plural(result.gone, "photo")} deleted from Photos ${result.gone === 1 ? "moves" : "move"} to the trash at the next backup` : "";
+        toast.show({ message: [counted(result.counts), gone].filter(Boolean).join(". ") || "No photos found" });
+      }
     } catch {
       toast.show({ message: "Your photos couldn't be read. Try again." });
     }

@@ -101,6 +101,27 @@ export function dueForTrash(entry: Entry | undefined, at: number): boolean {
   return !!entry && !entry.trashedAt && entry.syncedAt < at && (entry.restoredAt ?? 0) < at;
 }
 
+/**
+ * Files the app holds that are no longer where they came from, so they count as deleted on the phone.
+ * `found` is a fresh look at the photo library, or at a folder chosen again (its first path names the folder).
+ * An empty look proves nothing and deletes nothing.
+ */
+export function goneFromPhone<T extends { path?: string; name: string; assetId?: string }>(
+  have: readonly T[],
+  found: readonly { path: string; assetId?: string }[],
+  from: "library" | "folder",
+): T[] {
+  if (found.length === 0) return [];
+  const paths = new Set(found.map((f) => f.path));
+  if (from === "library") {
+    const ids = new Set(found.map((f) => f.assetId));
+    return have.filter((f) => !!f.assetId && !ids.has(f.assetId) && !paths.has(filePath(f)));
+  }
+  const root = `${found[0].path.split("/")[0]}/`;
+  if (!found[0].path.includes("/")) return [];
+  return have.filter((f) => !f.assetId && filePath(f).startsWith(root) && !paths.has(filePath(f)));
+}
+
 /** Encrypted copies carry this ending on the drive, so nobody mistakes them for the readable file. */
 export const SEALED_SUFFIX = ".baykeep";
 

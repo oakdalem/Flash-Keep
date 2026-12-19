@@ -5,7 +5,7 @@ import * as device from "./device";
 import {
   recheck,
   adoptVersions,
-  dueForTrash,
+  goneFromPhone, dueForTrash,
   purgeTrash,
   putBack,
   driveNickname,
@@ -269,18 +269,33 @@ export async function addPicked(picked: device.Picked[]) {
 /** Adds every photo and video in the phone's library. `ask` false only looks when access was already given. */
 export async function addLibrary(ask = true) {
   const scan = await device.scanLibrary(ask);
-  if (scan.status === "denied" || scan.status === "unavailable") return { status: scan.status, counts: null };
+  if (scan.status === "denied" || scan.status === "unavailable") return { status: scan.status, counts: null, gone: 0 };
   // Asking for all photos again brings back the ones taken out earlier.
   const skip = new Set(ask ? [] : (state.skipAssets ?? []));
   const counts = await addPicked(scan.items.filter((p) => !p.assetId || !skip.has(p.assetId)));
   set({ library: true, skipAssets: [...skip] });
-  // A photo deleted in the Photos app leaves the app's list. Its copies on the drives stay where they are, out of the trash.
+  // A photo deleted in the Photos app counts as deleted here too: it leaves the list, and each drive moves its copy to the trash at its next backup.
+  let gone = 0;
   if (scan.status === "all" && !state.sync) {
-    const here = new Set(scan.items.map((p) => p.assetId));
-    const files = state.files.filter((f) => !f.assetId || here.has(f.assetId));
-    if (files.length !== state.files.length) set({ files });
+    const lost = goneFromPhone(state.files, scan.items, "library");
+    gone = lost.length;
+    if (gone > 0) {
+      const drop = new Set(lost.map((f) => f.id));
+      const at = Date.now();
+      const deleted = { ...(state.deleted ?? {}) };
+      for (const f of lost) deleted[filePath(f)] = at;
+      set({ files: state.files.filter((f) => !drop.has(f.id)), deleted });
+    }
   }
-  return { status: scan.status, counts };
+  return { status: scan.status, counts, gone };
+}
+
+/** Adds a folder. Chosen again, the files that are no longer in it are deleted from the app, and go to the trash on the drives. */
+export async function addFolder(picked: device.Picked[]) {
+  const counts = await addPicked(picked);
+  const lost = goneFromPhone(state.files, picked, "folder");
+  const removed = lost.length > 0 ? await deleteFiles(lost.map((f) => f.id), { app: true, library: false }) : null;
+  return { counts, removed };
 }
 
 /** On opening the app: photos taken since last time join the backup without being asked for. */
@@ -491,8 +506,21 @@ export function setEncrypt(encrypt: boolean) {
 }
 
 /** Backs up to one drive: the chosen one. Only new and changed files are written. */
+let starting = false;
+
 export async function runSync(): Promise<Run | null> {
-  if (state.sync) return null;
+  if (state.sync || starting) return null;
+  if (!targetDrive(state)) return null;
+  // Photos deleted on the phone since the app was opened are noticed first, so this backup moves them to the trash.
+  if (state.library && !state.example) {
+    starting = true;
+    try {
+      await addLibrary(false);
+    } catch {
+    } finally {
+      starting = false;
+    }
+  }
   const target = targetDrive(state);
   if (!target) return null;
   const encrypt = state.encrypt;
