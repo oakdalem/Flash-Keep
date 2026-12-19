@@ -77,9 +77,18 @@ export default function TrashScreen() {
   async function back(item: Item) {
     if (busy) return;
     setBusy(true);
-    const ok = await putBackFromTrash(drive!.id, [item.path]);
+    const where = await putBackFromTrash(drive!.id, [item.path]);
     setBusy(false);
-    toast.show({ message: ok ? `${baseName(item.path)} is back in the drive's list. Save a copy from there to get it onto this phone.` : "The drive couldn't be read. Check that it is plugged in." });
+    toast.show({
+      message:
+        where === "phone"
+          ? `${baseName(item.path)} is out of the trash and back in the app.`
+          : where === "drive" && drive!.kind !== "folder"
+            ? `${baseName(item.path)} is back in the drive's list.`
+            : where === "drive"
+            ? `${baseName(item.path)} is out of the trash, but couldn't be brought back onto this phone. Save a copy from the drive's list.`
+            : "The drive couldn't be read. Check that it is plugged in.",
+    });
   }
 
   function purge(paths: string[]) {

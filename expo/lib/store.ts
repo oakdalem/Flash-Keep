@@ -8,6 +8,7 @@ import {
   dueForTrash,
   purgeTrash,
   putBack,
+  newestCopy,
   isPlain,
   plainRules,
   DEFAULT_KEEP,
@@ -352,17 +353,54 @@ async function withVersions(drive: Drive, manifest: Manifest): Promise<{ manifes
   }
 }
 
-/** Takes files out of a drive's trash. False when the drive could not be read. */
-export async function putBackFromTrash(id: string, paths: readonly string[]): Promise<boolean> {
-  const link = state.drives.find((d) => d.id === id);
-  if (!link || state.sync) return false;
+/** Brings a file that is on a drive back into the app, and a library photo back into Photos. False when it could not be fetched. */
+async function backOntoPhone(link: DriveLink, path: string, manifest: Manifest): Promise<boolean> {
+  if (state.files.some((f) => filePath(f) === path)) return true;
+  const entry = manifest[path];
+  const found = entry ? newestCopy(path, entry) : null;
+  if (link.kind !== "folder" || !found) return false;
+  const copy = { driveUri: link.uri, path: found.path, sealed: found.sealed, name: baseName(path) };
   try {
-    const manifest = await putBack(opened(link), paths);
-    set({ drives: state.drives.map((d) => (d.id === id ? { ...d, manifest } : d)) });
+    // A photo from the whole-library backup belongs in Photos, not in the app's own storage.
+    if (state.library && /^Photos\/[^/]+$/.test(path)) {
+      // Deleted from the app only: it is still in Photos, so it only has to be listed again.
+      const still = (await device.scanLibrary(false)).items.find((p) => p.path === path);
+      const photo = still ?? (await device.fetchIntoLibrary(copy, path));
+      if (!photo) return false;
+      set({ skipAssets: (state.skipAssets ?? []).filter((a) => a !== photo.assetId) });
+      await addPicked([photo]);
+      return true;
+    }
+    await addPicked([await device.fetchForApp(copy, path)]);
     return true;
   } catch {
     return false;
+  } finally {
+    device.clearPreviews();
   }
+}
+
+/**
+ * Takes files out of a drive's trash and brings them back onto this phone. "phone" when they are in the app again,
+ * "drive" when they only left the trash, null when the drive could not be read.
+ */
+export async function putBackFromTrash(id: string, paths: readonly string[]): Promise<"phone" | "drive" | null> {
+  const link = state.drives.find((d) => d.id === id);
+  if (!link || state.sync) return null;
+  let manifest: Manifest;
+  try {
+    manifest = await putBack(opened(link), paths);
+    set({ drives: state.drives.map((d) => (d.id === id ? { ...d, manifest } : d)) });
+  } catch {
+    return null;
+  }
+  // No longer a deleted file, whether or not it makes it back onto the phone: no drive should move it to its trash now.
+  const deleted = { ...(state.deleted ?? {}) };
+  for (const path of paths) delete deleted[path];
+  set({ deleted });
+  let all = true;
+  for (const path of paths) if (!(await backOntoPhone(link, path, manifest))) all = false;
+  return all ? "phone" : "drive";
 }
 
 /** Deletes files in a drive's trash for good. The 90 days are counted from the date on the drive. Null when it could not be read. */

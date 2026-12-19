@@ -74,3 +74,8 @@ export const previewLocal = async (file) => {
   window.open(file.uri, "_blank");
   return "shown";
 };
+
+export const fetchForApp = async () => {
+  throw new Error("No drive access here");
+};
+export const fetchIntoLibrary = async () => null;

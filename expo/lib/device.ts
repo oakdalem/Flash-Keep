@@ -325,6 +325,28 @@ export async function pickPhotos(): Promise<Picked[]> {
   });
 }
 
+/** Brings a backed-up file off the drive, readable, ready to be added to the app again. Clear it away with clearPreviews once added. */
+export async function fetchForApp(copy: Copy, path: string): Promise<Picked> {
+  const temp = new File(previewDir(), path.split("/").pop() ?? path);
+  await fetchCopy(copy, temp);
+  return describe(temp, path);
+}
+
+/** Puts a backed-up photo or video back into the phone's photo library. Null when the library can't be written to. */
+export async function fetchIntoLibrary(copy: Copy, path: string): Promise<Picked | null> {
+  if (!MediaLibrary) return null;
+  const permission = await MediaLibrary.requestPermissionsAsync(false, ["photo", "video"]);
+  if (!permission.granted || permission.accessPrivileges === "limited") return null;
+  const temp = new File(previewDir(), path.split("/").pop() ?? path);
+  try {
+    await fetchCopy(copy, temp);
+    const asset = await MediaLibrary.createAssetAsync(temp.uri);
+    return { name: path.split("/").pop() ?? path, path, sourceUri: asset.uri, size: 0, hash: `${asset.id}:${asset.modificationTime}`, kind: "photo", assetId: asset.id };
+  } finally {
+    if (temp.exists) temp.delete();
+  }
+}
+
 export type LibraryScan = { status: "all" | "limited" | "denied" | "unavailable"; items: Picked[] };
 
 /** Asks for the photo library and lists every photo and video in it. Nothing is copied: they are read when backed up. */
