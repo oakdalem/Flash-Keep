@@ -1,6 +1,5 @@
 # Roadmap
-- [x] Phone backup app: add files/photos, back up to plugged-in drives, skip unchanged, keep 10 older versions
-- [x] No RAID; a full copy on any number of flash/hard drives
-- [x] Encrypt backups, with a recovery key and saving a readable copy back
-- [ ] Try it on a real iPhone with a real drive (needs the user's phone; writing to an external drive is unverified)
-- [ ] Recover a backup onto a new phone using the recovery key (not built yet)
+- [x] Phone backup app: skip unchanged, keep 10 older versions, encrypted
+- [x] One drive per backup; each drive keeps its own full copy
+- [x] Whole photo library, folders, recovery key entry, browse and save copies from a drive
+- [ ] First run on a real iPhone with a real drive (user builds with Xcode; nothing native is verified yet)
