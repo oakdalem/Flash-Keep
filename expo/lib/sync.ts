@@ -262,26 +262,49 @@ export async function syncToDrive(
           continue;
         }
       }
+      const path = diskName(file);
+      const known = entry && !entry.missing ? (entry.path ?? key) : undefined;
+      // A file already sitting where this one goes, that the record does not account for, is never written over.
+      const stray = known !== path && !!drive.exists && (await drive.exists(path));
+      if (stray && !known && drive.fingerprint && drive.contentOf) {
+        options.onLook?.(file);
+        const mine = content ?? (await drive.fingerprint(file.uri)) ?? undefined;
+        const there = mine ? await drive.contentOf(path, !!file.sealed).catch(() => null) : null;
+        if (mine && there === mine) {
+          // The same data: the record takes it up again and nothing is written.
+          manifest[key] = { hash: file.hash, size: file.size, syncedAt: now(), versions: entry?.versions ?? [], sealed: !!file.sealed, path, ...(content ? { content } : {}) };
+          if (content) byContent.set(content, key);
+          steps[file.id] = "same";
+          options.onFile?.(file, "same");
+          if (++unsaved >= SAVE_EVERY) await save();
+          continue;
+        }
+      }
       steps[file.id] = step;
       options.onFile?.(file, step);
 
       let versions = entry?.versions ?? [];
-      if (entry && !entry.missing) {
+      if (known) {
         // The copy on the drive becomes an older version before the new data replaces it.
-        const current = entry.path ?? key;
-        const path = versionPath(current, entry.syncedAt);
-        await drive.move(current, path);
-        versions = [{ savedAt: entry.syncedAt, hash: entry.hash, size: entry.size, path }, ...versions];
-        for (const old of versions.slice(keep)) await drive.remove(old.path);
-        versions = versions.slice(0, keep);
+        const older = versionPath(known, entry!.syncedAt);
+        await drive.move(known, older);
+        versions = [{ savedAt: entry!.syncedAt, hash: entry!.hash, size: entry!.size, path: older }, ...versions];
       }
-      const path = diskName(file);
+      if (stray) {
+        // Different data: what was there is kept as an older copy.
+        const at = now();
+        const aside = versionPath(path, at);
+        await drive.move(path, aside);
+        versions = [{ savedAt: at, hash: "", size: 0, path: aside }, ...versions];
+      }
+      for (const old of versions.slice(keep)) await drive.remove(old.path);
+      versions = versions.slice(0, keep);
       await drive.copyIn(file.uri, path, file.sealed);
       bytes += file.size;
       manifest[key] = { hash: file.hash, size: file.size, syncedAt: now(), versions, sealed: !!file.sealed, path, ...(content ? { content } : {}) };
       if (content) byContent.set(content, key);
       unsaved++;
-      if ((entry && !entry.missing) || unsaved >= SAVE_EVERY) await save();
+      if (known || stray || unsaved >= SAVE_EVERY) await save();
     }
   } catch (error) {
     // An unplugged cable: record what did get written before giving up.

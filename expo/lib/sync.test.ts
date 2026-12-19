@@ -336,3 +336,20 @@ test("an encrypted file the drive's record lost is listed again and never overwr
   expect(result.manifest["doc.pdf"].versions).toHaveLength(1);
   expect(drive.files.get(result.manifest["doc.pdf"].versions[0].path)).toBe("local:h1");
 });
+
+test("a file found on the drive that its record lost is never written over", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([file("keys.kdbx", "h1"), file("notes.txt", "n1")], drive, { now: () => 1000 });
+  // The record is gone; the files are still on the drive.
+  drive.files.delete(MANIFEST_PATH);
+
+  const result = await syncToDrive([file("keys.kdbx", "h2"), file("notes.txt", "n1")], drive, { now: () => 2000 });
+  // Different data: the copy that was there is kept as an older copy.
+  expect(drive.files.get("keys.kdbx")).toBe("local:h2");
+  expect(result.manifest["keys.kdbx"].versions).toHaveLength(1);
+  expect(drive.files.get(result.manifest["keys.kdbx"].versions[0].path)).toBe("local:h1");
+  // The same data: taken up again without being written.
+  expect(result.steps["notes.txt"]).toBe("same");
+  expect(result.bytes).toBe(100);
+  expect(result.manifest["notes.txt"].versions).toHaveLength(0);
+});
