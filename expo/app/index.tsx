@@ -25,7 +25,7 @@ import { hairline, radius, space, useThemeColors } from "@/lib/theme";
 
 const isImage = (name: string) => /\.(jpe?g|png|heic|heif|gif|webp)$/i.test(name);
 
-function Row({ file, step, inFolder, plain, picked, onPress, onLongPress }: { file: VaultFile; step: Step; inFolder?: boolean; plain?: boolean; picked?: boolean; onPress: () => void; onLongPress?: () => void }) {
+function Row({ file, step, inFolder, plain, older, picked, onPress, onLongPress }: { file: VaultFile; step: Step; inFolder?: boolean; plain?: boolean; older?: number; picked?: boolean; onPress: () => void; onLongPress?: () => void }) {
   const c = useThemeColors();
   const state = step === "same" ? "backed up" : step === "changed" ? "changed, waiting" : "waiting";
   const folder = !inFolder && file.path && file.path.includes("/") ? file.path.slice(0, file.path.lastIndexOf("/")) : "";
@@ -53,7 +53,7 @@ function Row({ file, step, inFolder, plain, picked, onPress, onLongPress }: { fi
           {file.name}
         </Text>
         <Text className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18, fontVariant: ["tabular-nums"] }}>
-          {[folder ? folder : file.size ? formatBytes(file.size) : file.assetId ? "Photo library" : "", plain ? "Not encrypted" : ""].filter(Boolean).join(" · ")}
+          {[folder ? folder : file.size ? formatBytes(file.size) : file.assetId ? "Photo library" : "", plain ? "Not encrypted" : "", older ? (older === 1 ? "1 older copy" : `${older} older copies`) : ""].filter(Boolean).join(" · ")}
         </Text>
       </View>
       {picked !== undefined ? (
@@ -327,6 +327,7 @@ export default function VaultScreen() {
                 ) : (
                   <>
                     {restoreFrom ? <Quiet label="Restore" onPress={() => router.push(`/drive/${restoreFrom.id}`)} /> : null}
+                    {restoreFrom ? <Quiet label="Trash" onPress={() => router.push(`/trash/${restoreFrom.id}`)} /> : null}
                     {s.files.length > 0 ? <Quiet label="Select" onPress={() => setPicked(new Set<string>())} /> : null}
                   </>
                 )}
@@ -353,6 +354,7 @@ export default function VaultScreen() {
               step={item.row.step}
               inFolder={item.inFolder}
               plain={s.encrypt && !sealedOf(s, item.row.file)}
+              older={Math.max(0, ...s.drives.map((d) => d.manifest[item.row.file.path ?? item.row.file.name]?.versions.length ?? 0))}
               picked={picked ? picked.has(item.row.file.id) : undefined}
               onPress={() => (picked ? pick([item.row.file.id]) : router.push(`/file/${item.row.file.id}`))}
               onLongPress={() => startPicking([item.row.file.id])}

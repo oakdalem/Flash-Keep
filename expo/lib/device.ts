@@ -460,6 +460,20 @@ export function openDrive(uri: string, key: Key | null): Drive {
       }
     },
     exists: async (path) => at(path).exists,
+    listVersions: async () => {
+      const out: { path: string; size: number }[] = [];
+      const top = new Directory(root, "_versions");
+      if (!top.exists) return out;
+      const walk = (dir: Directory, prefix: string) => {
+        for (const item of dir.list()) {
+          const path = `${prefix}/${plain(item.name)}`;
+          if (item instanceof Directory) walk(item, path);
+          else out.push({ path, size: item.size ?? 0 });
+        }
+      };
+      walk(top, "_versions");
+      return out;
+    },
     fingerprint: async (uri) => {
       try {
         return (await source(uri)).info({ md5: true }).md5 ?? null;

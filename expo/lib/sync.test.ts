@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
+import { adoptVersions, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
 
 const file = (name: string, hash: string): VaultFile => ({
   id: name, name, kind: "file", size: 100, hash, uri: `local:${hash}`, addedAt: 0, updatedAt: 0,
@@ -290,4 +290,22 @@ test("a restored photo whose copy sits in the drive's trash comes back out witho
   expect(again.steps).toEqual({ new: "same" });
   expect(again.manifest["Photos/IMG_1.HEIC"].trashedAt).toBeUndefined();
   expect(again.manifest["Photos/IMG_1.HEIC"].restoredAt).toBe(4000);
+});
+
+test("an older copy that is on the drive but missing from its record is listed again", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([file("Photos/a.jpg", "h1")], drive, { now: () => 1000 });
+  await syncToDrive([file("Photos/a.jpg", "h2")], drive, { now: () => 2000 });
+  const record = parseManifest(drive.files.get(MANIFEST_PATH)!);
+  const lost = { ...record, "Photos/a.jpg": { ...record["Photos/a.jpg"], versions: [] } };
+  const sealed = versionPath("Photos/a.jpg.baykeep", new Date(2026, 0, 5, 9, 30, 0).getTime());
+  const found = [...(await drive.listVersions!()), { path: sealed, size: 7 }, { path: "_versions/gone.pdf/2026-01-01 10.00.00 gone.pdf", size: 1 }];
+
+  const { manifest, adopted } = adoptVersions(lost, found);
+  expect(adopted).toBe(2);
+  // Newest first; an encrypted older copy belongs to the same file; a copy of a file the record doesn't know is left alone.
+  expect(manifest["Photos/a.jpg"].versions.map((v) => v.path)).toEqual([sealed, versionPath("Photos/a.jpg", 1000)]);
+  expect(manifest["gone.pdf"]).toBeUndefined();
+  // Looking a second time adds nothing.
+  expect(adoptVersions(manifest, found).adopted).toBe(0);
 });

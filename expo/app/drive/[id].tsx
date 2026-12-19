@@ -99,16 +99,16 @@ export default function DriveScreen() {
             {count === 0
               ? "Nothing has been backed up to this drive yet."
               : `${plural(count, "file")}${drive.lastSyncAt ? `, last backup ${when(drive.lastSyncAt)}` : ""}. ${
-                  canRestore ? "Tap one to open it, or the arrow to save a readable copy." : drive.kind === "folder" ? "Plug the drive in to open what is on it." : ""
+                  canRestore ? "Tap one to open it, or the arrow to save a readable copy. Older copies sit under their file." : drive.kind === "folder" ? "Plug the drive in to open what is on it." : ""
                 }`}
           </Text>
-          {count > 0 || inTrash > 0 ? (
+          {(
             <View className="flex-row flex-wrap gap-stack pt-stack">
               {count > 0 ? <Quiet label="Restore many at once" onPress={() => router.push(`/restore/${drive.id}`)} /> : null}
               {count > 0 && canRestore ? <Quiet label="Recheck the drive" onPress={check} /> : null}
-              {inTrash > 0 ? <Quiet label={`Trash (${inTrash})`} onPress={() => router.push(`/trash/${drive.id}`)} /> : null}
+              <Quiet label={inTrash > 0 ? `Trash (${inTrash})` : "Trash"} onPress={() => router.push(`/trash/${drive.id}`)} />
             </View>
-          ) : null}
+          )}
         </View>
       }
       ItemSeparatorComponent={() => <View style={{ height: hairline, marginLeft: space.margin, backgroundColor: c.border }} />}

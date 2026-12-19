@@ -64,6 +64,8 @@ export interface Drive {
   exists?(path: string): Promise<boolean>;
   /** Fingerprint of the data in the phone's copy. Null when it cannot be read. */
   fingerprint?(localUri: string): Promise<string | null>;
+  /** Every file in the drive's folder of older copies, as it really is on the drive. */
+  listVersions?(): Promise<{ path: string; size: number }[]>;
   /** Fingerprint of the readable data in a copy on the drive, for copies written before fingerprints were recorded. */
   contentOf?(path: string, sealed: boolean): Promise<string | null>;
 }
@@ -342,6 +344,34 @@ export async function recheck(manifest: Manifest, exists: (path: string) => Prom
   return { manifest: out, gone };
 }
 
+const STAMP = /^(\d{4})-(\d\d)-(\d\d) (\d\d)\.(\d\d)\.(\d\d) /;
+
+/**
+ * The drive is the record: an older copy that sits in the drive's `_versions` folder but that the record lost track of
+ * is listed again under its file, newest first. Nothing on the drive is touched, and copies of files the record
+ * no longer knows are left alone.
+ */
+export function adoptVersions(manifest: Manifest, found: readonly { path: string; size: number }[]): { manifest: Manifest; adopted: number } {
+  const out: Manifest = { ...manifest };
+  let adopted = 0;
+  for (const { path, size } of found) {
+    if (!path.startsWith(`${VERSIONS_DIR}/`)) continue;
+    const rest = path.slice(VERSIONS_DIR.length + 1);
+    const cut = rest.lastIndexOf("/");
+    const stamp = cut > 0 ? STAMP.exec(rest.slice(cut + 1)) : null;
+    if (!stamp) continue;
+    const disk = rest.slice(0, cut);
+    const key = isSealedPath(disk) ? disk.slice(0, -SEALED_SUFFIX.length) : disk;
+    const entry = out[key];
+    if (!entry || entry.versions.some((v) => v.path === path)) continue;
+    const [y, mo, d, h, mi, s] = stamp.slice(1).map(Number);
+    const version: Version = { savedAt: new Date(y, mo - 1, d, h, mi, s).getTime(), hash: "", size, path };
+    out[key] = { ...entry, versions: [...entry.versions, version].sort((a, b) => b.savedAt - a.savedAt) };
+    adopted++;
+  }
+  return { manifest: out, adopted };
+}
+
 /** A drive that lives in memory: the practice drive, and the tests. */
 export function memoryDrive(seed?: Manifest, delayMs = 0): Drive & { files: Map<string, string> } {
   const files = new Map<string, string>();
@@ -369,6 +399,7 @@ export function memoryDrive(seed?: Manifest, delayMs = 0): Drive & { files: Map<
     },
     remove: async (path) => void files.delete(path),
     exists: async (path) => files.has(path),
+    listVersions: async () => [...files.keys()].filter((p) => p.startsWith(`${VERSIONS_DIR}/`)).map((path) => ({ path, size: 0 })),
     fingerprint: async (localUri) => localUri,
     contentOf: async (path) => files.get(path) ?? null,
   };

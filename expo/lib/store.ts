@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import * as device from "./device";
 import {
   recheck,
+  adoptVersions,
   dueForTrash,
   purgeTrash,
   putBack,
@@ -340,6 +341,16 @@ function opened(link: DriveLink): Drive {
   return link.kind === "folder" ? device.openDrive(link.uri, null) : memoryDrive(link.manifest);
 }
 
+/** Older copies that are on the drive but missing from its record are listed again. A drive that can't be listed keeps its record as it is. */
+async function withVersions(drive: Drive, manifest: Manifest): Promise<{ manifest: Manifest; adopted: number }> {
+  if (!drive.listVersions) return { manifest, adopted: 0 };
+  try {
+    return adoptVersions(manifest, await drive.listVersions());
+  } catch {
+    return { manifest, adopted: 0 };
+  }
+}
+
 /** Takes files out of a drive's trash. False when the drive could not be read. */
 export async function putBackFromTrash(id: string, paths: readonly string[]): Promise<boolean> {
   const link = state.drives.find((d) => d.id === id);
@@ -374,8 +385,9 @@ export async function recheckDrive(id: string): Promise<number | null> {
   try {
     const drive = device.openDrive(link.uri, null);
     const result = await recheck(parseManifest(await drive.readText(MANIFEST_PATH)), (path) => drive.exists!(path));
-    if (result.gone > 0) await drive.writeText(MANIFEST_PATH, JSON.stringify(result.manifest));
-    set({ drives: state.drives.map((d) => (d.id === id ? { ...d, manifest: result.manifest } : d)) });
+    const found = await withVersions(drive, result.manifest);
+    if (result.gone > 0 || found.adopted > 0) await drive.writeText(MANIFEST_PATH, JSON.stringify(found.manifest));
+    set({ drives: state.drives.map((d) => (d.id === id ? { ...d, manifest: found.manifest } : d)) });
     return result.gone;
   } catch {
     return null;
@@ -389,7 +401,10 @@ export async function chooseDrive(replace?: string): Promise<boolean> {
     const picked = await device.pickDrive();
     if (!picked) return false;
     // A drive that already holds a backup keeps its record of what is on it.
-    const manifest = parseManifest(await device.openDrive(picked.uri, null).readText(MANIFEST_PATH));
+    const drive = device.openDrive(picked.uri, null);
+    const found = await withVersions(drive, parseManifest(await drive.readText(MANIFEST_PATH)));
+    if (found.adopted > 0) await drive.writeText(MANIFEST_PATH, JSON.stringify(found.manifest)).catch(() => {});
+    const manifest = found.manifest;
     link = { id: uid(), name: picked.name, kind: "folder", uri: picked.uri, manifest };
   } else {
     const n = (state.example ? [] : state.drives).filter((d) => d.kind === "practice").length + 1;

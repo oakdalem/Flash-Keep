@@ -113,7 +113,7 @@ export default function TrashScreen() {
           </Text>
           <Text className="text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
             {items.length === 0
-              ? "The trash on this drive is empty."
+              ? "The trash on this drive is empty. A file you delete in the app lands here at the next backup to this drive, with its older copies."
               : `Files you deleted stay on this drive with their older copies. Each can be deleted for good ${TRASH_DAYS} days after the drive recorded it, and only by you.${
                   usable ? "" : " Plug the drive in to put files back or delete them."
                 }`}
