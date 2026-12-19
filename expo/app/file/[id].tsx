@@ -138,7 +138,7 @@ export default function FileScreen() {
         const entry = drive.manifest[filePath(file)];
         const step = stepOn(file, drive, s);
         const canRestore = drive.kind === "folder" && driveOnline(drive);
-        const status = !entry ? "Not on this drive yet" : entry.trashedAt ? "In this drive's trash; the next backup takes it back out" : step === "same" ? `Backed up ${when(entry.syncedAt)}` : "An earlier copy is here; the new one is waiting";
+        const status = !entry ? "Not on this drive yet" : entry.missing ? "Only older copies are on this drive; the next backup writes the latest again" : entry.trashedAt ? "In this drive's trash; the next backup takes it back out" : step === "same" ? `Backed up ${when(entry.syncedAt)}` : "An earlier copy is here; the new one is waiting";
         return (
           <View key={drive.id} className="pt-group">
             <Text accessibilityRole="header" className="text-foreground" style={{ fontSize: 17, fontWeight: "600" }}>
@@ -148,7 +148,7 @@ export default function FileScreen() {
             {entry?.sealed ? (
               <Text className="text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>Encrypted</Text>
             ) : null}
-            {entry && canRestore ? (
+            {entry && !entry.missing && canRestore ? (
               <View className="flex-row flex-wrap gap-stack pt-item">
                 <Quiet label="Open this copy" onPress={() => open(drive, entry.path ?? filePath(file), !!entry.sealed)} />
                 <Quiet label="Save a readable copy" onPress={() => bringBack(drive, entry.path ?? filePath(file), !!entry.sealed)} />

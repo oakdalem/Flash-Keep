@@ -15,7 +15,7 @@ import { symbolProps } from "@/lib/symbols";
 import { hairline, space, useThemeColors } from "@/lib/theme";
 
 /** One line of the list: a file's latest copy, or one of its older copies set beneath it. */
-type Row = { key: string; path: string; diskPath: string; sealed: boolean; older?: number };
+type Row = { key: string; path: string; diskPath: string; sealed: boolean; older?: number; gone?: boolean };
 
 /** Everything one drive holds, whether or not it is still in the app: where a lost phone's files are got back. */
 export default function DriveScreen() {
@@ -33,7 +33,7 @@ export default function DriveScreen() {
     const entries = all.filter(([, e]) => !e.trashedAt).sort((a, b) => a[0].localeCompare(b[0]));
     const rows: Row[] = [];
     for (const [path, entry] of entries) {
-      rows.push({ key: path, path, diskPath: entry.path ?? path, sealed: !!entry.sealed });
+      rows.push({ key: path, path, diskPath: entry.path ?? path, sealed: !!entry.sealed, gone: !!entry.missing });
       for (const v of entry.versions) rows.push({ key: v.path, path, diskPath: v.path, sealed: isSealedPath(v.path), older: v.savedAt });
     }
     return { rows, count: entries.length, inTrash: all.length - entries.length };
@@ -118,9 +118,9 @@ export default function DriveScreen() {
         return (
           <View className="flex-row items-center pr-stack">
             <Pressable
-              disabled={!canRestore}
-              accessibilityRole={canRestore ? "button" : undefined}
-              accessibilityLabel={item.older ? `${name}, older copy from ${when(item.older)}` : name}
+              disabled={!canRestore || item.gone}
+              accessibilityRole={canRestore && !item.gone ? "button" : undefined}
+              accessibilityLabel={item.older ? `${name}, older copy from ${when(item.older)}` : item.gone ? `${name}, only older copies are on this drive` : name}
               onPress={() => act(item, "open")}
               className="min-h-[52px] flex-1 justify-center gap-[2px] py-stack pl-margin active:bg-secondary"
               style={item.older ? { paddingLeft: space.margin + space.inset } : undefined}
@@ -130,13 +130,15 @@ export default function DriveScreen() {
               ) : (
                 <>
                   <Text numberOfLines={1} ellipsizeMode="middle" className="text-foreground" style={{ fontSize: 17, lineHeight: 22 }}>{name}</Text>
-                  {folder ? (
-                    <Text numberOfLines={1} className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>{folder}</Text>
+                  {folder || item.gone ? (
+                    <Text numberOfLines={1} className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>
+                      {[folder, item.gone ? "Only older copies are on this drive" : ""].filter(Boolean).join(" · ")}
+                    </Text>
                   ) : null}
                 </>
               )}
             </Pressable>
-            {canRestore ? (
+            {canRestore && !item.gone ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Save a readable copy of ${name}`}

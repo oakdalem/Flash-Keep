@@ -10,7 +10,7 @@ import { previewCopy } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
 import { driveOnline, emptyTrash, putBackFromTrash, useStore } from "@/lib/store";
-import { TRASH_DAYS, baseName, canPurge, purgeableAt, type Entry } from "@/lib/sync";
+import { TRASH_DAYS, baseName, newestCopy, canPurge, purgeableAt, type Entry } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, space, useThemeColors } from "@/lib/theme";
 
@@ -63,7 +63,9 @@ export default function TrashScreen() {
     setBusy(true);
     toast.show({ message: "Getting it from the drive…" });
     try {
-      const shown = await previewCopy({ driveUri: drive!.uri, path: item.entry.path ?? item.path, sealed: !!item.entry.sealed, name: baseName(item.path) });
+      const copy = newestCopy(item.path, item.entry);
+      if (!copy) throw new Error("no copy");
+      const shown = await previewCopy({ driveUri: drive!.uri, path: copy.path, sealed: copy.sealed, name: baseName(item.path) });
       if (shown !== "shown") toast.show({ message: "This kind of file can't be shown here. Put it back, then save a copy from the drive's list." });
     } catch {
       toast.show({ message: "That copy couldn't be opened. Check the drive and the recovery key." });

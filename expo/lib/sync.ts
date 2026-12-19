@@ -361,12 +361,19 @@ export async function recheck(manifest: Manifest, exists: (path: string) => Prom
   return { manifest: out, gone };
 }
 
+/** The newest copy of a file that is really on the drive: its latest, or its newest older copy when the latest is gone. */
+export function newestCopy(key: string, entry: Entry): { path: string; sealed: boolean; savedAt: number } | null {
+  if (!entry.missing) return { path: entry.path ?? key, sealed: !!entry.sealed, savedAt: entry.syncedAt };
+  const v = entry.versions[0];
+  return v ? { path: v.path, sealed: isSealedPath(v.path), savedAt: v.savedAt } : null;
+}
+
 const STAMP = /^(\d{4})-(\d\d)-(\d\d) (\d\d)\.(\d\d)\.(\d\d) /;
 
 /**
  * The drive is the record: an older copy that sits in the drive's `_versions` folder but that the record lost track of
- * is listed again under its file, newest first. Nothing on the drive is touched, and copies of files the record
- * no longer knows are left alone.
+ * is listed again under its file, newest first. Nothing on the drive is touched. An older copy of a file the record
+ * no longer knows gets its file back in the record, marked as having no latest copy, so it can still be opened and restored.
  */
 export function adoptVersions(manifest: Manifest, found: readonly { path: string; size: number }[]): { manifest: Manifest; adopted: number } {
   const out: Manifest = { ...manifest };
@@ -379,8 +386,8 @@ export function adoptVersions(manifest: Manifest, found: readonly { path: string
     if (!stamp) continue;
     const disk = rest.slice(0, cut);
     const key = isSealedPath(disk) ? disk.slice(0, -SEALED_SUFFIX.length) : disk;
-    const entry = out[key];
-    if (!entry || entry.versions.some((v) => v.path === path)) continue;
+    const entry: Entry = out[key] ?? { hash: "", size: 0, syncedAt: 0, versions: [], sealed: isSealedPath(disk), path: disk, missing: true };
+    if (entry.versions.some((v) => v.path === path)) continue;
     const [y, mo, d, h, mi, s] = stamp.slice(1).map(Number);
     const version: Version = { savedAt: new Date(y, mo - 1, d, h, mi, s).getTime(), hash: "", size, path };
     out[key] = { ...entry, versions: [...entry.versions, version].sort((a, b) => b.savedAt - a.savedAt) };

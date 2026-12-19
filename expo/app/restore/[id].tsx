@@ -13,6 +13,7 @@ import { plural } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
 import { driveOnline, useStore } from "@/lib/store";
+import { newestCopy } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, space, useThemeColors } from "@/lib/theme";
 
@@ -35,7 +36,7 @@ export default function RestoreScreen() {
   const [toPhotos, setToPhotos] = useState(libraryAvailable);
   const [result, setResult] = useState<string | null>(null);
 
-  const paths = useMemo(() => Object.keys(drive?.manifest ?? {}).filter((p) => !drive!.manifest[p].trashedAt), [drive?.manifest]);
+  const paths = useMemo(() => Object.keys(drive?.manifest ?? {}).filter((p) => !drive!.manifest[p].trashedAt && newestCopy(p, drive!.manifest[p])), [drive?.manifest]);
   const perType = useMemo(() => {
     const n: Record<FileType, number> = { photos: 0, videos: 0, documents: 0, other: 0 };
     for (const path of paths) n[fileType(path)]++;
@@ -57,9 +58,10 @@ export default function RestoreScreen() {
     if (progress || chosen.length === 0) return;
     setResult(null);
     const items = chosen.map((path) => {
-      const entry = drive!.manifest[path];
+      // A file whose latest copy is gone from the drive comes back as its newest older copy.
+      const copy = newestCopy(path, drive!.manifest[path])!;
       const kind = fileType(path);
-      return { path, diskPath: entry.path ?? path, sealed: !!entry.sealed, toPhotos: toPhotos && (kind === "photos" || kind === "videos") && /\.(jpe?g|png|heic|heif|gif|mov|mp4|m4v)$/i.test(path) };
+      return { path, diskPath: copy.path, sealed: copy.sealed, toPhotos: toPhotos && (kind === "photos" || kind === "videos") && /\.(jpe?g|png|heic|heif|gif|mov|mp4|m4v)$/i.test(path) };
     });
     setProgress({ done: 0, total: items.length, name: "" });
     try {

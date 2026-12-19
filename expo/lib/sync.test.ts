@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { adoptVersions, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
+import { adoptVersions, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
 
 const file = (name: string, hash: string): VaultFile => ({
   id: name, name, kind: "file", size: 100, hash, uri: `local:${hash}`, addedAt: 0, updatedAt: 0,
@@ -302,10 +302,13 @@ test("an older copy that is on the drive but missing from its record is listed a
   const found = [...(await drive.listVersions!()), { path: sealed, size: 7 }, { path: "_versions/gone.pdf/2026-01-01 10.00.00 gone.pdf", size: 1 }];
 
   const { manifest, adopted } = adoptVersions(lost, found);
-  expect(adopted).toBe(2);
-  // Newest first; an encrypted older copy belongs to the same file; a copy of a file the record doesn't know is left alone.
+  expect(adopted).toBe(3);
+  // Newest first; an encrypted older copy belongs to the same file.
   expect(manifest["Photos/a.jpg"].versions.map((v) => v.path)).toEqual([sealed, versionPath("Photos/a.jpg", 1000)]);
-  expect(manifest["gone.pdf"]).toBeUndefined();
+  // An older copy of a file the record no longer knows can still be got back: it is the newest copy there is.
+  expect(manifest["gone.pdf"].missing).toBe(true);
+  expect(newestCopy("gone.pdf", manifest["gone.pdf"])?.path).toBe("_versions/gone.pdf/2026-01-01 10.00.00 gone.pdf");
+  expect(newestCopy("Photos/a.jpg", manifest["Photos/a.jpg"])?.path).toBe("Photos/a.jpg");
   // Looking a second time adds nothing.
   expect(adoptVersions(manifest, found).adopted).toBe(0);
 
