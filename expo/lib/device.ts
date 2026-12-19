@@ -443,6 +443,16 @@ export function driveReachable(uri: string): boolean {
   return ok;
 }
 
+function walkDrive(dir: Directory, prefix: string, out: { path: string; size: number; at?: number }[] = []) {
+  for (const item of dir.list()) {
+    const name = plain(item.name);
+    if (name.startsWith(".")) continue;
+    if (item instanceof Directory) walkDrive(item, `${prefix}${name}/`, out);
+    else out.push({ path: `${prefix}${name}`, size: item.size ?? 0, at: item.modificationTime ?? undefined });
+  }
+  return out;
+}
+
 export function openDrive(uri: string, key: Key | null): Drive {
   const root = new Directory(uri);
   const at = (path: string) => new File(root, ...path.split("/"));
@@ -461,19 +471,10 @@ export function openDrive(uri: string, key: Key | null): Drive {
     },
     exists: async (path) => at(path).exists,
     listVersions: async () => {
-      const out: { path: string; size: number }[] = [];
       const top = new Directory(root, "_versions");
-      if (!top.exists) return out;
-      const walk = (dir: Directory, prefix: string) => {
-        for (const item of dir.list()) {
-          const path = `${prefix}/${plain(item.name)}`;
-          if (item instanceof Directory) walk(item, path);
-          else out.push({ path, size: item.size ?? 0 });
-        }
-      };
-      walk(top, "_versions");
-      return out;
+      return top.exists ? walkDrive(top, "_versions/") : [];
     },
+    listAll: async () => walkDrive(root, "").filter((f) => f.path !== "_baykeep.json"),
     fingerprint: async (uri) => {
       try {
         return (await source(uri)).info({ md5: true }).md5 ?? null;

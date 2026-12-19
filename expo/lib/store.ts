@@ -341,11 +341,12 @@ function opened(link: DriveLink): Drive {
   return link.kind === "folder" ? device.openDrive(link.uri, null) : memoryDrive(link.manifest);
 }
 
-/** Older copies that are on the drive but missing from its record are listed again. A drive that can't be listed keeps its record as it is. */
+/** Encrypted files and older copies that are on the drive but missing from its record are listed again. A drive that can't be listed keeps its record as it is. */
 async function withVersions(drive: Drive, manifest: Manifest): Promise<{ manifest: Manifest; adopted: number }> {
-  if (!drive.listVersions) return { manifest, adopted: 0 };
+  const list = drive.listAll ?? drive.listVersions;
+  if (!list) return { manifest, adopted: 0 };
   try {
-    return adoptVersions(manifest, await drive.listVersions());
+    return adoptVersions(manifest, await list());
   } catch {
     return { manifest, adopted: 0 };
   }

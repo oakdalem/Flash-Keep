@@ -319,3 +319,20 @@ test("an older copy that is on the drive but missing from its record is listed a
   expect(again.manifest["Photos/a.jpg"].versions.map((v) => v.path)).toEqual([versionPath("Photos/a.jpg", 1000)]);
   expect(parseManifest(drive.files.get(MANIFEST_PATH)!)["Photos/a.jpg"].versions).toHaveLength(1);
 });
+
+test("an encrypted file the drive's record lost is listed again and never overwritten", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([{ ...file("doc.pdf", "h1"), sealed: true }, file("plain.txt", "p1")], drive, { now: () => 1000 });
+  // The record is gone, as after a damaged or deleted record file.
+  const { manifest, adopted } = adoptVersions({}, await drive.listAll!());
+  expect(adopted).toBe(1);
+  expect(newestCopy("doc.pdf", manifest["doc.pdf"])).toMatchObject({ path: "doc.pdf.baykeep", sealed: true });
+  // A readable file that is not in the record may not be the app's, so it is left alone.
+  expect(manifest["plain.txt"]).toBeUndefined();
+
+  // The next backup keeps the copy that was there as an older one instead of writing over it.
+  await drive.writeText(MANIFEST_PATH, JSON.stringify(manifest));
+  const result = await syncToDrive([{ ...file("doc.pdf", "h2"), sealed: true }], drive, { now: () => 2000 });
+  expect(result.manifest["doc.pdf"].versions).toHaveLength(1);
+  expect(drive.files.get(result.manifest["doc.pdf"].versions[0].path)).toBe("local:h1");
+});

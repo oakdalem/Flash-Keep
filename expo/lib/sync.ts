@@ -66,6 +66,8 @@ export interface Drive {
   fingerprint?(localUri: string): Promise<string | null>;
   /** Every file in the drive's folder of older copies, as it really is on the drive. */
   listVersions?(): Promise<{ path: string; size: number }[]>;
+  /** Every file on the drive, older copies included, with when each was last written. */
+  listAll?(): Promise<{ path: string; size: number; at?: number }[]>;
   /** Fingerprint of the readable data in a copy on the drive, for copies written before fingerprints were recorded. */
   contentOf?(path: string, sealed: boolean): Promise<string | null>;
 }
@@ -374,10 +376,19 @@ const STAMP = /^(\d{4})-(\d\d)-(\d\d) (\d\d)\.(\d\d)\.(\d\d) /;
  * The drive is the record: an older copy that sits in the drive's `_versions` folder but that the record lost track of
  * is listed again under its file, newest first. Nothing on the drive is touched. An older copy of a file the record
  * no longer knows gets its file back in the record, marked as having no latest copy, so it can still be opened and restored.
+ * An encrypted file the record does not know is listed too, since only the app can open it; readable files that are not
+ * in the record are left alone, because they may not be the app's.
  */
-export function adoptVersions(manifest: Manifest, found: readonly { path: string; size: number }[]): { manifest: Manifest; adopted: number } {
+export function adoptVersions(manifest: Manifest, found: readonly { path: string; size: number; at?: number }[]): { manifest: Manifest; adopted: number } {
   const out: Manifest = { ...manifest };
   let adopted = 0;
+  for (const { path, size, at } of found) {
+    if (path.startsWith(`${VERSIONS_DIR}/`) || !isSealedPath(path)) continue;
+    const key = path.slice(0, -SEALED_SUFFIX.length);
+    if (out[key]) continue;
+    out[key] = { hash: "", size, syncedAt: at ?? 0, versions: [], sealed: true, path };
+    adopted++;
+  }
   for (const { path, size } of found) {
     if (!path.startsWith(`${VERSIONS_DIR}/`)) continue;
     const rest = path.slice(VERSIONS_DIR.length + 1);
@@ -424,6 +435,7 @@ export function memoryDrive(seed?: Manifest, delayMs = 0): Drive & { files: Map<
     remove: async (path) => void files.delete(path),
     exists: async (path) => files.has(path),
     listVersions: async () => [...files.keys()].filter((p) => p.startsWith(`${VERSIONS_DIR}/`)).map((path) => ({ path, size: 0 })),
+    listAll: async () => [...files.keys()].filter((p) => p !== MANIFEST_PATH).map((path) => ({ path, size: 0 })),
     fingerprint: async (localUri) => localUri,
     contentOf: async (path) => files.get(path) ?? null,
   };
