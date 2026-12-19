@@ -5,10 +5,10 @@ import { useMemo, useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Meter } from "@/components/native";
+import { Meter, Toggle } from "@/components/native";
 import { GlassButton } from "@/components/ui/GlassButton";
 import { chooseForRestore, FILE_TYPES, fileType, restoreFolders, type FileType } from "@/lib/browse";
-import { restoreMany } from "@/lib/device";
+import { libraryAvailable, restoreMany } from "@/lib/device";
 import { plural } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
@@ -32,6 +32,7 @@ export default function RestoreScreen() {
   const [types, setTypes] = useState<ReadonlySet<FileType>>(new Set(FILE_TYPES.map((t) => t.type)));
   const [skip, setSkip] = useState<ReadonlySet<string>>(new Set());
   const [progress, setProgress] = useState<{ done: number; total: number; name: string } | null>(null);
+  const [toPhotos, setToPhotos] = useState(libraryAvailable);
   const [result, setResult] = useState<string | null>(null);
 
   const paths = useMemo(() => Object.keys(drive?.manifest ?? {}), [drive?.manifest]);
@@ -57,12 +58,14 @@ export default function RestoreScreen() {
     setResult(null);
     const items = chosen.map((path) => {
       const entry = drive!.manifest[path];
-      return { path, diskPath: entry.path ?? path, sealed: !!entry.sealed };
+      const kind = fileType(path);
+      return { path, diskPath: entry.path ?? path, sealed: !!entry.sealed, toPhotos: toPhotos && (kind === "photos" || kind === "videos") && /\.(jpe?g|png|heic|heif|gif|mov|mp4|m4v)$/i.test(path) };
     });
     setProgress({ done: 0, total: items.length, name: "" });
     try {
       const out = await restoreMany(drive!.uri, items, (done, name) => setProgress({ done, total: items.length, name }));
-      if (out !== "canceled") {
+      if (out === "denied") setResult("Allow full access to Photos in Settings, or turn off saving into the Photos app.");
+      else if (out !== "canceled") {
         if (out.saved > 0) success();
         setResult(
           out.failed === 0
@@ -91,6 +94,15 @@ export default function RestoreScreen() {
             <Text className="text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
               Readable copies of the latest version of each file go into one place you choose, in the same folders as on {drive.name}.
             </Text>
+            <View className="pt-inset">
+              <Toggle
+                label="Photos and videos into the Photos app"
+                detail={libraryAvailable ? "Everything else, and kinds Photos can't take, goes into the place you choose." : "Only on your iPhone."}
+                value={toPhotos}
+                onChange={setToPhotos}
+                disabled={!libraryAvailable}
+              />
+            </View>
             <Text accessibilityRole="header" className="pt-group text-foreground" style={{ fontSize: 17, fontWeight: "600" }}>Kinds of file</Text>
             <View className="flex-row flex-wrap gap-stack pt-item">
               {FILE_TYPES.map((t) => {

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { MANIFEST_PATH, memoryDrive, parseManifest, pickTarget, syncToDrive, type VaultFile } from "./sync";
+import { MANIFEST_PATH, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
 
 const file = (name: string, hash: string): VaultFile => ({
   id: name, name, kind: "file", size: 100, hash, uri: `local:${hash}`, addedAt: 0, updatedAt: 0,
@@ -93,4 +93,25 @@ test("a file the phone cannot read is left out and the copy on the drive is unto
   expect(result.steps).toEqual({ "b.jpg": "new" });
   expect(drive.files.get("a.pdf")).toBe("local:h1");
   expect(result.manifest["a.pdf"].versions).toHaveLength(0);
+});
+
+test("after a recheck, only what was deleted from the drive by hand is written again", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([file("a.pdf", "h1"), file("b.jpg", "h2")], drive, { now: () => 1000 });
+  await syncToDrive([file("a.pdf", "h1b"), file("b.jpg", "h2")], drive, { now: () => 2000 });
+  drive.files.delete("a.pdf");
+
+  const checked = await recheck(parseManifest(drive.files.get(MANIFEST_PATH)!), drive.exists!);
+  expect(checked.gone).toBe(1);
+  await drive.writeText(MANIFEST_PATH, JSON.stringify(checked.manifest));
+
+  const result = await syncToDrive([file("a.pdf", "h1b"), file("b.jpg", "h2")], drive, { now: () => 3000 });
+  expect(result.steps).toEqual({ "a.pdf": "new", "b.jpg": "same" });
+  expect(drive.files.get("a.pdf")).toBe("local:h1b");
+  // The older copy that was still on the drive is kept, and no version is invented for the deleted one.
+  expect(result.manifest["a.pdf"].versions).toHaveLength(1);
+  expect(result.manifest["a.pdf"].missing).toBeUndefined();
+
+  const again = await recheck(result.manifest, drive.exists!);
+  expect(again.gone).toBe(0);
 });

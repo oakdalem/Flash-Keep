@@ -33,7 +33,16 @@ export function pickTarget<T extends { id: string }>(drives: readonly T[], selec
 }
 
 export type Version = { savedAt: number; hash: string; size: number; path: string };
-export type Entry = { hash: string; size: number; syncedAt: number; versions: Version[]; sealed?: boolean; path?: string };
+export type Entry = {
+  hash: string;
+  size: number;
+  syncedAt: number;
+  versions: Version[];
+  sealed?: boolean;
+  path?: string;
+  /** Set by a recheck when the latest copy was deleted from the drive by hand; its older copies may still be there. */
+  missing?: boolean;
+};
 export type Manifest = Record<string, Entry>;
 
 /** A place files are written to: a folder on the DAS, or a stand-in for practice and tests. */
@@ -45,6 +54,8 @@ export interface Drive {
   remove(path: string): Promise<void>;
   /** False when the phone's copy cannot be read right now (a photo that will not download, a deleted file). */
   canRead?(localUri: string): Promise<boolean>;
+  /** Whether a file is really on the drive. */
+  exists?(path: string): Promise<boolean>;
 }
 
 export const MANIFEST_PATH = "_baykeep.json";
@@ -61,7 +72,7 @@ export function diskName(file: Pick<VaultFile, "name" | "path" | "sealed">): str
 }
 
 export function planFile(entry: Entry | undefined, file: Pick<VaultFile, "hash" | "sealed">): Step {
-  if (!entry) return "new";
+  if (!entry || entry.missing) return "new";
   // Switching encryption on or off counts as a change: the copy on the drive has to be rewritten.
   return entry.hash === file.hash && !!entry.sealed === !!file.sealed ? "same" : "changed";
 }
@@ -127,7 +138,7 @@ export async function syncToDrive(
       options.onFile?.(file, step);
 
       let versions = entry?.versions ?? [];
-      if (entry) {
+      if (entry && !entry.missing) {
         // The copy on the drive becomes an older version before the new data replaces it.
         const current = entry.path ?? key;
         const path = versionPath(current, entry.syncedAt);
@@ -141,7 +152,7 @@ export async function syncToDrive(
       bytes += file.size;
       manifest[key] = { hash: file.hash, size: file.size, syncedAt: now(), versions, sealed: !!file.sealed, path };
       unsaved++;
-      if (entry || unsaved >= SAVE_EVERY) await save();
+      if ((entry && !entry.missing) || unsaved >= SAVE_EVERY) await save();
     }
   } catch (error) {
     // An unplugged cable: record what did get written before giving up.
@@ -150,6 +161,24 @@ export async function syncToDrive(
   }
   if (unsaved > 0) await save();
   return { manifest, steps, bytes, missing };
+}
+
+/**
+ * Compares the record with what is really on the drive. A file deleted there by hand is marked to be written again on the
+ * next backup; everything still there is left alone and stays skipped.
+ */
+export async function recheck(manifest: Manifest, exists: (path: string) => Promise<boolean>): Promise<{ manifest: Manifest; gone: number }> {
+  const out: Manifest = {};
+  let gone = 0;
+  for (const [key, entry] of Object.entries(manifest)) {
+    const versions: Version[] = [];
+    for (const v of entry.versions) if (await exists(v.path)) versions.push(v);
+    const here = await exists(entry.path ?? key);
+    if (!here) gone++;
+    if (here) out[key] = { ...entry, versions, missing: undefined };
+    else if (versions.length > 0) out[key] = { ...entry, versions, missing: true };
+  }
+  return { manifest: out, gone };
 }
 
 /** A drive that lives in memory: the practice drive, and the tests. */
@@ -178,6 +207,7 @@ export function memoryDrive(seed?: Manifest, delayMs = 0): Drive & { files: Map<
       files.set(to, content);
     },
     remove: async (path) => void files.delete(path),
+    exists: async (path) => files.has(path),
   };
 }
 

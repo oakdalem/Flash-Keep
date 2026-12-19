@@ -140,29 +140,48 @@ export async function restore(options: Copy): Promise<"done" | "canceled"> {
   return "done";
 }
 
-export type ManyResult = { saved: number; failed: number } | "canceled";
+export type ManyResult = { saved: number; failed: number } | "canceled" | "denied";
 
 /** Writes readable copies of many files into one chosen folder, keeping their folders. One bad file never stops the rest. */
 export async function restoreMany(
   driveUri: string,
-  items: readonly { path: string; diskPath: string; sealed: boolean }[],
+  items: readonly { path: string; diskPath: string; sealed: boolean; toPhotos?: boolean }[],
   onProgress: (done: number, name: string) => void,
 ): Promise<ManyResult> {
-  let folder: Directory;
-  try {
-    folder = await Directory.pickDirectoryAsync();
-  } catch {
-    return "canceled";
+  if (items.some((i) => i.toPhotos)) {
+    if (!MediaLibrary) return "denied";
+    const permission = await MediaLibrary.requestPermissionsAsync(false, ["photo", "video"]);
+    if (!permission.granted || permission.accessPrivileges === "limited") return "denied";
+  }
+  let folder: Directory | null = null;
+  if (items.some((i) => !i.toPhotos)) {
+    try {
+      folder = await Directory.pickDirectoryAsync();
+    } catch {
+      return "canceled";
+    }
   }
   let saved = 0;
   let failed = 0;
   for (const [i, item] of items.entries()) {
     onProgress(i, item.path.split("/").pop() ?? item.path);
     try {
-      const dest = new File(folder, ...item.path.split("/"));
-      const parent = dest.parentDirectory;
-      if (!parent.exists) parent.create({ intermediates: true, idempotent: true });
-      await fetchCopy({ driveUri, path: item.diskPath, sealed: item.sealed, name: item.path }, dest);
+      const copy = { driveUri, path: item.diskPath, sealed: item.sealed, name: item.path };
+      if (item.toPhotos) {
+        // Made readable in the app first, handed to the photo library, then cleared away.
+        const temp = new File(previewDir(), item.path.split("/").pop() ?? item.path);
+        try {
+          await fetchCopy(copy, temp);
+          await MediaLibrary!.createAssetAsync(temp.uri);
+        } finally {
+          if (temp.exists) temp.delete();
+        }
+      } else {
+        const dest = new File(folder!, ...item.path.split("/"));
+        const parent = dest.parentDirectory;
+        if (!parent.exists) parent.create({ intermediates: true, idempotent: true });
+        await fetchCopy(copy, dest);
+      }
       saved++;
     } catch {
       failed++;
@@ -419,6 +438,7 @@ export function openDrive(uri: string, key: Key | null): Drive {
         return false;
       }
     },
+    exists: async (path) => at(path).exists,
     readText: async (path) => {
       const file = at(path);
       return file.exists ? await file.text() : null;

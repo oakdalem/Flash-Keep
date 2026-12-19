@@ -6,3 +6,5 @@
 - [x] Main list: folders that open in place, and search
 - [x] Open files and older copies inside the app (phone viewer); not yet tried on the iPhone
 - [x] Bulk restore from a drive by kind of file and folder (not yet tried on the iPhone)
+- [x] Recheck a drive: files deleted by hand on the drive get written again, nothing else is rewritten
+- [x] Select many files or a folder and remove them from the app; restore photos and videos into the Photos app (not yet tried on the iPhone)

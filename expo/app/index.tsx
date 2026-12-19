@@ -17,20 +17,21 @@ import { libraryAvailable, photosAvailable, pickFiles, pickFolder, pickPhotos, t
 import { plural, when } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
-import { addLibrary, addPicked, behind, clearExamples, driveOnline, refreshLibrary, runSummary, runSync, selectDrive, stepOn, targetDrive, useStore } from "@/lib/store";
+import { addLibrary, addPicked, behind, clearExamples, driveOnline, refreshLibrary, removeFiles, runSummary, runSync, selectDrive, stepOn, targetDrive, useStore } from "@/lib/store";
 import { formatBytes, type Step, type VaultFile } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, radius, space, useThemeColors } from "@/lib/theme";
 
 const isImage = (name: string) => /\.(jpe?g|png|heic|heif|gif|webp)$/i.test(name);
 
-function Row({ file, step, inFolder, onPress }: { file: VaultFile; step: Step; inFolder?: boolean; onPress: () => void }) {
+function Row({ file, step, inFolder, picked, onPress }: { file: VaultFile; step: Step; inFolder?: boolean; picked?: boolean; onPress: () => void }) {
   const c = useThemeColors();
   const state = step === "same" ? "backed up" : step === "changed" ? "changed, waiting" : "waiting";
   const folder = !inFolder && file.path && file.path.includes("/") ? file.path.slice(0, file.path.lastIndexOf("/")) : "";
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={picked === undefined ? "button" : "checkbox"}
+      aria-checked={picked}
       accessibilityLabel={`${file.name}, ${state}`}
       onPress={onPress}
       className="min-h-[64px] flex-row items-center gap-item px-margin active:bg-secondary"
@@ -53,7 +54,9 @@ function Row({ file, step, inFolder, onPress }: { file: VaultFile; step: Step; i
           {folder ? folder : file.size ? formatBytes(file.size) : file.assetId ? "Photo library" : ""}
         </Text>
       </View>
-      {step === "same" ? (
+      {picked !== undefined ? (
+        <SymbolView {...symbolProps(picked ? "checkmark.circle.fill" : "circle")} size={24} tintColor={picked ? c.destructive : c.mutedForeground} />
+      ) : step === "same" ? (
         <SymbolView {...symbolProps("checkmark.circle.fill")} size={22} tintColor={c.accent} />
       ) : (
         <Text style={{ fontSize: 15, fontWeight: "500", color: c.waiting }}>{step === "changed" ? "Changed" : "Waiting"}</Text>
@@ -62,12 +65,13 @@ function Row({ file, step, inFolder, onPress }: { file: VaultFile; step: Step; i
   );
 }
 
-function FolderRow({ name, count, waiting, open, onPress }: { name: string; count: number; waiting: number; open: boolean; onPress: () => void }) {
+function FolderRow({ name, count, waiting, open, picked, onPress }: { name: string; count: number; waiting: number; open: boolean; picked?: boolean; onPress: () => void }) {
   const c = useThemeColors();
   return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ expanded: open }}
+      accessibilityRole={picked === undefined ? "button" : "checkbox"}
+      aria-checked={picked}
+      accessibilityState={picked === undefined ? { expanded: open } : undefined}
       accessibilityLabel={`${name}, ${plural(count, "file")}, ${waiting ? `${waiting} waiting` : "all backed up"}`}
       onPress={onPress}
       className="min-h-[64px] flex-row items-center gap-item px-margin active:bg-secondary"
@@ -83,7 +87,11 @@ function FolderRow({ name, count, waiting, open, onPress }: { name: string; coun
           {waiting ? `${waiting} of ${count} waiting` : plural(count, "file")}
         </Text>
       </View>
-      <SymbolView {...symbolProps(open ? "chevron.down" : "chevron.right")} size={16} tintColor={c.mutedForeground} />
+      {picked !== undefined ? (
+        <SymbolView {...symbolProps(picked ? "checkmark.circle.fill" : "circle")} size={24} tintColor={picked ? c.destructive : c.mutedForeground} />
+      ) : (
+        <SymbolView {...symbolProps(open ? "chevron.down" : "chevron.right")} size={16} tintColor={c.mutedForeground} />
+      )}
     </Pressable>
   );
 }
@@ -109,6 +117,24 @@ export default function VaultScreen() {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const listed = useMemo(() => listFiles(rows, query, open), [rows, query, open]);
+  // Choosing files to take out of the app. Null when not choosing.
+  const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
+  const inFolder = (name: string) =>
+    rows.filter((r) => { const p = r.file.path ?? r.file.name; return p.slice(0, Math.max(0, p.lastIndexOf("/"))) === name; }).map((r) => r.file.id);
+  const pick = (ids: string[]) =>
+    setPicked((was) => {
+      const next = new Set(was ?? []);
+      const all = ids.every((id) => next.has(id));
+      for (const id of ids) all ? next.delete(id) : next.add(id);
+      return next;
+    });
+  function removePicked() {
+    if (!picked || picked.size === 0) return;
+    const n = picked.size;
+    const undo = removeFiles([...picked]);
+    setPicked(null);
+    toast.show({ message: `${plural(n, "file")} removed from the app`, action: { label: "Undo", onPress: undo } });
+  }
   const toggle = (name: string) =>
     setOpen((was) => {
       const next = new Set(was);
@@ -190,7 +216,8 @@ export default function VaultScreen() {
   return (
     <KeyboardAvoidingView className="bg-background" style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <HeaderActions
-        actions={[
+        actions={picked ? [{ icon: "xmark", label: "Done", onPress: () => setPicked(null) }] : [
+          ...(s.files.length > 0 && !s.sync ? [{ icon: "checkmark.circle" as const, label: "Select", onPress: () => setPicked(new Set<string>()) }] : []),
           {
             icon: "plus",
             label: "Add",
@@ -241,9 +268,22 @@ export default function VaultScreen() {
         ItemSeparatorComponent={() => <View style={{ height: hairline, marginLeft: space.margin + 40 + space.item, backgroundColor: c.border }} />}
         renderItem={({ item }) =>
           item.type === "folder" ? (
-            <FolderRow name={item.name} count={item.count} waiting={item.waiting} open={item.open} onPress={() => toggle(item.name)} />
+            <FolderRow
+              name={item.name}
+              count={item.count}
+              waiting={item.waiting}
+              open={item.open}
+              picked={picked ? inFolder(item.name).every((id) => picked.has(id)) : undefined}
+              onPress={() => (picked ? pick(inFolder(item.name)) : toggle(item.name))}
+            />
           ) : (
-            <Row file={item.row.file} step={item.row.step} inFolder={item.inFolder} onPress={() => router.push(`/file/${item.row.file.id}`)} />
+            <Row
+              file={item.row.file}
+              step={item.row.step}
+              inFolder={item.inFolder}
+              picked={picked ? picked.has(item.row.file.id) : undefined}
+              onPress={() => (picked ? pick([item.row.file.id]) : router.push(`/file/${item.row.file.id}`))}
+            />
           )
         }
         ListEmptyComponent={
@@ -263,7 +303,7 @@ export default function VaultScreen() {
           )
         }
       />
-      {s.sync || !target || waiting > 0 ? (
+      {picked || s.sync || !target || waiting > 0 ? (
         <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
           <LinearGradient
             pointerEvents="none"
@@ -272,7 +312,15 @@ export default function VaultScreen() {
             style={{ position: "absolute", left: 0, right: 0, bottom: 0, top: -space.group }}
           />
           <View style={{ ...readable, paddingHorizontal: space.margin, paddingBottom: insets.bottom + space.item }}>
-            {s.sync ? (
+            {picked ? (
+              picked.size > 0 ? (
+                <GlassButton prominent fullWidth tint={c.destructive} systemImage="trash" label={`Remove ${plural(picked.size, "file")} from the app`} onPress={removePicked} />
+              ) : (
+                <Text className="text-center text-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
+                  Tap the files or folders to remove from the app. Copies on your drives stay there.
+                </Text>
+              )
+            ) : s.sync ? (
               <View className="gap-stack rounded-card bg-card p-inset" style={{ borderWidth: hairline, borderColor: c.border }}>
                 <Text numberOfLines={1} ellipsizeMode="middle" className="text-foreground" style={{ fontSize: 15 }}>
                   {s.sync.name ? `Copying ${s.sync.name}` : "Checking what changed"}

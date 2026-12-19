@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 
 import * as device from "./device";
 import {
+  recheck,
   DEFAULT_KEEP,
   MANIFEST_PATH,
   filePath,
@@ -41,6 +42,8 @@ export type State = {
   selected?: string;
   /** True once the whole photo library has been added, so new photos are picked up on opening. */
   library?: boolean;
+  /** Library photos the person took out of the app, so opening the app does not bring them back. */
+  skipAssets?: string[];
   /** True while the app still shows its example files and drive. */
   example: boolean;
   sync: { name: string; done: number; total: number } | null;
@@ -211,8 +214,10 @@ export async function addPicked(picked: device.Picked[]) {
 export async function addLibrary(ask = true) {
   const scan = await device.scanLibrary(ask);
   if (scan.status === "denied" || scan.status === "unavailable") return { status: scan.status, counts: null };
-  const counts = await addPicked(scan.items);
-  set({ library: true });
+  // Asking for all photos again brings back the ones taken out earlier.
+  const skip = new Set(ask ? [] : (state.skipAssets ?? []));
+  const counts = await addPicked(scan.items.filter((p) => !p.assetId || !skip.has(p.assetId)));
+  set({ library: true, skipAssets: [...skip] });
   return { status: scan.status, counts };
 }
 
@@ -221,20 +226,43 @@ export function refreshLibrary() {
   if (state.library && !state.example && !state.sync) addLibrary(false).catch(() => {});
 }
 
-/** Takes a file out of the app; copies already on a drive stay there. Returns a way to put it back. */
-export function removeFile(id: string): () => void {
-  const at = state.files.findIndex((f) => f.id === id);
-  if (at < 0) return () => {};
-  const file = state.files[at];
-  set({ files: state.files.filter((f) => f.id !== id) });
-  // The phone's copy is deleted a little later, so Undo still has it. A library photo is never deleted.
-  const timer = file.assetId ? undefined : setTimeout(() => device.forgetLocal(filePath(file)), 8000);
+/** Takes files out of the app; copies already on a drive stay there. Returns a way to put them back. */
+export function removeFiles(ids: readonly string[]): () => void {
+  const gone = new Set(ids);
+  const before = state.files;
+  const removed = before.filter((f) => gone.has(f.id));
+  if (removed.length === 0) return () => {};
+  const skipBefore = state.skipAssets ?? [];
+  const assets = removed.flatMap((f) => (f.assetId ? [f.assetId] : []));
+  set({ files: before.filter((f) => !gone.has(f.id)), skipAssets: [...skipBefore, ...assets] });
+  // The phone's copies are deleted a little later, so Undo still has them. A library photo is never deleted.
+  const timer = setTimeout(() => {
+    for (const f of removed) if (!f.assetId) device.forgetLocal(filePath(f));
+  }, 8000);
   return () => {
     clearTimeout(timer);
-    const files = [...state.files];
-    files.splice(Math.min(at, files.length), 0, file);
-    set({ files });
+    // Put back in their old places, keeping anything added since.
+    const old = new Set(before.map((f) => f.id));
+    set({ files: [...state.files.filter((f) => !old.has(f.id)), ...before], skipAssets: skipBefore });
   };
+}
+
+export const removeFile = (id: string) => removeFiles([id]);
+
+/** Looks at what is really on a drive. Returns how many files are gone from it, or null when it could not be read. */
+export async function recheckDrive(id: string): Promise<number | null> {
+  const link = state.drives.find((d) => d.id === id);
+  if (!link || state.sync) return null;
+  if (link.kind !== "folder") return 0;
+  try {
+    const drive = device.openDrive(link.uri, null);
+    const result = await recheck(parseManifest(await drive.readText(MANIFEST_PATH)), (path) => drive.exists!(path));
+    if (result.gone > 0) await drive.writeText(MANIFEST_PATH, JSON.stringify(result.manifest));
+    set({ drives: state.drives.map((d) => (d.id === id ? { ...d, manifest: result.manifest } : d)) });
+    return result.gone;
+  } catch {
+    return null;
+  }
 }
 
 /** Lets the person choose a folder on a drive. `replace` re-links a drive that is no longer found. */

@@ -9,7 +9,7 @@ import { useToast } from "@/components/ui/Toast";
 import { previewCopy, restore } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
-import { driveOnline, useStore } from "@/lib/store";
+import { driveOnline, recheckDrive, useStore } from "@/lib/store";
 import { baseName } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, space, useThemeColors } from "@/lib/theme";
@@ -45,6 +45,21 @@ export default function DriveScreen() {
     );
   }
   const canRestore = drive.kind === "folder" && driveOnline(drive);
+
+  async function check() {
+    if (busy) return;
+    setBusy(true);
+    const gone = await recheckDrive(drive!.id);
+    setBusy(false);
+    toast.show({
+      message:
+        gone === null
+          ? "The drive couldn't be read. Check that it is plugged in."
+          : gone === 0
+            ? "Everything is still on the drive. Nothing needs writing again."
+            : `${plural(gone, "file")} missing from the drive. The next backup writes ${gone === 1 ? "it" : "them"} again.`,
+    });
+  }
 
   async function act(row: Row, what: "open" | "save") {
     if (busy) return;
@@ -86,8 +101,9 @@ export default function DriveScreen() {
                 }`}
           </Text>
           {count > 0 ? (
-            <View className="items-start pt-stack">
+            <View className="flex-row flex-wrap gap-stack pt-stack">
               <Quiet label="Restore many at once" onPress={() => router.push(`/restore/${drive.id}`)} />
+              {canRestore ? <Quiet label="Recheck the drive" onPress={check} /> : null}
             </View>
           ) : null}
         </View>
