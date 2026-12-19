@@ -10,3 +10,4 @@
 - [x] Select many files or a folder and remove them from the app; restore photos and videos into the Photos app (not yet tried on the iPhone)
 - [x] Drive needs choosing again after the app restarts; the record of what is on a drive is never wiped when the drive can't be read (not yet tried on the iPhone)
 - [x] Restore button on the first screen so restoring files and older copies is easy to find
+- [x] Leave chosen files or folders unencrypted

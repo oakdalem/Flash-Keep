@@ -71,6 +71,43 @@ export function diskName(file: Pick<VaultFile, "name" | "path" | "sealed">): str
   return file.sealed ? `${filePath(file)}${SEALED_SUFFIX}` : filePath(file);
 }
 
+/** An older copy keeps the form it was written in, whatever the file's setting is now. */
+export const isSealedPath = (path: string) => path.endsWith(SEALED_SUFFIX);
+
+const dirOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
+
+/**
+ * Files left readable on the drives while encryption is on. A rule is one file's path, or a folder,
+ * which also covers whatever is added to it later.
+ */
+export function isPlain(path: string, rules: readonly string[]): boolean {
+  return rules.some((r) => path === r || path.startsWith(`${r}/`));
+}
+
+/** The rules after the chosen files are left readable (`plain`) or encrypted again. `all` is every file in the app. */
+export function plainRules(rules: readonly string[], all: readonly string[], picked: readonly string[], plain: boolean): string[] {
+  const chosen = new Set(picked);
+  if (!plain) {
+    const out: string[] = [];
+    for (const r of rules) {
+      if (!picked.some((p) => isPlain(p, [r]))) out.push(r);
+      // A folder with only some of its files chosen: the others stay readable, one by one.
+      else for (const p of all) if (p !== r && isPlain(p, [r]) && !chosen.has(p)) out.push(p);
+    }
+    return [...new Set(out)];
+  }
+  const size = new Map<string, number>();
+  const taken = new Map<string, number>();
+  for (const p of all) size.set(dirOf(p), (size.get(dirOf(p)) ?? 0) + 1);
+  for (const p of chosen) taken.set(dirOf(p), (taken.get(dirOf(p)) ?? 0) + 1);
+  // A folder chosen whole becomes one rule for the folder.
+  const added = picked.map((p) => (dirOf(p) && taken.get(dirOf(p)) === size.get(dirOf(p)) ? dirOf(p) : p));
+  const merged = [...new Set([...rules, ...added])];
+  const names = new Set(all);
+  const folders = merged.filter((r) => !names.has(r));
+  return merged.filter((r) => !folders.some((o) => o !== r && isPlain(r, [o])));
+}
+
 export function planFile(entry: Entry | undefined, file: Pick<VaultFile, "hash" | "sealed">): Step {
   if (!entry || entry.missing) return "new";
   // Switching encryption on or off counts as a change: the copy on the drive has to be rewritten.

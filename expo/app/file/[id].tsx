@@ -5,12 +5,13 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Quiet } from "@/components/Quiet";
+import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
 import { previewCopy, previewLocal, restore, type Shown } from "@/lib/device";
 import { when } from "@/lib/format";
 import { readable } from "@/lib/layout";
-import { driveOnline, removeFile, stepOn, useStore, type DriveLink } from "@/lib/store";
-import { filePath, formatBytes } from "@/lib/sync";
+import { driveOnline, removeFile, sealedOf, setPlain, stepOn, useStore, type DriveLink } from "@/lib/store";
+import { filePath, formatBytes, isSealedPath } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, radius, space, useThemeColors } from "@/lib/theme";
 
@@ -105,6 +106,17 @@ export default function FileScreen() {
         <Quiet label="Open" onPress={openLocal} />
       </View>
 
+      {s.encrypt ? (
+        <View className="pt-inset">
+          <Toggle
+            label="Encrypt this file"
+            detail={sealedOf(s, file) ? "Its copies on your drives can only be opened with your key." : "Its copies on your drives are readable by anyone who has the drive."}
+            value={sealedOf(s, file)}
+            onChange={(on) => setPlain([filePath(file)], !on)}
+          />
+        </View>
+      ) : null}
+
       {s.drives.length === 0 ? (
         <Text className="pt-group text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
           Not on any drive yet. Add a drive to back this up.
@@ -113,7 +125,7 @@ export default function FileScreen() {
 
       {s.drives.map((drive) => {
         const entry = drive.manifest[filePath(file)];
-        const step = stepOn(file, drive, s.encrypt);
+        const step = stepOn(file, drive, s);
         const canRestore = drive.kind === "folder" && driveOnline(drive);
         const status = !entry ? "Not on this drive yet" : step === "same" ? `Backed up ${when(entry.syncedAt)}` : "An earlier copy is here; the new one is waiting";
         return (
@@ -145,7 +157,7 @@ export default function FileScreen() {
                         disabled={!canRestore}
                         accessibilityRole={canRestore ? "button" : undefined}
                         accessibilityLabel={`Copy from ${when(v.savedAt)}${canRestore ? ", open" : ""}`}
-                        onPress={() => open(drive, v.path, !!entry.sealed)}
+                        onPress={() => open(drive, v.path, isSealedPath(v.path))}
                         className="min-h-[44px] flex-1 flex-row items-center justify-between gap-item active:opacity-60"
                       >
                         <Text className="flex-1 text-foreground" style={{ fontSize: 17 }}>{when(v.savedAt)}</Text>
@@ -155,7 +167,7 @@ export default function FileScreen() {
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel={`Save a readable copy from ${when(v.savedAt)}`}
-                          onPress={() => bringBack(drive, v.path, !!entry.sealed)}
+                          onPress={() => bringBack(drive, v.path, isSealedPath(v.path))}
                           className="min-h-[44px] min-w-[44px] items-end justify-center active:opacity-60"
                         >
                           <SymbolView {...symbolProps("arrow.down")} size={18} tintColor={c.accent} />

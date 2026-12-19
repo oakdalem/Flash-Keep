@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { MANIFEST_PATH, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
+import { MANIFEST_PATH, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
 
 const file = (name: string, hash: string): VaultFile => ({
   id: name, name, kind: "file", size: 100, hash, uri: `local:${hash}`, addedAt: 0, updatedAt: 0,
@@ -123,4 +123,40 @@ test("a drive whose record can't be read is left untouched instead of being trea
   const locked = { ...drive, readText: async () => { throw new Error("no access"); } };
   await expect(syncToDrive([file("a.pdf", "h1"), file("b.jpg", "h2")], locked)).rejects.toThrow("no access");
   expect(drive.files).toEqual(before);
+});
+
+test("a file left out of encryption is written readable while the others stay encrypted", async () => {
+  const drive = memoryDrive();
+  const rules = plainRules([], ["a.pdf", "b.jpg"], ["b.jpg"], true);
+  const files = [file("a.pdf", "h1"), file("b.jpg", "h2")].map((f) => ({ ...f, sealed: !isPlain(f.name, rules) }));
+  const result = await syncToDrive(files, drive);
+  expect(result.manifest["a.pdf"]).toMatchObject({ sealed: true, path: "a.pdf.baykeep" });
+  expect(result.manifest["b.jpg"]).toMatchObject({ sealed: false, path: "b.jpg" });
+  expect(drive.files.has("b.jpg.baykeep")).toBe(false);
+});
+
+test("a folder left out of encryption covers files added to it later, and nothing outside it", () => {
+  const all = ["Music/a.mp3", "Music/b.mp3", "Taxes/2025.pdf", "note.txt"];
+  const rules = plainRules([], all, ["Music/a.mp3", "Music/b.mp3"], true);
+  expect(rules).toEqual(["Music"]);
+  expect(isPlain("Music/new.mp3", rules)).toBe(true);
+  expect(isPlain("Music/Live/c.mp3", rules)).toBe(true);
+  expect(isPlain("Musical.pdf", rules)).toBe(false);
+  expect(isPlain("Taxes/2025.pdf", rules)).toBe(false);
+  // Part of a folder is only those files.
+  expect(plainRules([], all, ["Music/a.mp3", "note.txt"], true)).toEqual(["Music/a.mp3", "note.txt"]);
+});
+
+test("encrypting one file of a left-out folder again keeps the others readable", () => {
+  const all = ["Music/a.mp3", "Music/b.mp3", "note.txt"];
+  const rules = plainRules(["Music", "note.txt"], all, ["Music/a.mp3"], false);
+  expect(isPlain("Music/a.mp3", rules)).toBe(false);
+  expect(isPlain("Music/b.mp3", rules)).toBe(true);
+  expect(isPlain("note.txt", rules)).toBe(true);
+  expect(plainRules(rules, all, ["Music/b.mp3", "note.txt"], false)).toEqual([]);
+});
+
+test("an older copy is opened the way it was written, not the way the file is set now", () => {
+  expect(isSealedPath("_versions/a.pdf.baykeep/2026-12-18 16.40.12 a.pdf.baykeep")).toBe(true);
+  expect(isSealedPath("_versions/a.pdf/2026-12-18 16.40.12 a.pdf")).toBe(false);
 });

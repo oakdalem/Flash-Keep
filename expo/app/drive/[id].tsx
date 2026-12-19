@@ -10,7 +10,7 @@ import { previewCopy, restore } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
 import { driveOnline, recheckDrive, useStore } from "@/lib/store";
-import { baseName } from "@/lib/sync";
+import { baseName, isSealedPath } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, space, useThemeColors } from "@/lib/theme";
 
@@ -32,7 +32,7 @@ export default function DriveScreen() {
     const rows: Row[] = [];
     for (const [path, entry] of entries) {
       rows.push({ key: path, path, diskPath: entry.path ?? path, sealed: !!entry.sealed });
-      for (const v of entry.versions) rows.push({ key: v.path, path, diskPath: v.path, sealed: !!entry.sealed, older: v.savedAt });
+      for (const v of entry.versions) rows.push({ key: v.path, path, diskPath: v.path, sealed: isSealedPath(v.path), older: v.savedAt });
     }
     return { rows, count: entries.length };
   }, [drive?.manifest]);

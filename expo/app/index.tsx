@@ -17,14 +17,14 @@ import { libraryAvailable, photosAvailable, pickFiles, pickFolder, pickPhotos, t
 import { plural, when } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
-import { addLibrary, addPicked, behind, chooseDrive, clearExamples, driveOnline, refreshLibrary, removeFiles, runSummary, runSync, selectDrive, stepOn, targetDrive, useStore } from "@/lib/store";
-import { formatBytes, type Step, type VaultFile } from "@/lib/sync";
+import { addLibrary, addPicked, behind, chooseDrive, clearExamples, driveOnline, refreshLibrary, removeFiles, runSummary, runSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, useStore } from "@/lib/store";
+import { filePath, formatBytes, isPlain, type Step, type VaultFile } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, radius, space, useThemeColors } from "@/lib/theme";
 
 const isImage = (name: string) => /\.(jpe?g|png|heic|heif|gif|webp)$/i.test(name);
 
-function Row({ file, step, inFolder, picked, onPress, onLongPress }: { file: VaultFile; step: Step; inFolder?: boolean; picked?: boolean; onPress: () => void; onLongPress?: () => void }) {
+function Row({ file, step, inFolder, plain, picked, onPress, onLongPress }: { file: VaultFile; step: Step; inFolder?: boolean; plain?: boolean; picked?: boolean; onPress: () => void; onLongPress?: () => void }) {
   const c = useThemeColors();
   const state = step === "same" ? "backed up" : step === "changed" ? "changed, waiting" : "waiting";
   const folder = !inFolder && file.path && file.path.includes("/") ? file.path.slice(0, file.path.lastIndexOf("/")) : "";
@@ -32,7 +32,7 @@ function Row({ file, step, inFolder, picked, onPress, onLongPress }: { file: Vau
     <Pressable
       accessibilityRole={picked === undefined ? "button" : "checkbox"}
       aria-checked={picked}
-      accessibilityLabel={`${file.name}, ${state}`}
+      accessibilityLabel={`${file.name}, ${state}${plain ? ", not encrypted" : ""}`}
       onPress={onPress}
       onLongPress={onLongPress}
       className="min-h-[64px] flex-row items-center gap-item px-margin active:bg-secondary"
@@ -52,7 +52,7 @@ function Row({ file, step, inFolder, picked, onPress, onLongPress }: { file: Vau
           {file.name}
         </Text>
         <Text className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18, fontVariant: ["tabular-nums"] }}>
-          {folder ? folder : file.size ? formatBytes(file.size) : file.assetId ? "Photo library" : ""}
+          {[folder ? folder : file.size ? formatBytes(file.size) : file.assetId ? "Photo library" : "", plain ? "Not encrypted" : ""].filter(Boolean).join(" · ")}
         </Text>
       </View>
       {picked !== undefined ? (
@@ -66,14 +66,14 @@ function Row({ file, step, inFolder, picked, onPress, onLongPress }: { file: Vau
   );
 }
 
-function FolderRow({ name, count, waiting, open, picked, onPress, onLongPress }: { name: string; count: number; waiting: number; open: boolean; picked?: boolean; onPress: () => void; onLongPress?: () => void }) {
+function FolderRow({ name, count, waiting, open, plain, picked, onPress, onLongPress }: { name: string; count: number; waiting: number; open: boolean; plain?: boolean; picked?: boolean; onPress: () => void; onLongPress?: () => void }) {
   const c = useThemeColors();
   return (
     <Pressable
       accessibilityRole={picked === undefined ? "button" : "checkbox"}
       aria-checked={picked}
       accessibilityState={picked === undefined ? { expanded: open } : undefined}
-      accessibilityLabel={`${name}, ${plural(count, "file")}, ${waiting ? `${waiting} waiting` : "all backed up"}`}
+      accessibilityLabel={`${name}, ${plural(count, "file")}, ${waiting ? `${waiting} waiting` : "all backed up"}${plain ? ", not encrypted" : ""}`}
       onPress={onPress}
       onLongPress={onLongPress}
       className="min-h-[64px] flex-row items-center gap-item px-margin active:bg-secondary"
@@ -86,7 +86,7 @@ function FolderRow({ name, count, waiting, open, picked, onPress, onLongPress }:
           {name}
         </Text>
         <Text style={{ fontSize: 13, lineHeight: 18, fontVariant: ["tabular-nums"], color: waiting ? c.waiting : c.mutedForeground }}>
-          {waiting ? `${waiting} of ${count} waiting` : plural(count, "file")}
+          {waiting ? `${waiting} of ${count} waiting` : plural(count, "file")}{plain ? " · Not encrypted" : ""}
         </Text>
       </View>
       {picked !== undefined ? (
@@ -112,9 +112,9 @@ export default function VaultScreen() {
   const rows = useMemo(() => {
     const order: Record<Step, number> = { new: 0, changed: 1, same: 2 };
     return s.files
-      .map((file) => ({ file, step: (target ? stepOn(file, target, s.encrypt) : "new") as Step }))
+      .map((file) => ({ file, step: (target ? stepOn(file, target, s) : "new") as Step }))
       .sort((a, b) => order[a.step] - order[b.step] || b.file.updatedAt - a.file.updatedAt);
-  }, [s.files, target, s.encrypt]);
+  }, [s.files, target, s.encrypt, s.plain]);
   const waiting = rows.filter((r) => r.step !== "same").length;
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
@@ -143,6 +143,20 @@ export default function VaultScreen() {
     const undo = removeFiles([...picked]);
     setPicked(null);
     toast.show({ message: `${plural(n, "file")} removed from the app`, action: { label: "Undo", onPress: undo } });
+  }
+  // Leaving the chosen files readable on the drives, or encrypting them again when they all already are.
+  const chosen = picked ? s.files.filter((f) => picked.has(f.id)) : [];
+  const allPlain = chosen.length > 0 && chosen.every((f) => !sealedOf(s, f));
+  function plainPicked() {
+    if (chosen.length === 0) return;
+    const undo = setPlain(chosen.map(filePath), !allPlain);
+    setPicked(null);
+    toast.show({
+      message: allPlain
+        ? `${plural(chosen.length, "file")} will be encrypted at the next backup`
+        : `${plural(chosen.length, "file")} will be left readable at the next backup`,
+      action: { label: "Undo", onPress: undo },
+    });
   }
   const toggle = (name: string) =>
     setOpen((was) => {
@@ -260,7 +274,7 @@ export default function VaultScreen() {
         keyboardDismissMode="on-drag"
         initialNumToRender={12}
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ ...readable, flexGrow: 1, paddingBottom: insets.bottom + barHeight + space.pause }}
+        contentContainerStyle={{ ...readable, flexGrow: 1, paddingBottom: insets.bottom + barHeight + space.pause + (picked && s.encrypt ? 56 : 0) }}
         ListHeaderComponent={
           <View className="px-margin pt-stack" style={{ paddingBottom: space.item }}>
             <Enclosure bays={bays} busy={!!s.sync} headline={headline} detail={detail} onSelect={selectDrive} />
@@ -313,6 +327,7 @@ export default function VaultScreen() {
               count={item.count}
               waiting={item.waiting}
               open={item.open}
+              plain={s.encrypt && isPlain(item.name, s.plain ?? [])}
               picked={picked ? inFolder(item.name).every((id) => picked.has(id)) : undefined}
               onPress={() => (picked ? pick(inFolder(item.name)) : toggle(item.name))}
               onLongPress={() => startPicking(inFolder(item.name))}
@@ -322,6 +337,7 @@ export default function VaultScreen() {
               file={item.row.file}
               step={item.row.step}
               inFolder={item.inFolder}
+              plain={s.encrypt && !sealedOf(s, item.row.file)}
               picked={picked ? picked.has(item.row.file.id) : undefined}
               onPress={() => (picked ? pick([item.row.file.id]) : router.push(`/file/${item.row.file.id}`))}
               onLongPress={() => startPicking([item.row.file.id])}
@@ -356,10 +372,17 @@ export default function VaultScreen() {
           <View style={{ ...readable, paddingHorizontal: space.margin, paddingBottom: insets.bottom + space.item }}>
             {picked ? (
               picked.size > 0 ? (
-                <GlassButton prominent fullWidth tint={c.destructive} systemImage="trash" label={`Remove ${plural(picked.size, "file")} from the app`} onPress={removePicked} />
+                <View className="gap-stack">
+                  {s.encrypt ? (
+                    <View className="items-center">
+                      <Quiet label={allPlain ? `Encrypt ${plural(picked.size, "file")} again` : `Don't encrypt ${plural(picked.size, "file")}`} onPress={plainPicked} />
+                    </View>
+                  ) : null}
+                  <GlassButton prominent fullWidth tint={c.destructive} systemImage="trash" label={`Remove ${plural(picked.size, "file")} from the app`} onPress={removePicked} />
+                </View>
               ) : (
                 <Text className="text-center text-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
-                  Tap files or folders, or Select all, to remove them from the app. Copies on your drives stay there.
+                  Tap files or folders, or Select all, to remove them from the app{s.encrypt ? " or leave them unencrypted" : ""}. Copies on your drives stay there.
                 </Text>
               )
             ) : s.sync ? (

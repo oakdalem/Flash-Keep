@@ -4,6 +4,8 @@ import { useSyncExternalStore } from "react";
 import * as device from "./device";
 import {
   recheck,
+  isPlain,
+  plainRules,
   DEFAULT_KEEP,
   MANIFEST_PATH,
   filePath,
@@ -38,6 +40,8 @@ export type State = {
   keep: number;
   /** Copies on the drives are locked with the phone's key. */
   encrypt: boolean;
+  /** Files and folders left readable on the drives while encryption is on. */
+  plain?: string[];
   /** The drive the next backup goes to; one drive at a time. */
   selected?: string;
   /** True once the whole photo library has been added, so new photos are picked up on opening. */
@@ -163,19 +167,37 @@ export function selectDrive(id: string) {
   set({ selected: id });
 }
 
-export function stepOn(file: VaultFile, drive: DriveLink, encrypt: boolean): Step {
-  return planFile(drive.manifest[filePath(file)], { hash: file.hash, sealed: encrypt });
+type Sealing = Pick<State, "encrypt" | "plain">;
+
+/** Whether this file's copy on a drive is encrypted: encryption is on and the file was not left out. */
+export function sealedOf(s: Sealing, file: Pick<VaultFile, "name" | "path">): boolean {
+  return s.encrypt && !isPlain(filePath(file), s.plain ?? []);
+}
+
+export function stepOn(file: VaultFile, drive: DriveLink, s: Sealing): Step {
+  return planFile(drive.manifest[filePath(file)], { hash: file.hash, sealed: sealedOf(s, file) });
+}
+
+/** Leaves the files at these paths readable on the drives, or encrypts them again. Returns a way to undo it. */
+export function setPlain(paths: readonly string[], plain: boolean): () => void {
+  const before = state.plain ?? [];
+  set({ plain: plainRules(before, state.files.map(filePath), paths, plain) });
+  return () => set({ plain: before });
+}
+
+export function dropPlainRule(rule: string) {
+  set({ plain: (state.plain ?? []).filter((r) => r !== rule) });
 }
 
 /** How many files a drive still needs. */
-export function behind(s: Pick<State, "files" | "encrypt">, drive: DriveLink): number {
+export function behind(s: Pick<State, "files" | "encrypt" | "plain">, drive: DriveLink): number {
   let n = 0;
-  for (const f of s.files) if (stepOn(f, drive, s.encrypt) !== "same") n++;
+  for (const f of s.files) if (stepOn(f, drive, s) !== "same") n++;
   return n;
 }
 
 function dropExamples(): Partial<State> {
-  return state.example ? { files: [], drives: [], log: [], example: false, lastRun: null, selected: undefined } : {};
+  return state.example ? { files: [], drives: [], log: [], example: false, lastRun: null, selected: undefined, plain: [] } : {};
 }
 
 export function clearExamples() {
@@ -309,7 +331,7 @@ export async function runSync(): Promise<Run | null> {
   const target = targetDrive(state);
   if (!target) return null;
   const encrypt = state.encrypt;
-  const files = state.files.map((f) => ({ ...f, sealed: encrypt, uri: f.uri || f.assetId ? device.localUri(f) : "" }));
+  const files = state.files.map((f) => ({ ...f, sealed: sealedOf(state, f), uri: f.uri || f.assetId ? device.localUri(f) : "" }));
   const total = files.filter((f) => planFile(target.manifest[filePath(f)], f) !== "same").length;
   let steps: Step[] = [];
   let missing = 0;

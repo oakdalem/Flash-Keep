@@ -11,7 +11,7 @@ import { useToast } from "@/components/ui/Toast";
 import { encryptionAvailable, foldersAvailable, importKey, recoveryKey } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
-import { behind, chooseDrive, clearExamples, driveOnline, removeDrive, runSummary, setEncrypt, setKeep, useStore } from "@/lib/store";
+import { behind, chooseDrive, clearExamples, driveOnline, dropPlainRule, removeDrive, runSummary, setEncrypt, setKeep, useStore } from "@/lib/store";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, space, useThemeColors } from "@/lib/theme";
 
@@ -153,6 +153,25 @@ export default function DrivesScreen() {
           if (!on) setKey(null);
         }}
       />
+      {s.encrypt ? (
+        <View className="pt-inset">
+          <Text className="text-foreground" style={{ fontSize: 17, lineHeight: 22 }}>Left unencrypted</Text>
+          <Text className="pt-inline text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>
+            {(s.plain ?? []).length === 0
+              ? "Nothing. To leave a file or folder readable on your drives, tap Select on the first screen, choose it, then “Don't encrypt”."
+              : "These are written to your drives readable, so anyone holding the drive can open them. A folder also covers what you add to it later."}
+          </Text>
+          {(s.plain ?? []).map((rule, i) => (
+            <View key={rule}>
+              {i > 0 ? line : null}
+              <View className="min-h-[52px] flex-row items-center gap-item">
+                <Text numberOfLines={1} ellipsizeMode="middle" className="flex-1 text-foreground" style={{ fontSize: 15, lineHeight: 20 }}>{rule}</Text>
+                <Quiet label="Encrypt" onPress={() => dropPlainRule(rule)} />
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : null}
       {s.encrypt ? (
         <View className="pt-inset">
           {key ? (
