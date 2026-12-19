@@ -103,6 +103,7 @@ export default function RootLayout() {
                     <Stack.Screen name="drives" options={{ title: "Drives", headerLargeTitleEnabled: true }} />
                     <Stack.Screen name="file/[id]" options={{ title: "" }} />
                     <Stack.Screen name="drive/[id]" options={{ title: "" }} />
+                    <Stack.Screen name="restore/[id]" options={{ title: "Restore" }} />
                   </Stack>
                 </ExpandHost>
                 <ToastHost />

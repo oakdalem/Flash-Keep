@@ -5,3 +5,4 @@
 - [x] First run on a real iPhone with a real drive (user confirmed backup, versions and full photo backup work)
 - [x] Main list: folders that open in place, and search
 - [x] Open files and older copies inside the app (phone viewer); not yet tried on the iPhone
+- [x] Bulk restore from a drive by kind of file and folder (not yet tried on the iPhone)

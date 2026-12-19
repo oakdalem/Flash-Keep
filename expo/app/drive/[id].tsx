@@ -1,9 +1,10 @@
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Quiet } from "@/components/Quiet";
 import { useToast } from "@/components/ui/Toast";
 import { previewCopy, restore } from "@/lib/device";
 import { plural, when } from "@/lib/format";
@@ -23,6 +24,7 @@ export default function DriveScreen() {
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
   const toast = useToast();
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const drive = s.drives.find((d) => d.id === id);
   const { rows, count } = useMemo(() => {
@@ -83,6 +85,11 @@ export default function DriveScreen() {
                   canRestore ? "Tap one to open it, or the arrow to save a readable copy." : drive.kind === "folder" ? "Plug the drive in to open what is on it." : ""
                 }`}
           </Text>
+          {count > 0 ? (
+            <View className="items-start pt-stack">
+              <Quiet label="Restore many at once" onPress={() => router.push(`/restore/${drive.id}`)} />
+            </View>
+          ) : null}
         </View>
       }
       ItemSeparatorComponent={() => <View style={{ height: hairline, marginLeft: space.margin, backgroundColor: c.border }} />}

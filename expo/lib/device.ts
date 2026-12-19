@@ -140,6 +140,42 @@ export async function restore(options: Copy): Promise<"done" | "canceled"> {
   return "done";
 }
 
+export type ManyResult = { saved: number; failed: number } | "canceled";
+
+/** Writes readable copies of many files into one chosen folder, keeping their folders. One bad file never stops the rest. */
+export async function restoreMany(
+  driveUri: string,
+  items: readonly { path: string; diskPath: string; sealed: boolean }[],
+  onProgress: (done: number, name: string) => void,
+): Promise<ManyResult> {
+  let folder: Directory;
+  try {
+    folder = await Directory.pickDirectoryAsync();
+  } catch {
+    return "canceled";
+  }
+  let saved = 0;
+  let failed = 0;
+  for (const [i, item] of items.entries()) {
+    onProgress(i, item.path.split("/").pop() ?? item.path);
+    try {
+      const dest = new File(folder, ...item.path.split("/"));
+      const parent = dest.parentDirectory;
+      if (!parent.exists) parent.create({ intermediates: true, idempotent: true });
+      await fetchCopy({ driveUri, path: item.diskPath, sealed: item.sealed, name: item.path }, dest);
+      saved++;
+    } catch {
+      failed++;
+      // An unplugged drive fails every file after it: stop instead of grinding through the rest.
+      if (!driveReachable(driveUri)) {
+        failed += items.length - i - 1;
+        break;
+      }
+    }
+  }
+  return { saved, failed };
+}
+
 // A file being looked at sits here, readable, only until the next one is opened or the app starts again.
 function previewDir(): Directory {
   const dir = new Directory(Paths.cache, "preview");

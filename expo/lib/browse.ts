@@ -35,3 +35,31 @@ export function listFiles<T extends Row>(rows: readonly T[], query: string, open
   for (const row of loose) out.push({ type: "file", key: row.file.id, row, inFolder: false });
   return out;
 }
+
+export type FileType = "photos" | "videos" | "documents" | "other";
+export const FILE_TYPES: readonly { type: FileType; label: string }[] = [
+  { type: "photos", label: "Photos" },
+  { type: "videos", label: "Videos" },
+  { type: "documents", label: "Documents" },
+  { type: "other", label: "Other" },
+];
+
+export function fileType(name: string): FileType {
+  const ext = name.includes(".") ? name.slice(name.lastIndexOf(".") + 1).toLowerCase() : "";
+  if (/^(jpe?g|png|heic|heif|gif|webp|tiff?|raw|dng|bmp)$/.test(ext)) return "photos";
+  if (/^(mov|mp4|m4v|avi|mkv)$/.test(ext)) return "videos";
+  if (/^(pdf|docx?|xlsx?|pptx?|txt|rtf|csv|md|pages|numbers|key)$/.test(ext)) return "documents";
+  return "other";
+}
+
+/** What a bulk restore brings back: the latest copy of every file of a chosen type, outside the folders left out. */
+export function chooseForRestore(paths: readonly string[], types: ReadonlySet<FileType>, skipFolders: ReadonlySet<string>): string[] {
+  return paths.filter((path) => types.has(fileType(path)) && !skipFolders.has(folderOf(path)));
+}
+
+/** Folders on a drive with how many files of the chosen types each holds; "" is files in no folder. */
+export function restoreFolders(paths: readonly string[], types: ReadonlySet<FileType>): { folder: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const path of paths) if (types.has(fileType(path))) counts.set(folderOf(path), (counts.get(folderOf(path)) ?? 0) + 1);
+  return [...counts.entries()].map(([folder, count]) => ({ folder, count })).sort((a, b) => a.folder.localeCompare(b.folder));
+}

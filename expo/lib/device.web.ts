@@ -65,6 +65,7 @@ export const recoveryKey = async () => {
   return saved.toUpperCase().replace(/(.{4})(?=.)/g, "$1 ");
 };
 export const restore = async () => "canceled";
+export const restoreMany = async () => "canceled";
 export const clearPreviews = () => {};
 export const previewCopy = async () => "unsupported";
 export const previewLocal = async (file) => {
