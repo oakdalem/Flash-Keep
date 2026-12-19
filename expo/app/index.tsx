@@ -24,7 +24,7 @@ import { hairline, radius, space, useThemeColors } from "@/lib/theme";
 
 const isImage = (name: string) => /\.(jpe?g|png|heic|heif|gif|webp)$/i.test(name);
 
-function Row({ file, step, inFolder, picked, onPress }: { file: VaultFile; step: Step; inFolder?: boolean; picked?: boolean; onPress: () => void }) {
+function Row({ file, step, inFolder, picked, onPress, onLongPress }: { file: VaultFile; step: Step; inFolder?: boolean; picked?: boolean; onPress: () => void; onLongPress?: () => void }) {
   const c = useThemeColors();
   const state = step === "same" ? "backed up" : step === "changed" ? "changed, waiting" : "waiting";
   const folder = !inFolder && file.path && file.path.includes("/") ? file.path.slice(0, file.path.lastIndexOf("/")) : "";
@@ -34,6 +34,7 @@ function Row({ file, step, inFolder, picked, onPress }: { file: VaultFile; step:
       aria-checked={picked}
       accessibilityLabel={`${file.name}, ${state}`}
       onPress={onPress}
+      onLongPress={onLongPress}
       className="min-h-[64px] flex-row items-center gap-item px-margin active:bg-secondary"
     >
       <View
@@ -65,7 +66,7 @@ function Row({ file, step, inFolder, picked, onPress }: { file: VaultFile; step:
   );
 }
 
-function FolderRow({ name, count, waiting, open, picked, onPress }: { name: string; count: number; waiting: number; open: boolean; picked?: boolean; onPress: () => void }) {
+function FolderRow({ name, count, waiting, open, picked, onPress, onLongPress }: { name: string; count: number; waiting: number; open: boolean; picked?: boolean; onPress: () => void; onLongPress?: () => void }) {
   const c = useThemeColors();
   return (
     <Pressable
@@ -74,6 +75,7 @@ function FolderRow({ name, count, waiting, open, picked, onPress }: { name: stri
       accessibilityState={picked === undefined ? { expanded: open } : undefined}
       accessibilityLabel={`${name}, ${plural(count, "file")}, ${waiting ? `${waiting} waiting` : "all backed up"}`}
       onPress={onPress}
+      onLongPress={onLongPress}
       className="min-h-[64px] flex-row items-center gap-item px-margin active:bg-secondary"
     >
       <View className="items-center justify-center bg-secondary" style={{ width: 40, height: 40, borderRadius: radius.control }}>
@@ -128,6 +130,13 @@ export default function VaultScreen() {
       for (const id of ids) all ? next.delete(id) : next.add(id);
       return next;
     });
+  // What "Select all" covers: every file, or only the matches while searching.
+  const reach = useMemo(
+    () => (query.trim() ? listed.flatMap((r) => (r.type === "folder" ? [] : [r.row.file.id])) : rows.map((r) => r.file.id)),
+    [query, listed, rows],
+  );
+  const allPicked = !!picked && reach.length > 0 && reach.every((id) => picked.has(id));
+  const startPicking = (ids: string[]) => { if (!picked && !s.sync) setPicked(new Set(ids)); };
   function removePicked() {
     if (!picked || picked.size === 0) return;
     const n = picked.size;
@@ -217,7 +226,6 @@ export default function VaultScreen() {
     <KeyboardAvoidingView className="bg-background" style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <HeaderActions
         actions={picked ? [{ icon: "xmark", label: "Done", onPress: () => setPicked(null) }] : [
-          ...(s.files.length > 0 && !s.sync ? [{ icon: "checkmark.circle" as const, label: "Select", onPress: () => setPicked(new Set<string>()) }] : []),
           {
             icon: "plus",
             label: "Add",
@@ -263,6 +271,21 @@ export default function VaultScreen() {
                 returnKeyType="search"
               />
             ) : null}
+            {s.files.length > 0 && !s.sync ? (
+              <View className="flex-row items-center gap-item pt-inset">
+                <Text className="flex-1 text-muted-foreground" style={{ fontSize: 15, lineHeight: 20, fontVariant: ["tabular-nums"] }}>
+                  {picked ? `${picked.size} of ${s.files.length} selected` : plural(s.files.length, "file")}
+                </Text>
+                {picked ? (
+                  <>
+                    <Quiet label={allPicked ? "Select none" : "Select all"} onPress={() => setPicked(new Set(allPicked ? [] : reach))} />
+                    <Quiet label="Done" onPress={() => setPicked(null)} />
+                  </>
+                ) : (
+                  <Quiet label="Select" onPress={() => setPicked(new Set<string>())} />
+                )}
+              </View>
+            ) : null}
           </View>
         }
         ItemSeparatorComponent={() => <View style={{ height: hairline, marginLeft: space.margin + 40 + space.item, backgroundColor: c.border }} />}
@@ -275,6 +298,7 @@ export default function VaultScreen() {
               open={item.open}
               picked={picked ? inFolder(item.name).every((id) => picked.has(id)) : undefined}
               onPress={() => (picked ? pick(inFolder(item.name)) : toggle(item.name))}
+              onLongPress={() => startPicking(inFolder(item.name))}
             />
           ) : (
             <Row
@@ -283,6 +307,7 @@ export default function VaultScreen() {
               inFolder={item.inFolder}
               picked={picked ? picked.has(item.row.file.id) : undefined}
               onPress={() => (picked ? pick([item.row.file.id]) : router.push(`/file/${item.row.file.id}`))}
+              onLongPress={() => startPicking([item.row.file.id])}
             />
           )
         }
@@ -317,7 +342,7 @@ export default function VaultScreen() {
                 <GlassButton prominent fullWidth tint={c.destructive} systemImage="trash" label={`Remove ${plural(picked.size, "file")} from the app`} onPress={removePicked} />
               ) : (
                 <Text className="text-center text-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
-                  Tap the files or folders to remove from the app. Copies on your drives stay there.
+                  Tap files or folders, or Select all, to remove them from the app. Copies on your drives stay there.
                 </Text>
               )
             ) : s.sync ? (
