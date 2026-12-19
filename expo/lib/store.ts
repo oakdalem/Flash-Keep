@@ -40,7 +40,7 @@ export type DriveLink = {
   lastSyncAt?: number;
 };
 
-export type Run = { at: number; written: number; updated: number; skipped: number; trashed?: number; failed?: "drive" | "encryption"; missing?: number; drive?: string; stoppedAt?: string; reason?: string };
+export type Run = { at: number; written: number; updated: number; skipped: number; trashed?: number; failed?: "drive" | "encryption"; missing?: number; drive?: string; driveId?: string; stoppedAt?: string; reason?: string };
 
 export type State = {
   files: VaultFile[];
@@ -570,9 +570,18 @@ export async function runSync(): Promise<Run | null> {
     missing: missing || undefined,
     trashed: trashed || undefined,
     drive: target.name,
+    driveId: target.id,
   };
   set({ sync: null, lastRun: run, log: [run, ...state.log].slice(0, 30) });
   return run;
+}
+
+/** Which drive a backup went to: the name it goes by now, and the folder's own name (its id) when that differs. */
+export function runDrive(run: Run, drives: readonly DriveLink[]): { name: string; id?: string } | null {
+  // Backups made before drives had short names only recorded the name of the time, which was the id.
+  const d = drives.find((o) => o.id === run.driveId) ?? (run.drive ? drives.find((o) => o.name === run.drive || o.folder === run.drive) : undefined);
+  if (d) return { name: d.name, id: d.folder && d.folder !== d.name ? d.folder : undefined };
+  return run.drive ? { name: run.drive } : null;
 }
 
 export function runSummary(run: Run): string {

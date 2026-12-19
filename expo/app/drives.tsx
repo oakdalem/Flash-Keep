@@ -11,7 +11,7 @@ import { useToast } from "@/components/ui/Toast";
 import { encryptionAvailable, foldersAvailable, importKey, recoveryKey } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
-import { behind, chooseDrive, clearExamples, driveOnline, dropPlainRule, removeDrive, runSummary, setEncrypt, setKeep, useStore } from "@/lib/store";
+import { behind, chooseDrive, clearExamples, driveOnline, dropPlainRule, removeDrive, runDrive, runSummary, setEncrypt, setKeep, useStore } from "@/lib/store";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, space, useThemeColors } from "@/lib/theme";
 
@@ -100,6 +100,9 @@ export default function DrivesScreen() {
                 >
                   <View className="flex-1 gap-[2px]">
                     <Text className="text-foreground" style={{ fontSize: 17, lineHeight: 22 }}>{drive.name}</Text>
+                    {drive.folder && drive.folder !== drive.name ? (
+                      <Text numberOfLines={1} ellipsizeMode="middle" className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>{drive.folder}</Text>
+                    ) : null}
                     <Text style={{ fontSize: 15, lineHeight: 20, color: status === "Up to date" ? c.accent : online ? c.waiting : c.mutedForeground }}>{status}</Text>
                   </View>
                   <SymbolView {...symbolProps("chevron.right")} size={16} tintColor={c.mutedForeground} />
@@ -218,15 +221,20 @@ export default function DrivesScreen() {
       {s.log.length > 0 ? (
         <>
           <Heading>Recent backups</Heading>
-          {s.log.slice(0, 8).map((run, i) => (
+          {s.log.slice(0, 8).map((run, i) => {
+            const to = runDrive(run, s.drives);
+            return (
             <View key={run.at}>
               {i > 0 ? line : null}
               <View className="min-h-[52px] justify-center gap-[2px] py-stack">
                 <Text className="text-foreground" style={{ fontSize: 17, lineHeight: 22 }}>{when(run.at)}</Text>
+                {to ? <Text className="text-foreground" style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{to.name}</Text> : null}
+                {to?.id ? <Text numberOfLines={1} ellipsizeMode="middle" className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>{to.id}</Text> : null}
                 <Text className="text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>{runSummary(run)}</Text>
               </View>
             </View>
-          ))}
+            );
+          })}
         </>
       ) : null}
 
