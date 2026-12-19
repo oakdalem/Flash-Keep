@@ -5,13 +5,16 @@ import { FlatList, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useToast } from "@/components/ui/Toast";
-import { restore } from "@/lib/device";
+import { previewCopy, restore } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
 import { driveOnline, useStore } from "@/lib/store";
 import { baseName } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, space, useThemeColors } from "@/lib/theme";
+
+/** One line of the list: a file's latest copy, or one of its older copies set beneath it. */
+type Row = { key: string; path: string; diskPath: string; sealed: boolean; older?: number };
 
 /** Everything one drive holds, whether or not it is still in the app: where a lost phone's files are got back. */
 export default function DriveScreen() {
@@ -22,10 +25,15 @@ export default function DriveScreen() {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const drive = s.drives.find((d) => d.id === id);
-  const rows = useMemo(
-    () => Object.entries(drive?.manifest ?? {}).map(([path, entry]) => ({ path, entry })).sort((a, b) => a.path.localeCompare(b.path)),
-    [drive?.manifest],
-  );
+  const { rows, count } = useMemo(() => {
+    const entries = Object.entries(drive?.manifest ?? {}).sort((a, b) => a[0].localeCompare(b[0]));
+    const rows: Row[] = [];
+    for (const [path, entry] of entries) {
+      rows.push({ key: path, path, diskPath: entry.path ?? path, sealed: !!entry.sealed });
+      for (const v of entry.versions) rows.push({ key: v.path, path, diskPath: v.path, sealed: !!entry.sealed, older: v.savedAt });
+    }
+    return { rows, count: entries.length };
+  }, [drive?.manifest]);
 
   if (!drive) {
     return (
@@ -36,12 +44,19 @@ export default function DriveScreen() {
   }
   const canRestore = drive.kind === "folder" && driveOnline(drive);
 
-  async function save(path: string, diskPath: string, sealed: boolean) {
+  async function act(row: Row, what: "open" | "save") {
     if (busy) return;
     setBusy(true);
+    const copy = { driveUri: drive!.uri, path: row.diskPath, sealed: row.sealed, name: baseName(row.path) };
     try {
-      const result = await restore({ driveUri: drive!.uri, path: diskPath, sealed, name: baseName(path) });
-      if (result === "done") toast.show({ message: "Copy saved", symbol: "checkmark.circle" });
+      if (what === "save") {
+        if ((await restore(copy)) === "done") toast.show({ message: "Copy saved", symbol: "checkmark.circle" });
+      } else {
+        toast.show({ message: "Getting it from the drive…" });
+        if ((await previewCopy(copy)) !== "shown") {
+          toast.show({ message: "This kind of file can't be shown here. Save a copy to open it in another app." });
+        }
+      }
     } catch {
       toast.show({ message: "That copy couldn't be opened. Check the drive and the recovery key." });
     } finally {
@@ -53,7 +68,7 @@ export default function DriveScreen() {
     <FlatList
       className="flex-1 bg-background"
       data={rows}
-      keyExtractor={(r) => r.path}
+      keyExtractor={(r) => r.key}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ ...readable, flexGrow: 1, paddingBottom: insets.bottom + space.group }}
       ListHeaderComponent={
@@ -62,10 +77,10 @@ export default function DriveScreen() {
             {drive.name}
           </Text>
           <Text className="text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
-            {rows.length === 0
+            {count === 0
               ? "Nothing has been backed up to this drive yet."
-              : `${plural(rows.length, "file")}${drive.lastSyncAt ? `, last backup ${when(drive.lastSyncAt)}` : ""}. ${
-                  canRestore ? "Tap one to save a readable copy." : drive.kind === "folder" ? "Plug the drive in to save copies from it." : ""
+              : `${plural(count, "file")}${drive.lastSyncAt ? `, last backup ${when(drive.lastSyncAt)}` : ""}. ${
+                  canRestore ? "Tap one to open it, or the arrow to save a readable copy." : drive.kind === "folder" ? "Plug the drive in to open what is on it." : ""
                 }`}
           </Text>
         </View>
@@ -73,25 +88,39 @@ export default function DriveScreen() {
       ItemSeparatorComponent={() => <View style={{ height: hairline, marginLeft: space.margin, backgroundColor: c.border }} />}
       renderItem={({ item }) => {
         const folder = item.path.includes("/") ? item.path.slice(0, item.path.lastIndexOf("/")) : "";
-        const older = item.entry.versions.length;
-        const second = [folder, older ? `${older} older` : ""].filter(Boolean).join(", ");
+        const name = baseName(item.path);
         return (
-          <Pressable
-            disabled={!canRestore}
-            accessibilityRole={canRestore ? "button" : undefined}
-            onPress={() => save(item.path, item.entry.path ?? item.path, !!item.entry.sealed)}
-            className="min-h-[52px] flex-row items-center gap-item px-margin py-stack active:bg-secondary"
-          >
-            <View className="flex-1 gap-[2px]">
-              <Text numberOfLines={1} ellipsizeMode="middle" className="text-foreground" style={{ fontSize: 17, lineHeight: 22 }}>
-                {baseName(item.path)}
-              </Text>
-              {second ? (
-                <Text numberOfLines={1} className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>{second}</Text>
-              ) : null}
-            </View>
-            {canRestore ? <SymbolView {...symbolProps("arrow.down")} size={18} tintColor={c.accent} /> : null}
-          </Pressable>
+          <View className="flex-row items-center pr-stack">
+            <Pressable
+              disabled={!canRestore}
+              accessibilityRole={canRestore ? "button" : undefined}
+              accessibilityLabel={item.older ? `${name}, older copy from ${when(item.older)}` : name}
+              onPress={() => act(item, "open")}
+              className="min-h-[52px] flex-1 justify-center gap-[2px] py-stack pl-margin active:bg-secondary"
+              style={item.older ? { paddingLeft: space.margin + space.inset } : undefined}
+            >
+              {item.older ? (
+                <Text className="text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>Older copy, {when(item.older)}</Text>
+              ) : (
+                <>
+                  <Text numberOfLines={1} ellipsizeMode="middle" className="text-foreground" style={{ fontSize: 17, lineHeight: 22 }}>{name}</Text>
+                  {folder ? (
+                    <Text numberOfLines={1} className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>{folder}</Text>
+                  ) : null}
+                </>
+              )}
+            </Pressable>
+            {canRestore ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Save a readable copy of ${name}`}
+                onPress={() => act(item, "save")}
+                className="min-h-[44px] min-w-[44px] items-center justify-center active:opacity-60"
+              >
+                <SymbolView {...symbolProps("arrow.down")} size={18} tintColor={c.accent} />
+              </Pressable>
+            ) : null}
+          </View>
         );
       }}
     />

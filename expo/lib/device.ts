@@ -102,33 +102,84 @@ async function unseal(source: File, key: Key): Promise<File> {
   return out;
 }
 
-/** Writes a readable copy of a backed-up file into a folder the person chooses. */
-export async function restore(options: { driveUri: string; path: string; sealed: boolean; name: string }): Promise<"done" | "canceled"> {
-  let folder: Directory;
-  try {
-    folder = await Directory.pickDirectoryAsync();
-  } catch {
-    return "canceled";
-  }
+export type Copy = { driveUri: string; path: string; sealed: boolean; name: string };
+
+/** Brings one backed-up file off the drive as a readable file at `dest`. */
+async function fetchCopy(options: Copy, dest: File) {
   const source = new File(new Directory(options.driveUri), ...options.path.split("/"));
-  const dest = new File(folder, options.name.split("/").pop() ?? options.name);
   if (!options.sealed) {
     await source.copy(dest, { overwrite: true });
-    return "done";
+    return;
   }
   const key = await encryptionKey(false);
   if (!key) throw new Error("no key");
   // Brought onto the phone first: reading piece by piece straight off an external drive is not dependable.
   const local = new File(Paths.cache, `fetch-${Date.now()}.tmp`);
   await source.copy(local, { overwrite: true });
-  const opened = await unseal(local, key);
   try {
-    await opened.copy(dest, { overwrite: true });
+    const opened = await unseal(local, key);
+    try {
+      await opened.copy(dest, { overwrite: true });
+    } finally {
+      opened.delete();
+    }
   } finally {
     local.delete();
-    opened.delete();
   }
+}
+
+/** Writes a readable copy of a backed-up file into a folder the person chooses. */
+export async function restore(options: Copy): Promise<"done" | "canceled"> {
+  let folder: Directory;
+  try {
+    folder = await Directory.pickDirectoryAsync();
+  } catch {
+    return "canceled";
+  }
+  await fetchCopy(options, new File(folder, options.name.split("/").pop() ?? options.name));
   return "done";
+}
+
+// A file being looked at sits here, readable, only until the next one is opened or the app starts again.
+function previewDir(): Directory {
+  const dir = new Directory(Paths.cache, "preview");
+  try {
+    if (dir.exists) dir.delete();
+  } catch {}
+  if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+  return dir;
+}
+
+/** Removes the readable copy left by the last file that was looked at. */
+export function clearPreviews() {
+  try {
+    const dir = new Directory(Paths.cache, "preview");
+    if (dir.exists) dir.delete();
+  } catch {}
+}
+
+export type Shown = "shown" | "missing" | "unsupported";
+
+async function show(file: File): Promise<Shown> {
+  if (!file.exists) return "missing";
+  if (!(await File.canPreview(file))) return "unsupported";
+  await File.preview(file);
+  return "shown";
+}
+
+/** Opens a backed-up file, or one of its older copies, in the phone's own viewer without saving it anywhere. */
+export async function previewCopy(options: Copy): Promise<Shown> {
+  const dest = new File(previewDir(), options.name.split("/").pop() ?? options.name);
+  await fetchCopy(options, dest);
+  return show(dest);
+}
+
+/** Opens the phone's own copy of a file. */
+export async function previewLocal(file: { name: string; path?: string; uri: string; assetId?: string }): Promise<Shown> {
+  if (!file.assetId) return show(new File(localUri(file)));
+  const dest = new File(previewDir(), file.name.split("/").pop() ?? file.name);
+  await (await source(localUri(file))).copy(dest, { overwrite: true });
+  return show(dest);
 }
 
 const ImagePicker: typeof ImagePickerModule | null = requireOptionalNativeModule("ExponentImagePicker")

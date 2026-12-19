@@ -19,6 +19,7 @@ import { ExpandHost } from "../components/ui/ExpandCard";
 import { ReduceMotionSync, useEntranceReady } from "../lib/motion";
 import { navigationThemes, palette, useAppColorScheme } from "../lib/theme";
 import { ToastHost } from "../components/ui/Toast";
+import { clearPreviews } from "../lib/device";
 
 // Only Quick view has a document; the phone's type check has no DOM types.
 declare const document: {
@@ -53,6 +54,9 @@ export const unstable_settings = {
     return homeRoutes ? findHomeRoute(homeRoutes.keys()) : undefined;
   },
 };
+
+// A file opened for a look last time is not left lying readable on the phone.
+clearPreviews();
 
 export default function RootLayout() {
   const scheme = useAppColorScheme();

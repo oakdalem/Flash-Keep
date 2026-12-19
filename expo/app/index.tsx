@@ -2,15 +2,17 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { useEffect, useMemo } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Enclosure, type Bay } from "@/components/Enclosure";
 import { Quiet } from "@/components/Quiet";
 import { EmptyState, HeaderActions, Meter } from "@/components/native";
 import { GlassButton } from "@/components/ui/GlassButton";
+import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
+import { listFiles } from "@/lib/browse";
 import { libraryAvailable, photosAvailable, pickFiles, pickFolder, pickPhotos, thumbUri } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { success } from "@/lib/haptics";
@@ -22,10 +24,10 @@ import { hairline, radius, space, useThemeColors } from "@/lib/theme";
 
 const isImage = (name: string) => /\.(jpe?g|png|heic|heif|gif|webp)$/i.test(name);
 
-function Row({ file, step, onPress }: { file: VaultFile; step: Step; onPress: () => void }) {
+function Row({ file, step, inFolder, onPress }: { file: VaultFile; step: Step; inFolder?: boolean; onPress: () => void }) {
   const c = useThemeColors();
   const state = step === "same" ? "backed up" : step === "changed" ? "changed, waiting" : "waiting";
-  const folder = file.path && file.path.includes("/") && !file.assetId ? file.path.slice(0, file.path.lastIndexOf("/")) : "";
+  const folder = !inFolder && file.path && file.path.includes("/") ? file.path.slice(0, file.path.lastIndexOf("/")) : "";
   return (
     <Pressable
       accessibilityRole="button"
@@ -48,7 +50,7 @@ function Row({ file, step, onPress }: { file: VaultFile; step: Step; onPress: ()
           {file.name}
         </Text>
         <Text className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18, fontVariant: ["tabular-nums"] }}>
-          {folder ? folder : file.size ? formatBytes(file.size) : "Photo library"}
+          {folder ? folder : file.size ? formatBytes(file.size) : file.assetId ? "Photo library" : ""}
         </Text>
       </View>
       {step === "same" ? (
@@ -56,6 +58,32 @@ function Row({ file, step, onPress }: { file: VaultFile; step: Step; onPress: ()
       ) : (
         <Text style={{ fontSize: 15, fontWeight: "500", color: c.waiting }}>{step === "changed" ? "Changed" : "Waiting"}</Text>
       )}
+    </Pressable>
+  );
+}
+
+function FolderRow({ name, count, waiting, open, onPress }: { name: string; count: number; waiting: number; open: boolean; onPress: () => void }) {
+  const c = useThemeColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded: open }}
+      accessibilityLabel={`${name}, ${plural(count, "file")}, ${waiting ? `${waiting} waiting` : "all backed up"}`}
+      onPress={onPress}
+      className="min-h-[64px] flex-row items-center gap-item px-margin active:bg-secondary"
+    >
+      <View className="items-center justify-center bg-secondary" style={{ width: 40, height: 40, borderRadius: radius.control }}>
+        <SymbolView {...symbolProps(open ? "folder.fill" : "folder")} size={22} tintColor={c.mutedForeground} />
+      </View>
+      <View className="flex-1 gap-[2px]">
+        <Text numberOfLines={1} ellipsizeMode="middle" className="text-foreground" style={{ fontSize: 17, lineHeight: 22, fontWeight: "600" }}>
+          {name}
+        </Text>
+        <Text style={{ fontSize: 13, lineHeight: 18, fontVariant: ["tabular-nums"], color: waiting ? c.waiting : c.mutedForeground }}>
+          {waiting ? `${waiting} of ${count} waiting` : plural(count, "file")}
+        </Text>
+      </View>
+      <SymbolView {...symbolProps(open ? "chevron.down" : "chevron.right")} size={16} tintColor={c.mutedForeground} />
     </Pressable>
   );
 }
@@ -78,6 +106,15 @@ export default function VaultScreen() {
       .sort((a, b) => order[a.step] - order[b.step] || b.file.updatedAt - a.file.updatedAt);
   }, [s.files, target, s.encrypt]);
   const waiting = rows.filter((r) => r.step !== "same").length;
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const listed = useMemo(() => listFiles(rows, query, open), [rows, query, open]);
+  const toggle = (name: string) =>
+    setOpen((was) => {
+      const next = new Set(was);
+      if (!next.delete(name)) next.add(name);
+      return next;
+    });
 
   const bays: Bay[] = s.drives.map((d) => ({
     id: d.id,
@@ -151,7 +188,7 @@ export default function VaultScreen() {
   const barHeight = 50 + space.item;
 
   return (
-    <View className="flex-1 bg-background">
+    <KeyboardAvoidingView className="bg-background" style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <HeaderActions
         actions={[
           {
@@ -168,8 +205,10 @@ export default function VaultScreen() {
         ]}
       />
       <FlatList
-        data={rows}
-        keyExtractor={(r) => r.file.id}
+        data={listed}
+        keyExtractor={(r) => r.key}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         initialNumToRender={12}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ ...readable, flexGrow: 1, paddingBottom: insets.bottom + barHeight + space.pause }}
@@ -184,11 +223,35 @@ export default function VaultScreen() {
                 <Quiet label="Clear" onPress={clearExamples} />
               </View>
             ) : null}
+            {s.files.length > 0 ? (
+              <Input
+                className="mt-inset"
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search files and folders"
+                accessibilityLabel="Search files and folders"
+                autoCapitalize="none"
+                autoCorrect={false}
+                clearButtonMode="while-editing"
+                returnKeyType="search"
+              />
+            ) : null}
           </View>
         }
         ItemSeparatorComponent={() => <View style={{ height: hairline, marginLeft: space.margin + 40 + space.item, backgroundColor: c.border }} />}
-        renderItem={({ item }) => <Row file={item.file} step={item.step} onPress={() => router.push(`/file/${item.file.id}`)} />}
+        renderItem={({ item }) =>
+          item.type === "folder" ? (
+            <FolderRow name={item.name} count={item.count} waiting={item.waiting} open={item.open} onPress={() => toggle(item.name)} />
+          ) : (
+            <Row file={item.row.file} step={item.row.step} inFolder={item.inFolder} onPress={() => router.push(`/file/${item.row.file.id}`)} />
+          )
+        }
         ListEmptyComponent={
+          s.files.length > 0 ? (
+            <Text className="px-margin pt-inset text-muted-foreground" style={{ fontSize: 17, lineHeight: 22 }}>
+              Nothing matches “{query.trim()}”.
+            </Text>
+          ) : (
           <View className="flex-1 justify-center gap-item px-margin pb-group">
             <EmptyState title="No files yet" description="Add the photos and files you want kept safe." />
             <View className="flex-row justify-center gap-item">
@@ -197,6 +260,7 @@ export default function VaultScreen() {
               <Quiet label="Files" onPress={() => add("files")} />
             </View>
           </View>
+          )
         }
       />
       {s.sync || !target || waiting > 0 ? (
@@ -230,6 +294,6 @@ export default function VaultScreen() {
           </View>
         </View>
       ) : null}
-    </View>
+    </KeyboardAvoidingView>
   );
 }

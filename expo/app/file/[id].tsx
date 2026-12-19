@@ -6,8 +6,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Quiet } from "@/components/Quiet";
 import { useToast } from "@/components/ui/Toast";
-import { restore } from "@/lib/device";
-import { plural, when } from "@/lib/format";
+import { previewCopy, previewLocal, restore, type Shown } from "@/lib/device";
+import { when } from "@/lib/format";
 import { readable } from "@/lib/layout";
 import { driveOnline, removeFile, stepOn, useStore, type DriveLink } from "@/lib/store";
 import { filePath, formatBytes } from "@/lib/sync";
@@ -45,6 +45,36 @@ export default function FileScreen() {
     }
   }
 
+  function told(result: Shown) {
+    if (result === "missing") toast.show({ message: "That copy isn't on this phone any more." });
+    if (result === "unsupported") toast.show({ message: "This kind of file can't be shown here. Save a copy to open it in another app." });
+  }
+
+  async function open(drive: DriveLink, path: string, sealed: boolean) {
+    if (busy) return;
+    setBusy(true);
+    toast.show({ message: "Getting it from the drive…" });
+    try {
+      told(await previewCopy({ driveUri: drive.uri, path, sealed, name: file!.name }));
+    } catch {
+      toast.show({ message: "That copy couldn't be opened. Check the drive and the recovery key." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openLocal() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      told(await previewLocal(file!));
+    } catch {
+      toast.show({ message: "That copy couldn't be opened." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function remove() {
     const undo = removeFile(file!.id);
     router.back();
@@ -71,6 +101,10 @@ export default function FileScreen() {
         </View>
       </View>
 
+      <View className="items-start pt-inset">
+        <Quiet label="Open" onPress={openLocal} />
+      </View>
+
       {s.drives.length === 0 ? (
         <Text className="pt-group text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
           Not on any drive yet. Add a drive to back this up.
@@ -92,29 +126,42 @@ export default function FileScreen() {
               <Text className="text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>Encrypted</Text>
             ) : null}
             {entry && canRestore ? (
-              <View className="items-start pt-item">
+              <View className="flex-row flex-wrap gap-stack pt-item">
+                <Quiet label="Open this copy" onPress={() => open(drive, entry.path ?? filePath(file), !!entry.sealed)} />
                 <Quiet label="Save a readable copy" onPress={() => bringBack(drive, entry.path ?? filePath(file), !!entry.sealed)} />
               </View>
             ) : null}
             {entry && entry.versions.length > 0 ? (
               <View className="pt-inset">
-                <Text className="text-muted-foreground" style={{ fontSize: 13, paddingBottom: space.inline }}>
-                  {plural(entry.versions.length, "older copy").replace("copys", "copies")} kept, up to {s.keep}
+                <Text className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18, paddingBottom: space.inline }}>
+                  {entry.versions.length === 1 ? "1 older copy" : `${entry.versions.length} older copies`} kept, up to {s.keep}.{" "}
+                  {canRestore ? "Tap one to open it." : drive.kind === "folder" ? "Plug the drive in to open them." : ""}
                 </Text>
                 {entry.versions.map((v, i) => (
                   <Fragment key={v.path}>
                     {i > 0 ? <View style={{ height: hairline, backgroundColor: c.border }} /> : null}
-                    <Pressable
-                      disabled={!canRestore}
-                      accessibilityRole={canRestore ? "button" : undefined}
-                      accessibilityLabel={`Copy from ${when(v.savedAt)}${canRestore ? ", save a readable copy" : ""}`}
-                      onPress={() => bringBack(drive, v.path, !!entry.sealed)}
-                      className="min-h-[44px] flex-row items-center justify-between gap-item active:opacity-60"
-                    >
-                      <Text className="flex-1 text-foreground" style={{ fontSize: 17 }}>{when(v.savedAt)}</Text>
-                      <Text className="text-muted-foreground" style={{ fontSize: 15, fontVariant: ["tabular-nums"] }}>{v.size ? formatBytes(v.size) : ""}</Text>
-                      {canRestore ? <SymbolView {...symbolProps("arrow.down")} size={18} tintColor={c.accent} /> : null}
-                    </Pressable>
+                    <View className="flex-row items-center">
+                      <Pressable
+                        disabled={!canRestore}
+                        accessibilityRole={canRestore ? "button" : undefined}
+                        accessibilityLabel={`Copy from ${when(v.savedAt)}${canRestore ? ", open" : ""}`}
+                        onPress={() => open(drive, v.path, !!entry.sealed)}
+                        className="min-h-[44px] flex-1 flex-row items-center justify-between gap-item active:opacity-60"
+                      >
+                        <Text className="flex-1 text-foreground" style={{ fontSize: 17 }}>{when(v.savedAt)}</Text>
+                        <Text className="text-muted-foreground" style={{ fontSize: 15, fontVariant: ["tabular-nums"] }}>{v.size ? formatBytes(v.size) : ""}</Text>
+                      </Pressable>
+                      {canRestore ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Save a readable copy from ${when(v.savedAt)}`}
+                          onPress={() => bringBack(drive, v.path, !!entry.sealed)}
+                          className="min-h-[44px] min-w-[44px] items-end justify-center active:opacity-60"
+                        >
+                          <SymbolView {...symbolProps("arrow.down")} size={18} tintColor={c.accent} />
+                        </Pressable>
+                      ) : null}
+                    </View>
                   </Fragment>
                 ))}
               </View>
