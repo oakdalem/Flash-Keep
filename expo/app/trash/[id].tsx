@@ -1,0 +1,167 @@
+import { useLocalSearchParams } from "expo-router";
+import { SymbolView } from "expo-symbols";
+import { useMemo, useState } from "react";
+import { Alert, FlatList, Platform, Pressable, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { Quiet } from "@/components/Quiet";
+import { useToast } from "@/components/ui/Toast";
+import { previewCopy } from "@/lib/device";
+import { plural, when } from "@/lib/format";
+import { readable } from "@/lib/layout";
+import { driveOnline, emptyTrash, putBackFromTrash, useStore } from "@/lib/store";
+import { TRASH_DAYS, baseName, canPurge, purgeableAt, type Entry } from "@/lib/sync";
+import { symbolProps } from "@/lib/symbols";
+import { hairline, space, useThemeColors } from "@/lib/theme";
+
+type Item = { path: string; entry: Entry };
+
+// Deleting for good cannot be undone, so it is asked about first.
+function confirm(title: string, message: string, action: string, onYes: () => void) {
+  if (Platform.OS === "web") {
+    if ((globalThis as { confirm?: (text: string) => boolean }).confirm?.(`${title}\n\n${message}`)) onYes();
+    return;
+  }
+  Alert.alert(title, message, [
+    { text: "Cancel", style: "cancel" },
+    { text: action, style: "destructive", onPress: onYes },
+  ]);
+}
+
+/** A drive's trash: files deleted on a phone, kept on the drive with their older copies until deleted by hand. */
+export default function TrashScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const s = useStore();
+  const c = useThemeColors();
+  const insets = useSafeAreaInsets();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const drive = s.drives.find((d) => d.id === id);
+  const items = useMemo<Item[]>(
+    () =>
+      Object.entries(drive?.manifest ?? {})
+        .filter(([, entry]) => entry.trashedAt)
+        .sort((a, b) => a[1].trashedAt! - b[1].trashedAt!)
+        .map(([path, entry]) => ({ path, entry })),
+    [drive?.manifest],
+  );
+
+  if (!drive) {
+    return (
+      <View className="flex-1 items-center justify-center bg-background px-margin">
+        <Text className="text-muted-foreground" style={{ fontSize: 17 }}>This drive was removed.</Text>
+      </View>
+    );
+  }
+  const now = Date.now();
+  const usable = driveOnline(drive);
+  const canOpen = drive.kind === "folder" && usable;
+  const ready = items.filter((i) => canPurge(i.entry, now));
+
+  async function open(item: Item) {
+    if (busy) return;
+    setBusy(true);
+    toast.show({ message: "Getting it from the drive…" });
+    try {
+      const shown = await previewCopy({ driveUri: drive!.uri, path: item.entry.path ?? item.path, sealed: !!item.entry.sealed, name: baseName(item.path) });
+      if (shown !== "shown") toast.show({ message: "This kind of file can't be shown here. Put it back, then save a copy from the drive's list." });
+    } catch {
+      toast.show({ message: "That copy couldn't be opened. Check the drive and the recovery key." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function back(item: Item) {
+    if (busy) return;
+    setBusy(true);
+    const ok = await putBackFromTrash(drive!.id, [item.path]);
+    setBusy(false);
+    toast.show({ message: ok ? `${baseName(item.path)} is back in the drive's list. Save a copy from there to get it onto this phone.` : "The drive couldn't be read. Check that it is plugged in." });
+  }
+
+  function purge(paths: string[]) {
+    if (busy || paths.length === 0) return;
+    confirm(
+      `Delete ${plural(paths.length, "file")} for good?`,
+      `${paths.length === 1 ? "It is" : "They are"} erased from ${drive!.name} with ${paths.length === 1 ? "its" : "their"} older copies. This can't be undone.`,
+      "Delete for good",
+      async () => {
+        setBusy(true);
+        const result = await emptyTrash(drive!.id, paths);
+        setBusy(false);
+        toast.show({
+          message: !result
+            ? "The drive couldn't be read. Check that it is plugged in."
+            : `${plural(result.removed, "file")} deleted for good.${result.refused ? ` ${plural(result.refused, "file")} left: not ${TRASH_DAYS} days in the trash yet.` : ""}`,
+        });
+      },
+    );
+  }
+
+  return (
+    <FlatList
+      className="flex-1 bg-background"
+      data={items}
+      keyExtractor={(i) => i.path}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ ...readable, flexGrow: 1, paddingBottom: insets.bottom + space.group }}
+      ListHeaderComponent={
+        <View className="gap-inline px-margin pb-item pt-stack">
+          <Text accessibilityRole="header" className="text-foreground" style={{ fontSize: 22, lineHeight: 28, fontWeight: "600", letterSpacing: -0.3 }}>
+            {drive.name}
+          </Text>
+          <Text className="text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
+            {items.length === 0
+              ? "The trash on this drive is empty."
+              : `Files you deleted stay on this drive with their older copies. Each can be deleted for good ${TRASH_DAYS} days after the drive recorded it, and only by you.${
+                  usable ? "" : " Plug the drive in to put files back or delete them."
+                }`}
+          </Text>
+          {ready.length > 0 && usable ? (
+            <View className="flex-row pt-stack">
+              <Quiet destructive label={`Delete ${plural(ready.length, "file")} for good`} onPress={() => purge(ready.map((i) => i.path))} />
+            </View>
+          ) : null}
+        </View>
+      }
+      ItemSeparatorComponent={() => <View style={{ height: hairline, marginLeft: space.margin, backgroundColor: c.border }} />}
+      renderItem={({ item }) => {
+        const name = baseName(item.path);
+        const due = canPurge(item.entry, now);
+        const days = Math.ceil((purgeableAt(item.entry) - now) / 86400000);
+        const older = item.entry.versions.length;
+        return (
+          <View className="flex-row items-center gap-stack pr-margin">
+            <Pressable
+              disabled={!canOpen}
+              accessibilityRole={canOpen ? "button" : undefined}
+              accessibilityLabel={`${name}, in the trash since ${when(item.entry.trashedAt!)}`}
+              onPress={() => open(item)}
+              className="min-h-[64px] flex-1 justify-center gap-[2px] py-stack pl-margin active:bg-secondary"
+            >
+              <Text numberOfLines={1} ellipsizeMode="middle" className="text-foreground" style={{ fontSize: 17, lineHeight: 22 }}>{name}</Text>
+              <Text className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>
+                In the trash since {when(item.entry.trashedAt!)}{older ? `, with ${older === 1 ? "1 older copy" : `${older} older copies`}` : ""}
+              </Text>
+              <Text style={{ fontSize: 13, lineHeight: 18, color: due ? c.destructive : c.mutedForeground }}>
+                {due ? "Can be deleted for good" : `Can be deleted for good in ${plural(days, "day")}`}
+              </Text>
+            </Pressable>
+            {usable ? <Quiet label="Put back" onPress={() => back(item)} /> : null}
+            {usable && due ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Delete ${name} for good`}
+                onPress={() => purge([item.path])}
+                className="min-h-[44px] min-w-[44px] items-center justify-center active:opacity-60"
+              >
+                <SymbolView {...symbolProps("trash")} size={20} tintColor={c.destructive} />
+              </Pressable>
+            ) : null}
+          </View>
+        );
+      }}
+    />
+  );
+}

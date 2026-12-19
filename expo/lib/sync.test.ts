@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { MANIFEST_PATH, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
+import { MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
 
 const file = (name: string, hash: string): VaultFile => ({
   id: name, name, kind: "file", size: 100, hash, uri: `local:${hash}`, addedAt: 0, updatedAt: 0,
@@ -159,4 +159,68 @@ test("encrypting one file of a left-out folder again keeps the others readable",
 test("an older copy is opened the way it was written, not the way the file is set now", () => {
   expect(isSealedPath("_versions/a.pdf.baykeep/2026-12-18 16.40.12 a.pdf.baykeep")).toBe(true);
   expect(isSealedPath("_versions/a.pdf/2026-12-18 16.40.12 a.pdf")).toBe(false);
+});
+
+const DAY = 86400000;
+
+test("a file deleted on the phone goes into the drive's trash and stays on the drive with its older copies", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([file("a.pdf", "h1"), file("b.jpg", "h2")], drive, { now: () => 1000 });
+  await syncToDrive([file("a.pdf", "h1b"), file("b.jpg", "h2")], drive, { now: () => 2000 });
+  const before = [...drive.files.keys()].filter((k) => k !== MANIFEST_PATH).sort();
+
+  const result = await syncToDrive([file("b.jpg", "h2")], drive, { now: () => 5000, deleted: { "a.pdf": 3000 } });
+  expect(result.trashed).toBe(1);
+  expect(result.manifest["a.pdf"].trashedAt).toBe(5000);
+  expect(result.manifest["a.pdf"].versions.length).toBe(1);
+  expect(result.manifest["b.jpg"].trashedAt).toBeUndefined();
+  expect([...drive.files.keys()].filter((k) => k !== MANIFEST_PATH).sort()).toEqual(before);
+
+  // A later backup, from this phone or another, does not move the date.
+  const again = await syncToDrive([file("b.jpg", "h2")], drive, { now: () => 9000, deleted: { "a.pdf": 3000 } });
+  expect(again.trashed).toBe(0);
+  expect(again.manifest["a.pdf"].trashedAt).toBe(5000);
+});
+
+test("trash can be deleted for good only 90 days after the date on the drive", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([file("a.pdf", "h1")], drive, { now: () => 1000 });
+  await syncToDrive([file("a.pdf", "h1b")], drive, { now: () => 2000 });
+  const { manifest } = await syncToDrive([], drive, { now: () => 5000, deleted: { "a.pdf": 3000 } });
+  const version = manifest["a.pdf"].versions[0].path;
+
+  const early = await purgeTrash(drive, ["a.pdf"], 5000 + TRASH_DAYS * DAY - 1);
+  expect(early).toMatchObject({ removed: 0, refused: 1 });
+  expect(drive.files.has("a.pdf")).toBe(true);
+  expect(drive.files.has(version)).toBe(true);
+
+  const due = await purgeTrash(drive, ["a.pdf"], 5000 + TRASH_DAYS * DAY);
+  expect(due).toMatchObject({ removed: 1, refused: 0 });
+  expect(drive.files.has("a.pdf")).toBe(false);
+  expect(drive.files.has(version)).toBe(false);
+  expect(parseManifest(await drive.readText(MANIFEST_PATH))["a.pdf"]).toBeUndefined();
+});
+
+test("a file that is not in the trash can never be deleted for good", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([file("a.pdf", "h1")], drive, { now: () => 1000 });
+  expect(await purgeTrash(drive, ["a.pdf"], 1000 + 400 * DAY)).toMatchObject({ removed: 0, refused: 1 });
+  expect(drive.files.has("a.pdf")).toBe(true);
+});
+
+test("a file put back, or still held by a phone, leaves the trash and is not trashed again", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([file("a.pdf", "h1"), file("b.jpg", "h2")], drive, { now: () => 1000 });
+  await syncToDrive([], drive, { now: () => 5000, deleted: { "a.pdf": 3000, "b.jpg": 3000 } });
+
+  // Put back by hand: the phone that deleted it earlier does not trash it again.
+  expect((await putBack(drive, ["a.pdf"], 6000))["a.pdf"].trashedAt).toBeUndefined();
+  const next = await syncToDrive([], drive, { now: () => 7000, deleted: { "a.pdf": 3000, "b.jpg": 3000 } });
+  expect(next.trashed).toBe(0);
+  expect(next.manifest["a.pdf"].trashedAt).toBeUndefined();
+
+  // The second phone still has b.jpg: its backup takes it out of the trash without writing it again.
+  const other = await syncToDrive([file("b.jpg", "h2")], drive, { now: () => 8000 });
+  expect(other.manifest["b.jpg"].trashedAt).toBeUndefined();
+  expect(other.bytes).toBe(0);
 });

@@ -11,3 +11,4 @@
 - [x] Drive needs choosing again after the app restarts; the record of what is on a drive is never wiped when the drive can't be read (not yet tried on the iPhone)
 - [x] Restore button on the first screen so restoring files and older copies is easy to find
 - [x] Leave chosen files or folders unencrypted
+- [x] Trash: delete from phone, trash on drives, delete for good after 90 days

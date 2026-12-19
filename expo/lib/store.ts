@@ -4,6 +4,9 @@ import { useSyncExternalStore } from "react";
 import * as device from "./device";
 import {
   recheck,
+  dueForTrash,
+  purgeTrash,
+  putBack,
   isPlain,
   plainRules,
   DEFAULT_KEEP,
@@ -31,7 +34,7 @@ export type DriveLink = {
   lastSyncAt?: number;
 };
 
-export type Run = { at: number; written: number; updated: number; skipped: number; failed?: "drive" | "encryption"; missing?: number; drive?: string; stoppedAt?: string; reason?: string };
+export type Run = { at: number; written: number; updated: number; skipped: number; trashed?: number; failed?: "drive" | "encryption"; missing?: number; drive?: string; stoppedAt?: string; reason?: string };
 
 export type State = {
   files: VaultFile[];
@@ -48,6 +51,8 @@ export type State = {
   library?: boolean;
   /** Library photos the person took out of the app, so opening the app does not bring them back. */
   skipAssets?: string[];
+  /** Files deleted on this phone, by path, with when. Each drive moves its copy to the trash at its next backup. */
+  deleted?: Record<string, number>;
   /** True while the app still shows its example files and drive. */
   example: boolean;
   sync: { name: string; done: number; total: number } | null;
@@ -86,6 +91,9 @@ function examples(): Pick<State, "files" | "drives" | "log"> {
     "Passport scan.pdf": { hash: "08fa", size: 640_000, syncedAt: now - 12 * D, versions: [] },
     "Fouta trip notes.docx": { hash: "6c31", size: 52_000, syncedAt: now - 19 * D, versions: [] },
   };
+  // Two files in the trash: one past its 90 days, one not.
+  manifest["Old phone bill.pdf"] = { hash: "t1", size: 210_000, syncedAt: now - 200 * D, versions: versions("Old phone bill.pdf", [230 * D], 205_000), trashedAt: now - 120 * D };
+  manifest["IMG_4701.HEIC"] = { hash: "t2", size: 2_700_000, syncedAt: now - 40 * D, versions: [], trashedAt: now - 12 * D };
   for (const [name, entry] of Object.entries(manifest)) {
     entry.sealed = true;
     entry.path = `${name}.baykeep`;
@@ -196,8 +204,18 @@ export function behind(s: Pick<State, "files" | "encrypt" | "plain">, drive: Dri
   return n;
 }
 
+/** How many files deleted on this phone still have to go into a drive's trash. */
+export function trashWaiting(s: Pick<State, "files" | "deleted">, drive: DriveLink): number {
+  const deleted = Object.entries(s.deleted ?? {});
+  if (deleted.length === 0) return 0;
+  const held = new Set(s.files.map(filePath));
+  let n = 0;
+  for (const [path, at] of deleted) if (!held.has(path) && dueForTrash(drive.manifest[path], at)) n++;
+  return n;
+}
+
 function dropExamples(): Partial<State> {
-  return state.example ? { files: [], drives: [], log: [], example: false, lastRun: null, selected: undefined, plain: [] } : {};
+  return state.example ? { files: [], drives: [], log: [], example: false, lastRun: null, selected: undefined, plain: [], deleted: {} } : {};
 }
 
 export function clearExamples() {
@@ -228,7 +246,10 @@ export async function addPicked(picked: device.Picked[]) {
       counts.added++;
     }
   }
-  set({ ...dropExamples(), files: [...fresh.reverse(), ...base.files.map((f) => replaced.get(f.id) ?? f)] });
+  // A file added again is no longer a deleted one.
+  const deleted = { ...(base.deleted ?? {}) };
+  for (const p of picked) delete deleted[p.path];
+  set({ ...dropExamples(), deleted, files: [...fresh.reverse(), ...base.files.map((f) => replaced.get(f.id) ?? f)] });
   return counts;
 }
 
@@ -248,30 +269,69 @@ export function refreshLibrary() {
   if (state.library && !state.example && !state.sync) addLibrary(false).catch(() => {});
 }
 
-/** Takes files out of the app; copies already on a drive stay there. Returns a way to put them back. */
-export function removeFiles(ids: readonly string[]): () => void {
+/**
+ * Deletes files: they leave this phone now, and each drive moves its copy to its trash at its next backup.
+ * Null when the iPhone refused to delete the photos. Undo is only there when no library photo was deleted.
+ */
+export async function deleteFiles(ids: readonly string[]): Promise<{ count: number; undo?: () => void } | null> {
   const gone = new Set(ids);
-  const before = state.files;
-  const removed = before.filter((f) => gone.has(f.id));
-  if (removed.length === 0) return () => {};
-  const skipBefore = state.skipAssets ?? [];
+  const removed = state.files.filter((f) => gone.has(f.id));
+  if (removed.length === 0) return null;
   const assets = removed.flatMap((f) => (f.assetId ? [f.assetId] : []));
-  set({ files: before.filter((f) => !gone.has(f.id)), skipAssets: [...skipBefore, ...assets] });
-  // The phone's copies are deleted a little later, so Undo still has them. A library photo is never deleted.
+  if (assets.length > 0 && !(await device.deleteFromLibrary(assets))) return null;
+  const before = state.files;
+  const deletedBefore = state.deleted ?? {};
+  const at = Date.now();
+  const deleted = { ...deletedBefore };
+  for (const f of removed) deleted[filePath(f)] = at;
+  set({ files: before.filter((f) => !gone.has(f.id)), deleted });
+  // The app's own copies are deleted a little later, so Undo still has them.
   const timer = setTimeout(() => {
     // A file added again in the meantime keeps its copy.
     const back = new Set(state.files.map(filePath));
     for (const f of removed) if (!f.assetId && !back.has(filePath(f))) device.forgetLocal(filePath(f));
   }, 8000);
-  return () => {
-    clearTimeout(timer);
-    // Put back in their old places, keeping anything added since.
-    const old = new Set(before.map((f) => f.id));
-    set({ files: [...state.files.filter((f) => !old.has(f.id)), ...before], skipAssets: skipBefore });
+  if (assets.length > 0) return { count: removed.length };
+  return {
+    count: removed.length,
+    undo: () => {
+      clearTimeout(timer);
+      // Put back in their old places, keeping anything added since.
+      const old = new Set(before.map((f) => f.id));
+      set({ files: [...state.files.filter((f) => !old.has(f.id)), ...before], deleted: deletedBefore });
+    },
   };
 }
 
-export const removeFile = (id: string) => removeFiles([id]);
+function opened(link: DriveLink): Drive {
+  return link.kind === "folder" ? device.openDrive(link.uri, null) : memoryDrive(link.manifest);
+}
+
+/** Takes files out of a drive's trash. False when the drive could not be read. */
+export async function putBackFromTrash(id: string, paths: readonly string[]): Promise<boolean> {
+  const link = state.drives.find((d) => d.id === id);
+  if (!link || state.sync) return false;
+  try {
+    const manifest = await putBack(opened(link), paths);
+    set({ drives: state.drives.map((d) => (d.id === id ? { ...d, manifest } : d)) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Deletes files in a drive's trash for good. The 90 days are counted from the date on the drive. Null when it could not be read. */
+export async function emptyTrash(id: string, paths: readonly string[]): Promise<{ removed: number; refused: number } | null> {
+  const link = state.drives.find((d) => d.id === id);
+  if (!link || state.sync) return null;
+  try {
+    const result = await purgeTrash(opened(link), paths);
+    set({ drives: state.drives.map((d) => (d.id === id ? { ...d, manifest: result.manifest } : d)) });
+    return { removed: result.removed, refused: result.refused };
+  } catch {
+    return null;
+  }
+}
 
 /** Looks at what is really on a drive. Returns how many files are gone from it, or null when it could not be read. */
 export async function recheckDrive(id: string): Promise<number | null> {
@@ -335,6 +395,7 @@ export async function runSync(): Promise<Run | null> {
   const total = files.filter((f) => planFile(target.manifest[filePath(f)], f) !== "same").length;
   let steps: Step[] = [];
   let missing = 0;
+  let trashed = 0;
   let done = 0;
   let failed: Run["failed"];
   let stoppedAt: string | undefined;
@@ -354,6 +415,7 @@ export async function runSync(): Promise<Run | null> {
       const drive: Drive = target.kind === "folder" ? device.openDrive(target.uri, key) : memoryDrive(target.manifest, 450);
       const result = await syncToDrive(files, drive, {
         keep: state.keep,
+        deleted: state.deleted,
         onFile: (file, step) => {
           seen.push(step);
           current = file.name;
@@ -361,6 +423,7 @@ export async function runSync(): Promise<Run | null> {
         },
       });
       missing = result.missing.length;
+      trashed = result.trashed;
       set({ drives: state.drives.map((d) => (d.id === target.id ? { ...d, manifest: result.manifest, lastSyncAt: Date.now() } : d)) });
     } catch (error) {
       failed = "drive";
@@ -386,6 +449,7 @@ export async function runSync(): Promise<Run | null> {
     stoppedAt,
     reason,
     missing: missing || undefined,
+    trashed: trashed || undefined,
     drive: target.name,
   };
   set({ sync: null, lastRun: run, log: [run, ...state.log].slice(0, 30) });
@@ -399,6 +463,7 @@ export function runSummary(run: Run): string {
     run.updated ? `${run.updated} changed` : "",
     run.skipped ? `${run.skipped} unchanged and skipped` : "",
     run.missing ? `${run.missing} couldn't be read from this phone` : "",
+    run.trashed ? `${run.trashed} moved to the trash` : "",
   ].filter(Boolean);
   const text = parts.length ? parts.join(", ") : "Nothing to write";
   if (!run.failed) return `${text}.`;

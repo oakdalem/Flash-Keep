@@ -17,7 +17,7 @@ import { libraryAvailable, photosAvailable, pickFiles, pickFolder, pickPhotos, t
 import { plural, when } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
-import { addLibrary, addPicked, behind, chooseDrive, clearExamples, driveOnline, refreshLibrary, removeFiles, runSummary, runSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, useStore } from "@/lib/store";
+import { addLibrary, addPicked, behind, chooseDrive, clearExamples, driveOnline, refreshLibrary, deleteFiles, runSummary, runSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, useStore } from "@/lib/store";
 import { filePath, formatBytes, isPlain, type Step, type VaultFile } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, radius, space, useThemeColors } from "@/lib/theme";
@@ -116,6 +116,8 @@ export default function VaultScreen() {
       .sort((a, b) => order[a.step] - order[b.step] || b.file.updatedAt - a.file.updatedAt);
   }, [s.files, target, s.encrypt, s.plain]);
   const waiting = rows.filter((r) => r.step !== "same").length;
+  // Files deleted on this phone that the drive in use has not moved to its trash yet.
+  const toTrash = target ? trashWaiting(s, target) : 0;
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const listed = useMemo(() => listFiles(rows, query, open), [rows, query, open]);
@@ -137,12 +139,18 @@ export default function VaultScreen() {
   );
   const allPicked = !!picked && reach.length > 0 && reach.every((id) => picked.has(id));
   const startPicking = (ids: string[]) => { if (!picked && !s.sync) setPicked(new Set(ids)); };
-  function removePicked() {
+  async function deletePicked() {
     if (!picked || picked.size === 0) return;
-    const n = picked.size;
-    const undo = removeFiles([...picked]);
+    const result = await deleteFiles([...picked]);
+    if (!result) {
+      toast.show({ message: "Nothing was deleted." });
+      return;
+    }
     setPicked(null);
-    toast.show({ message: `${plural(n, "file")} removed from the app`, action: { label: "Undo", onPress: undo } });
+    toast.show({
+      message: `${plural(result.count, "file")} deleted. ${result.count === 1 ? "It moves" : "They move"} to the trash on your drives at the next backup.`,
+      action: result.undo ? { label: "Undo", onPress: result.undo } : undefined,
+    });
   }
   // Leaving the chosen files readable on the drives, or encrypting them again when they all already are.
   const chosen = picked ? s.files.filter((f) => picked.has(f.id)) : [];
@@ -169,7 +177,7 @@ export default function VaultScreen() {
     id: d.id,
     name: d.name,
     selected: d.id === target?.id,
-    light: !online.includes(d) ? "off" : behind(s, d) > 0 ? "waiting" : "ok",
+    light: !online.includes(d) ? "off" : behind(s, d) > 0 || trashWaiting(s, d) > 0 ? "waiting" : "ok",
   }));
 
   // A real drive the app can't get into right now: unplugged, or the app has restarted since it was chosen.
@@ -190,10 +198,12 @@ export default function VaultScreen() {
       ? "Add a drive to back up to"
       : !target
         ? again ? `Choose ${again.name} again` : "Plug in a drive"
-        : s.files.length === 0
-          ? "Nothing to back up yet"
-          : waiting > 0
-            ? `${plural(waiting, "file")} waiting for ${target.name}`
+        : waiting > 0
+          ? `${plural(waiting, "file")} waiting for ${target.name}`
+          : toTrash > 0
+            ? `${plural(toTrash, "deleted file")} to move to the trash on ${target.name}`
+            : s.files.length === 0
+              ? "Nothing to back up yet"
             : `${target.name} has all ${plural(s.files.length, "file")}`;
   const detail = s.sync
     ? "Keep the drive plugged in."
@@ -361,7 +371,7 @@ export default function VaultScreen() {
           )
         }
       />
-      {picked || s.sync || !target || waiting > 0 ? (
+      {picked || s.sync || !target || waiting > 0 || toTrash > 0 ? (
         <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
           <LinearGradient
             pointerEvents="none"
@@ -378,11 +388,11 @@ export default function VaultScreen() {
                       <Quiet label={allPlain ? `Encrypt ${plural(picked.size, "file")} again` : `Don't encrypt ${plural(picked.size, "file")}`} onPress={plainPicked} />
                     </View>
                   ) : null}
-                  <GlassButton prominent fullWidth tint={c.destructive} systemImage="trash" label={`Remove ${plural(picked.size, "file")} from the app`} onPress={removePicked} />
+                  <GlassButton prominent fullWidth tint={c.destructive} systemImage="trash" label={`Delete ${plural(picked.size, "file")}`} onPress={deletePicked} />
                 </View>
               ) : (
                 <Text className="text-center text-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
-                  Tap files or folders, or Select all, to remove them from the app{s.encrypt ? " or leave them unencrypted" : ""}. Copies on your drives stay there.
+                  Tap files or folders, or Select all, to delete them{s.encrypt ? " or leave them unencrypted" : ""}. Deleted files leave this phone and go to the trash on your drives.
                 </Text>
               )
             ) : s.sync ? (
@@ -402,7 +412,7 @@ export default function VaultScreen() {
             ) : !target ? (
               <GlassButton prominent fullWidth tint={c.primary} label={s.drives.length === 0 ? "Add a drive" : again ? "Choose the drive again" : "Check drives"} onPress={again ? reconnect : () => router.push("/drives")} />
             ) : (
-              <GlassButton prominent fullWidth tint={c.primary} systemImage="arrow.triangle.2.circlepath" label={`Back up ${plural(waiting, "file")}`} onPress={sync} />
+              <GlassButton prominent fullWidth tint={c.primary} systemImage="arrow.triangle.2.circlepath" label={waiting > 0 ? `Back up ${plural(waiting, "file")}` : `Move ${plural(toTrash, "file")} to the trash`} onPress={sync} />
             )}
           </View>
         </View>

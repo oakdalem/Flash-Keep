@@ -35,7 +35,7 @@ export default function RestoreScreen() {
   const [toPhotos, setToPhotos] = useState(libraryAvailable);
   const [result, setResult] = useState<string | null>(null);
 
-  const paths = useMemo(() => Object.keys(drive?.manifest ?? {}), [drive?.manifest]);
+  const paths = useMemo(() => Object.keys(drive?.manifest ?? {}).filter((p) => !drive!.manifest[p].trashedAt), [drive?.manifest]);
   const perType = useMemo(() => {
     const n: Record<FileType, number> = { photos: 0, videos: 0, documents: 0, other: 0 };
     for (const path of paths) n[fileType(path)]++;

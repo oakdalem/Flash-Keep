@@ -48,6 +48,7 @@ export const keepLocal = async (picked) => picked.sourceUri;
 export const localUri = (file) => file.uri;
 export const thumbUri = (file) => file.uri;
 export const forgetLocal = () => {};
+export const deleteFromLibrary = async () => true;
 export const pickDrive = async () => null;
 export const driveReachable = () => false;
 export const openDrive = () => {

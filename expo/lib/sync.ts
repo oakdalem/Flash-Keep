@@ -42,6 +42,10 @@ export type Entry = {
   path?: string;
   /** Set by a recheck when the latest copy was deleted from the drive by hand; its older copies may still be there. */
   missing?: boolean;
+  /** When this drive recorded the file as deleted. From then it sits in the drive's trash, older copies and all. */
+  trashedAt?: number;
+  /** When the file was last put back out of the trash. */
+  restoredAt?: number;
 };
 export type Manifest = Record<string, Entry>;
 
@@ -63,6 +67,19 @@ export const VERSIONS_DIR = "_versions";
 export const DEFAULT_KEEP = 10;
 
 export type Step = "new" | "changed" | "same";
+
+/** A deleted file stays in a drive's trash at least this long before it can be deleted for good. */
+export const TRASH_DAYS = 90;
+const DAY = 86400000;
+
+/** The date is the one the drive recorded, so every phone that uses the drive gets the same answer. */
+export const purgeableAt = (entry: Pick<Entry, "trashedAt">) => (entry.trashedAt ?? Infinity) + TRASH_DAYS * DAY;
+export const canPurge = (entry: Pick<Entry, "trashedAt">, now: number) => now >= purgeableAt(entry);
+
+/** Whether a file deleted on a phone at `at` still has to go into this drive's trash. A copy written or put back since stays. */
+export function dueForTrash(entry: Entry | undefined, at: number): boolean {
+  return !!entry && !entry.trashedAt && entry.syncedAt < at && (entry.restoredAt ?? 0) < at;
+}
 
 /** Encrypted copies carry this ending on the drive, so nobody mistakes them for the readable file. */
 export const SEALED_SUFFIX = ".baykeep";
@@ -111,7 +128,10 @@ export function plainRules(rules: readonly string[], all: readonly string[], pic
 export function planFile(entry: Entry | undefined, file: Pick<VaultFile, "hash" | "sealed">): Step {
   if (!entry || entry.missing) return "new";
   // Switching encryption on or off counts as a change: the copy on the drive has to be rewritten.
-  return entry.hash === file.hash && !!entry.sealed === !!file.sealed ? "same" : "changed";
+  const same = entry.hash === file.hash && !!entry.sealed === !!file.sealed;
+  // A file the phone holds does not belong in the trash: the backup takes it back out.
+  if (entry.trashedAt) return same ? "new" : "changed";
+  return same ? "same" : "changed";
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -133,7 +153,7 @@ export function parseManifest(text: string | null): Manifest {
   }
 }
 
-export type SyncResult = { manifest: Manifest; steps: Record<string, Step>; bytes: number; missing: string[] };
+export type SyncResult = { manifest: Manifest; steps: Record<string, Step>; bytes: number; missing: string[]; trashed: number };
 
 /** New files are recorded in batches; a changed file is recorded at once, because its old copy has just moved. */
 const SAVE_EVERY = 25;
@@ -141,7 +161,7 @@ const SAVE_EVERY = 25;
 export async function syncToDrive(
   files: readonly VaultFile[],
   drive: Drive,
-  options: { keep?: number; now?: () => number; onFile?: (file: VaultFile, step: Step) => void } = {},
+  options: { keep?: number; now?: () => number; onFile?: (file: VaultFile, step: Step) => void; deleted?: Readonly<Record<string, number>> } = {},
 ): Promise<SyncResult> {
   const keep = options.keep ?? DEFAULT_KEEP;
   const now = options.now ?? Date.now;
@@ -155,11 +175,30 @@ export async function syncToDrive(
     await drive.writeText(MANIFEST_PATH, JSON.stringify(manifest));
   };
 
+  // Files deleted on the phone go into the trash: nothing on the drive is moved or removed, only dated.
+  let trashed = 0;
+  const held = new Set(files.map(filePath));
+  for (const [path, at] of Object.entries(options.deleted ?? {})) {
+    const entry = manifest[path];
+    if (held.has(path) || !entry || !dueForTrash(entry, at)) continue;
+    manifest[path] = { ...entry, trashedAt: now() };
+    trashed++;
+  }
+  if (trashed > 0) await save();
+
   try {
     for (const file of files) {
       const key = filePath(file);
       const entry = manifest[key];
       const step = planFile(entry, file);
+      // The same data is already there, in the trash: it comes back out without being written again.
+      if (entry?.trashedAt && !entry.missing && step === "new") {
+        manifest[key] = { ...entry, trashedAt: undefined, restoredAt: now() };
+        unsaved++;
+        steps[file.id] = step;
+        options.onFile?.(file, step);
+        continue;
+      }
       // Same data as last time: nothing is written.
       if (step === "same") {
         steps[file.id] = step;
@@ -197,7 +236,45 @@ export async function syncToDrive(
     throw error;
   }
   if (unsaved > 0) await save();
-  return { manifest, steps, bytes, missing };
+  return { manifest, steps, bytes, missing, trashed };
+}
+
+/** Takes files back out of a drive's trash. They stay on the drive as they were. */
+export async function putBack(drive: Drive, paths: readonly string[], now = Date.now()): Promise<Manifest> {
+  const manifest = parseManifest(await drive.readText(MANIFEST_PATH));
+  for (const path of paths) {
+    const entry = manifest[path];
+    if (entry?.trashedAt) manifest[path] = { ...entry, trashedAt: undefined, restoredAt: now };
+  }
+  await drive.writeText(MANIFEST_PATH, JSON.stringify(manifest));
+  return manifest;
+}
+
+/**
+ * Deletes files in a drive's trash for good, older copies included. One that has been there less than 90 days,
+ * by the date the drive itself holds, is refused and left alone.
+ */
+export async function purgeTrash(drive: Drive, paths: readonly string[], now = Date.now()): Promise<{ manifest: Manifest; removed: number; refused: number }> {
+  const manifest = parseManifest(await drive.readText(MANIFEST_PATH));
+  let removed = 0;
+  let refused = 0;
+  try {
+    for (const path of paths) {
+      const entry = manifest[path];
+      if (!entry) continue;
+      if (!canPurge(entry, now)) {
+        refused++;
+        continue;
+      }
+      for (const v of entry.versions) await drive.remove(v.path);
+      await drive.remove(entry.path ?? path);
+      delete manifest[path];
+      removed++;
+    }
+  } finally {
+    if (removed > 0) await drive.writeText(MANIFEST_PATH, JSON.stringify(manifest));
+  }
+  return { manifest, removed, refused };
 }
 
 /**
@@ -211,7 +288,8 @@ export async function recheck(manifest: Manifest, exists: (path: string) => Prom
     const versions: Version[] = [];
     for (const v of entry.versions) if (await exists(v.path)) versions.push(v);
     const here = await exists(entry.path ?? key);
-    if (!here) gone++;
+    // A file in the trash is not written again, so it is not counted as missing.
+    if (!here && !entry.trashedAt) gone++;
     if (here) out[key] = { ...entry, versions, missing: undefined };
     else if (versions.length > 0) out[key] = { ...entry, versions, missing: true };
   }

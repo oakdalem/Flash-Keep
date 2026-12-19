@@ -10,7 +10,7 @@ import { useToast } from "@/components/ui/Toast";
 import { previewCopy, previewLocal, restore, type Shown } from "@/lib/device";
 import { when } from "@/lib/format";
 import { readable } from "@/lib/layout";
-import { driveOnline, removeFile, sealedOf, setPlain, stepOn, useStore, type DriveLink } from "@/lib/store";
+import { driveOnline, deleteFiles, sealedOf, setPlain, stepOn, useStore, type DriveLink } from "@/lib/store";
 import { filePath, formatBytes, isSealedPath } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, radius, space, useThemeColors } from "@/lib/theme";
@@ -76,10 +76,17 @@ export default function FileScreen() {
     }
   }
 
-  function remove() {
-    const undo = removeFile(file!.id);
+  async function remove() {
+    if (busy) return;
+    setBusy(true);
+    const result = await deleteFiles([file!.id]);
+    setBusy(false);
+    if (!result) {
+      toast.show({ message: "Nothing was deleted." });
+      return;
+    }
     router.back();
-    toast.show({ message: "Removed from the app", action: { label: "Undo", onPress: undo } });
+    toast.show({ message: "Deleted. It moves to the trash on your drives at the next backup.", action: result.undo ? { label: "Undo", onPress: result.undo } : undefined });
   }
 
   return (
@@ -127,7 +134,7 @@ export default function FileScreen() {
         const entry = drive.manifest[filePath(file)];
         const step = stepOn(file, drive, s);
         const canRestore = drive.kind === "folder" && driveOnline(drive);
-        const status = !entry ? "Not on this drive yet" : step === "same" ? `Backed up ${when(entry.syncedAt)}` : "An earlier copy is here; the new one is waiting";
+        const status = !entry ? "Not on this drive yet" : entry.trashedAt ? "In this drive's trash; the next backup takes it back out" : step === "same" ? `Backed up ${when(entry.syncedAt)}` : "An earlier copy is here; the new one is waiting";
         return (
           <View key={drive.id} className="pt-group">
             <Text accessibilityRole="header" className="text-foreground" style={{ fontSize: 17, fontWeight: "600" }}>
@@ -183,9 +190,10 @@ export default function FileScreen() {
       })}
 
       <View className="items-start pt-pause">
-        <Quiet destructive label="Remove from the app" onPress={remove} />
+        <Quiet destructive label="Delete" onPress={remove} />
         <Text className="pt-stack text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>
-          Copies already on your drives stay there.
+          {file.assetId ? "It is deleted from your photo library." : "The app's copy is deleted from this phone."} Its copies on your drives move to the trash at the next
+          backup and stay there for at least 90 days.
         </Text>
       </View>
     </ScrollView>

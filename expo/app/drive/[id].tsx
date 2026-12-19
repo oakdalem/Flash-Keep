@@ -27,14 +27,16 @@ export default function DriveScreen() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const drive = s.drives.find((d) => d.id === id);
-  const { rows, count } = useMemo(() => {
-    const entries = Object.entries(drive?.manifest ?? {}).sort((a, b) => a[0].localeCompare(b[0]));
+  const { rows, count, inTrash } = useMemo(() => {
+    const all = Object.entries(drive?.manifest ?? {});
+    // Deleted files are listed in the drive's trash instead.
+    const entries = all.filter(([, e]) => !e.trashedAt).sort((a, b) => a[0].localeCompare(b[0]));
     const rows: Row[] = [];
     for (const [path, entry] of entries) {
       rows.push({ key: path, path, diskPath: entry.path ?? path, sealed: !!entry.sealed });
       for (const v of entry.versions) rows.push({ key: v.path, path, diskPath: v.path, sealed: isSealedPath(v.path), older: v.savedAt });
     }
-    return { rows, count: entries.length };
+    return { rows, count: entries.length, inTrash: all.length - entries.length };
   }, [drive?.manifest]);
 
   if (!drive) {
@@ -100,10 +102,11 @@ export default function DriveScreen() {
                   canRestore ? "Tap one to open it, or the arrow to save a readable copy." : drive.kind === "folder" ? "Plug the drive in to open what is on it." : ""
                 }`}
           </Text>
-          {count > 0 ? (
+          {count > 0 || inTrash > 0 ? (
             <View className="flex-row flex-wrap gap-stack pt-stack">
-              <Quiet label="Restore many at once" onPress={() => router.push(`/restore/${drive.id}`)} />
-              {canRestore ? <Quiet label="Recheck the drive" onPress={check} /> : null}
+              {count > 0 ? <Quiet label="Restore many at once" onPress={() => router.push(`/restore/${drive.id}`)} /> : null}
+              {count > 0 && canRestore ? <Quiet label="Recheck the drive" onPress={check} /> : null}
+              {inTrash > 0 ? <Quiet label={`Trash (${inTrash})`} onPress={() => router.push(`/trash/${drive.id}`)} /> : null}
             </View>
           ) : null}
         </View>

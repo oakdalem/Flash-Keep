@@ -384,6 +384,16 @@ export function thumbUri(file: { name: string; path?: string; uri: string; asset
   return file.assetId ? file.uri : localUri(file);
 }
 
+/** Deletes photos and videos from the phone's library. The iPhone asks first and keeps them in Recently Deleted. False when refused. */
+export async function deleteFromLibrary(ids: string[]): Promise<boolean> {
+  if (!MediaLibrary) return false;
+  try {
+    return await MediaLibrary.deleteAssetsAsync(ids);
+  } catch {
+    return false;
+  }
+}
+
 export function forgetLocal(path: string) {
   try {
     const file = new File(vaultDir(), ...path.split("/"));
