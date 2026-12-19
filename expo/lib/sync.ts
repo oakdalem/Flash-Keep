@@ -194,6 +194,9 @@ export async function syncToDrive(
     await drive.writeText(MANIFEST_PATH, JSON.stringify(manifest));
   };
 
+  // Older copies on the drive that the record lost track of are listed again before anything is decided.
+  unsaved += await relist(drive, manifest);
+
   // Files deleted on the phone go into the trash: nothing on the drive is moved or removed, only dated.
   let trashed = 0;
   const held = new Set(files.map(filePath));
@@ -203,7 +206,7 @@ export async function syncToDrive(
     manifest[path] = { ...entry, trashedAt: now() };
     trashed++;
   }
-  if (trashed > 0) await save();
+  if (trashed > 0 || unsaved > 0) await save();
 
   try {
     for (const file of files) {
@@ -287,6 +290,18 @@ export async function syncToDrive(
   return { manifest, steps, bytes, missing, trashed, moved };
 }
 
+/** Adds older copies found on the drive to the record in place. Returns how many; a drive that can't be listed adds none. */
+async function relist(drive: Drive, manifest: Manifest): Promise<number> {
+  if (!drive.listVersions) return 0;
+  try {
+    const found = adoptVersions(manifest, await drive.listVersions());
+    if (found.adopted > 0) Object.assign(manifest, found.manifest);
+    return found.adopted;
+  } catch {
+    return 0;
+  }
+}
+
 /** Takes files back out of a drive's trash. They stay on the drive as they were. */
 export async function putBack(drive: Drive, paths: readonly string[], now = Date.now()): Promise<Manifest> {
   const manifest = parseManifest(await drive.readText(MANIFEST_PATH));
@@ -306,6 +321,8 @@ export async function purgeTrash(drive: Drive, paths: readonly string[], now = D
   const manifest = parseManifest(await drive.readText(MANIFEST_PATH));
   let removed = 0;
   let refused = 0;
+  // Deleting for good takes every older copy that is really on the drive, listed or not.
+  await relist(drive, manifest);
   try {
     for (const path of paths) {
       const entry = manifest[path];

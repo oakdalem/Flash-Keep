@@ -308,4 +308,11 @@ test("an older copy that is on the drive but missing from its record is listed a
   expect(manifest["gone.pdf"]).toBeUndefined();
   // Looking a second time adds nothing.
   expect(adoptVersions(manifest, found).adopted).toBe(0);
+
+  // A backup to a drive whose record lost the older copy finds it again without writing anything.
+  await drive.writeText(MANIFEST_PATH, JSON.stringify(lost));
+  const again = await syncToDrive([file("Photos/a.jpg", "h2")], drive, { now: () => 3000 });
+  expect(again.bytes).toBe(0);
+  expect(again.manifest["Photos/a.jpg"].versions.map((v) => v.path)).toEqual([versionPath("Photos/a.jpg", 1000)]);
+  expect(parseManifest(drive.files.get(MANIFEST_PATH)!)["Photos/a.jpg"].versions).toHaveLength(1);
 });
