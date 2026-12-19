@@ -86,7 +86,7 @@ export default function DrivesScreen() {
             drive.kind === "practice"
               ? missing ? `${plural(missing, "file")} behind` : "Up to date"
               : !online
-                ? "Not plugged in"
+                ? "Plug it in, then choose it again"
                 : missing ? `${plural(missing, "file")} behind` : "Up to date";
           return (
             <View key={drive.id}>
@@ -104,7 +104,7 @@ export default function DrivesScreen() {
                   </View>
                   <SymbolView {...symbolProps("chevron.right")} size={16} tintColor={c.mutedForeground} />
                 </Pressable>
-                {drive.kind === "folder" && !online ? <Quiet label="Find it" onPress={() => add(drive.id)} /> : null}
+                {drive.kind === "folder" && !online ? <Quiet label="Choose again" onPress={() => add(drive.id)} /> : null}
                 <Quiet
                   destructive
                   label="Remove"

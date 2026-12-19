@@ -408,18 +408,29 @@ async function source(uri: string): Promise<File> {
 export async function pickDrive(): Promise<{ uri: string; name: string } | null> {
   try {
     const dir = await Directory.pickDirectoryAsync();
+    reach.delete(dir.uri);
     return { uri: dir.uri, name: decodeURIComponent(dir.name || "DAS") };
   } catch {
     return null;
   }
 }
 
+// The iPhone only lets the app into a drive's folder until the app closes. After that the folder still looks present but
+// nothing inside it can be read, so a drive counts as reachable only when its contents can really be listed.
+const reach = new Map<string, { at: number; ok: boolean }>();
 export function driveReachable(uri: string): boolean {
+  const hit = reach.get(uri);
+  if (hit && Date.now() - hit.at < 2000) return hit.ok;
+  let ok = false;
   try {
-    return new Directory(uri).exists;
-  } catch {
-    return false;
-  }
+    const dir = new Directory(uri);
+    if (dir.exists) {
+      dir.list();
+      ok = true;
+    }
+  } catch {}
+  reach.set(uri, { at: Date.now(), ok });
+  return ok;
 }
 
 export function openDrive(uri: string, key: Key | null): Drive {
@@ -441,7 +452,10 @@ export function openDrive(uri: string, key: Key | null): Drive {
     exists: async (path) => at(path).exists,
     readText: async (path) => {
       const file = at(path);
-      return file.exists ? await file.text() : null;
+      if (file.exists) return await file.text();
+      // "Not there" must never be confused with "can't look": that would make every file seem new.
+      root.list();
+      return null;
     },
     writeText: async (path, text) => {
       const file = ready(at(path));

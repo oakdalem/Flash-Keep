@@ -29,7 +29,7 @@ export type DriveLink = {
   lastSyncAt?: number;
 };
 
-export type Run = { at: number; written: number; updated: number; skipped: number; failed?: "drive" | "encryption"; missing?: number; drive?: string };
+export type Run = { at: number; written: number; updated: number; skipped: number; failed?: "drive" | "encryption"; missing?: number; drive?: string; stoppedAt?: string; reason?: string };
 
 export type State = {
   files: VaultFile[];
@@ -237,7 +237,9 @@ export function removeFiles(ids: readonly string[]): () => void {
   set({ files: before.filter((f) => !gone.has(f.id)), skipAssets: [...skipBefore, ...assets] });
   // The phone's copies are deleted a little later, so Undo still has them. A library photo is never deleted.
   const timer = setTimeout(() => {
-    for (const f of removed) if (!f.assetId) device.forgetLocal(filePath(f));
+    // A file added again in the meantime keeps its copy.
+    const back = new Set(state.files.map(filePath));
+    for (const f of removed) if (!f.assetId && !back.has(filePath(f))) device.forgetLocal(filePath(f));
   }, 8000);
   return () => {
     clearTimeout(timer);
@@ -272,10 +274,7 @@ export async function chooseDrive(replace?: string): Promise<boolean> {
     const picked = await device.pickDrive();
     if (!picked) return false;
     // A drive that already holds a backup keeps its record of what is on it.
-    let manifest = {};
-    try {
-      manifest = parseManifest(await device.openDrive(picked.uri, null).readText(MANIFEST_PATH));
-    } catch {}
+    const manifest = parseManifest(await device.openDrive(picked.uri, null).readText(MANIFEST_PATH));
     link = { id: uid(), name: picked.name, kind: "folder", uri: picked.uri, manifest };
   } else {
     const n = (state.example ? [] : state.drives).filter((d) => d.kind === "practice").length + 1;
@@ -283,7 +282,8 @@ export async function chooseDrive(replace?: string): Promise<boolean> {
   }
   const drives = (state.example ? [] : state.drives).slice();
   const at = replace ? drives.findIndex((d) => d.id === replace) : -1;
-  if (at >= 0) drives[at] = { ...drives[at], uri: link.uri, name: link.name };
+  // What is on the drive is the record: the app's own memory of it is replaced.
+  if (at >= 0) drives[at] = { ...drives[at], uri: link.uri, name: link.name, manifest: link.manifest };
   else drives.push(link);
   set({ ...dropExamples(), drives, selected: at >= 0 ? drives[at].id : link.id });
   return true;
@@ -315,6 +315,9 @@ export async function runSync(): Promise<Run | null> {
   let missing = 0;
   let done = 0;
   let failed: Run["failed"];
+  let stoppedAt: string | undefined;
+  let reason: string | undefined;
+  let current = "";
   set({ sync: { name: "", done: 0, total } });
 
   let key: device.Key | null = null;
@@ -331,13 +334,18 @@ export async function runSync(): Promise<Run | null> {
         keep: state.keep,
         onFile: (file, step) => {
           seen.push(step);
+          current = file.name;
           if (step !== "same") set({ sync: { name: file.name, done: done++, total } });
         },
       });
       missing = result.missing.length;
       set({ drives: state.drives.map((d) => (d.id === target.id ? { ...d, manifest: result.manifest, lastSyncAt: Date.now() } : d)) });
-    } catch {
+    } catch (error) {
       failed = "drive";
+      stoppedAt = current || undefined;
+      reason = String((error as Error)?.message ?? error).slice(0, 160);
+      // A file that was being written when it failed did not make it.
+      if (current && seen.length > 0 && seen[seen.length - 1] !== "same") seen.pop();
       // What was written before the drive went away is on record there; read it back so the app agrees.
       try {
         const manifest = parseManifest(await device.openDrive(target.uri, null).readText(MANIFEST_PATH));
@@ -353,6 +361,8 @@ export async function runSync(): Promise<Run | null> {
     updated: steps.filter((s) => s === "changed").length,
     skipped: steps.filter((s) => s === "same").length,
     failed,
+    stoppedAt,
+    reason,
     missing: missing || undefined,
     drive: target.name,
   };
@@ -369,5 +379,7 @@ export function runSummary(run: Run): string {
     run.missing ? `${run.missing} couldn't be read from this phone` : "",
   ].filter(Boolean);
   const text = parts.length ? parts.join(", ") : "Nothing to write";
-  return run.failed ? `The drive stopped responding. ${text}.` : `${text}.`;
+  if (!run.failed) return `${text}.`;
+  const where = run.stoppedAt ? `The backup stopped at “${run.stoppedAt}”` : "The drive couldn't be read";
+  return `${where}. ${text}.${run.reason ? ` (${run.reason})` : ""}`;
 }

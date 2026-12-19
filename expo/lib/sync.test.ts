@@ -115,3 +115,12 @@ test("after a recheck, only what was deleted from the drive by hand is written a
   const again = await recheck(result.manifest, drive.exists!);
   expect(again.gone).toBe(0);
 });
+
+test("a drive whose record can't be read is left untouched instead of being treated as empty", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([file("a.pdf", "h1")], drive, { now: () => 1000 });
+  const before = new Map(drive.files);
+  const locked = { ...drive, readText: async () => { throw new Error("no access"); } };
+  await expect(syncToDrive([file("a.pdf", "h1"), file("b.jpg", "h2")], locked)).rejects.toThrow("no access");
+  expect(drive.files).toEqual(before);
+});

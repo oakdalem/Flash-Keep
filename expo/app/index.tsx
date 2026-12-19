@@ -17,7 +17,7 @@ import { libraryAvailable, photosAvailable, pickFiles, pickFolder, pickPhotos, t
 import { plural, when } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
-import { addLibrary, addPicked, behind, clearExamples, driveOnline, refreshLibrary, removeFiles, runSummary, runSync, selectDrive, stepOn, targetDrive, useStore } from "@/lib/store";
+import { addLibrary, addPicked, behind, chooseDrive, clearExamples, driveOnline, refreshLibrary, removeFiles, runSummary, runSync, selectDrive, stepOn, targetDrive, useStore } from "@/lib/store";
 import { formatBytes, type Step, type VaultFile } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, radius, space, useThemeColors } from "@/lib/theme";
@@ -158,12 +158,24 @@ export default function VaultScreen() {
     light: !online.includes(d) ? "off" : behind(s, d) > 0 ? "waiting" : "ok",
   }));
 
+  // A real drive the app can't get into right now: unplugged, or the app has restarted since it was chosen.
+  const again = target ? undefined : (s.drives.find((d) => d.id === s.selected && d.kind === "folder") ?? s.drives.find((d) => d.kind === "folder"));
+  // Where "Restore" leads: what is on the drive in use, older copies included.
+  const restoreFrom = target ?? again ?? s.drives[0];
+  async function reconnect() {
+    try {
+      await chooseDrive(again?.id);
+    } catch {
+      toast.show({ message: "That folder couldn't be opened. Check the drive is plugged in and try again." });
+    }
+  }
+
   const headline = s.sync
     ? `Backing up to ${target?.name ?? "the drive"}`
     : s.drives.length === 0
       ? "Add a drive to back up to"
       : !target
-        ? "Plug in a drive"
+        ? again ? `Choose ${again.name} again` : "Plug in a drive"
         : s.files.length === 0
           ? "Nothing to back up yet"
           : waiting > 0
@@ -171,6 +183,8 @@ export default function VaultScreen() {
             : `${target.name} has all ${plural(s.files.length, "file")}`;
   const detail = s.sync
     ? "Keep the drive plugged in."
+    : !target && again
+      ? "Each time the app starts, the iPhone asks you to pick the drive's folder once more. Plug it in and pick the same folder as before."
     : s.lastRun && s.lastRun.drive === target?.name
       ? runSummary(s.lastRun)
       : target?.lastSyncAt
@@ -271,10 +285,10 @@ export default function VaultScreen() {
                 returnKeyType="search"
               />
             ) : null}
-            {s.files.length > 0 && !s.sync ? (
+            {(s.files.length > 0 || restoreFrom) && !s.sync ? (
               <View className="flex-row items-center gap-item pt-inset">
                 <Text className="flex-1 text-muted-foreground" style={{ fontSize: 15, lineHeight: 20, fontVariant: ["tabular-nums"] }}>
-                  {picked ? `${picked.size} of ${s.files.length} selected` : plural(s.files.length, "file")}
+                  {picked ? `${picked.size} of ${s.files.length} selected` : s.files.length > 0 ? plural(s.files.length, "file") : ""}
                 </Text>
                 {picked ? (
                   <>
@@ -282,7 +296,10 @@ export default function VaultScreen() {
                     <Quiet label="Done" onPress={() => setPicked(null)} />
                   </>
                 ) : (
-                  <Quiet label="Select" onPress={() => setPicked(new Set<string>())} />
+                  <>
+                    {restoreFrom ? <Quiet label="Restore" onPress={() => router.push(`/drive/${restoreFrom.id}`)} /> : null}
+                    {s.files.length > 0 ? <Quiet label="Select" onPress={() => setPicked(new Set<string>())} /> : null}
+                  </>
                 )}
               </View>
             ) : null}
@@ -360,7 +377,7 @@ export default function VaultScreen() {
                 />
               </View>
             ) : !target ? (
-              <GlassButton prominent fullWidth tint={c.primary} label={s.drives.length === 0 ? "Add a drive" : "Check drives"} onPress={() => router.push("/drives")} />
+              <GlassButton prominent fullWidth tint={c.primary} label={s.drives.length === 0 ? "Add a drive" : again ? "Choose the drive again" : "Check drives"} onPress={again ? reconnect : () => router.push("/drives")} />
             ) : (
               <GlassButton prominent fullWidth tint={c.primary} systemImage="arrow.triangle.2.circlepath" label={`Back up ${plural(waiting, "file")}`} onPress={sync} />
             )}
