@@ -91,12 +91,12 @@ export default function DrivesScreen() {
           return (
             <View key={drive.id}>
               {i > 0 ? line : null}
-              <View className="min-h-[64px] flex-row items-center gap-item py-stack">
+              <View className="gap-stack py-stack">
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`${drive.name}, ${status}, see what is on it`}
                   onPress={() => router.push(`/drive/${drive.id}`)}
-                  className="min-h-[44px] flex-1 flex-row items-center gap-stack active:opacity-60"
+                  className="min-h-[44px] flex-row items-center gap-stack active:opacity-60"
                 >
                   <View className="flex-1 gap-[2px]">
                     <Text className="text-foreground" style={{ fontSize: 17, lineHeight: 22 }}>{drive.name}</Text>
@@ -107,15 +107,17 @@ export default function DrivesScreen() {
                   </View>
                   <SymbolView {...symbolProps("chevron.right")} size={16} tintColor={c.mutedForeground} />
                 </Pressable>
-                {drive.kind === "folder" && !online ? <Quiet label="Choose again" onPress={() => add(drive.id)} /> : null}
-                <Quiet
-                  destructive
-                  label="Remove"
-                  onPress={() => {
-                    const undo = removeDrive(drive.id);
-                    toast.show({ message: `${drive.name} removed`, action: { label: "Undo", onPress: undo } });
-                  }}
-                />
+                <View className="flex-row flex-wrap gap-stack">
+                  {drive.kind === "folder" && !online ? <Quiet label="Choose again" onPress={() => add(drive.id)} /> : null}
+                  <Quiet
+                    destructive
+                    label="Remove"
+                    onPress={() => {
+                      const undo = removeDrive(drive.id);
+                      toast.show({ message: `${drive.name} removed`, action: { label: "Undo", onPress: undo } });
+                    }}
+                  />
+                </View>
               </View>
             </View>
           );
