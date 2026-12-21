@@ -20,8 +20,12 @@ These came from the owner over the project and must keep holding:
 - Two phones, one drive: files a drive holds that this phone does not (`onDriveOnly`) are listed and can be added to the phone; trashed files are never offered. A file another phone deleted that this phone still holds (`deletedElsewhere`) is left untouched in the trash until the owner chooses Keep or Remove on this phone (`untrash` option of `syncToDrive`, `kept` in the store). Both phones need the same recovery key.
 - `also` on an entry lists other `hash` values for the same data (the same photo has a different library id on each phone). A different photo with the same name from another phone is stored beside it as `Photos/<name> (<id8>).<ext>`, never as a version.
 - Deleting a photo asks where: from the app only, from Photos only (backup stays), or both. Put back from the trash also returns the file to the phone.
+- A photo or video deleted in the Photos app, and a file gone from a folder that is added again, count as deleted in the app: the drive trashes its copy at the next backup (`goneFromPhone` in `sync.ts`; the library is rescanned at the start of every backup).
+- "Remove here too" on the Deleted elsewhere screen asks whether photos and videos should also leave the Photos app (`lib/ask.ts`).
+- Messages in the app show their whole text, can be closed with an X, and stay 30 seconds by default; the Drives screen has a Messages setting of 10, 20, 30, 60 seconds or Stay (`lib/toast-hold.ts`, `toastSeconds` in the store). Undo after removing files works for as long as its message is up; the phone copies are only deleted at the next delete or backup.
 - Bulk restore onto a new phone by kind of file and folder; photos and videos can go back into the Photos app.
 - Times are US 12-hour with AM/PM, month first. Drives show a short nickname; the long folder id is small print.
+- Keep `README.md` and this file current: update both after every major or important change. The owner relies on the GitHub and local copies if the Lovable account is lost.
 - The owner will not pay for an Apple Developer membership. The app is installed from GitHub with Xcode and a free Apple Account (`npx expo run:ios --device --configuration Release` from `expo/`, redone every 7 days). Never propose TestFlight or the App Store.
 
 ## Where things live
@@ -32,7 +36,8 @@ These came from the owner over the project and must keep holding:
 | `expo/lib/device.ts` | Every phone capability: pickers, photo library, drive folders, encryption, secure key. `device.web.ts` is its Quick view twin. |
 | `expo/lib/store.ts` | App state (files, drives, runs, deleted records, plain rules), saved with AsyncStorage. |
 | `expo/lib/browse.ts` | Folder listing, search, restore selection. Tested. |
-| `expo/lib/format.ts`, `expo/lib/ask.ts` | Time and count wording; the "delete from where" prompt. |
+| `expo/lib/format.ts`, `expo/lib/ask.ts` | Time and count wording; the "delete from where" prompts. |
+| `expo/lib/toast-hold.ts`, `expo/components/ui/Toast*.tsx` | How long messages stay, and the message itself. |
 | `expo/app/` | Screens: `index` (main list), `drives`, `drive/[id]`, `file/[id]`, `restore/[id]`, `trash/[id]`, `incoming/[id]` (on the drive but not on this phone), `deleted/[id]` (deleted on another phone, still held here). |
 
 Checks, from `expo/`: `bun test`, `tsgo --noEmit`, `tsgo --noEmit -p tsconfig.web.json`, `bun run lint`.
