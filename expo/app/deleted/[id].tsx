@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Quiet } from "@/components/Quiet";
 import { useToast } from "@/components/ui/Toast";
+import { askPhotosToo } from "@/lib/ask";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
 import { deleteFiles, deletedElsewhere, driveOnline, putBackFromTrash, useStore } from "@/lib/store";
@@ -43,14 +44,18 @@ export default function DeletedElsewhereScreen() {
 
   async function remove(which: string[]) {
     if (busy) return;
-    setBusy(true);
     const gone = new Set(which);
-    // Only the app lets go of them: a photo stays in Photos, and the drive's copy stays in its trash.
-    const result = await deleteFiles(s.files.filter((f) => gone.has(filePath(f))).map((f) => f.id), { app: true, library: false });
+    const files = s.files.filter((f) => gone.has(filePath(f)));
+    const photos = files.filter((f) => !!f.assetId).length;
+    // The app lets go of them and the drive's copy stays in its trash; for photos the person says whether Photos keeps them.
+    const library = await askPhotosToo(files.length, photos);
+    if (library === null) return;
+    setBusy(true);
+    const result = await deleteFiles(files.map((f) => f.id), { app: true, library });
     setBusy(false);
     if (!result) return;
     toast.show({
-      message: `${plural(result.count, "file")} removed from the app. ${result.count === 1 ? "It stays" : "They stay"} in the trash on the drive.`,
+      message: `${plural(result.count, "file")} removed from the app${library ? " and from Photos" : ""}. ${result.count === 1 ? "It stays" : "They stay"} in the trash on the drive.`,
       action: result.undo ? { label: "Undo", onPress: result.undo } : undefined,
     });
   }
@@ -70,7 +75,7 @@ export default function DeletedElsewhereScreen() {
           <Text className="text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
             {paths.length === 0
               ? "Nothing to choose. When another phone deletes a file this phone still has, it is listed here."
-              : `${plural(paths.length, "file")} on this phone ${paths.length === 1 ? "was" : "were"} deleted from another phone and ${paths.length === 1 ? "sits" : "sit"} in this drive's trash. Backups leave ${paths.length === 1 ? "it" : "them"} alone until you choose. Remove takes the file out of the app; a photo stays in Photos.${
+              : `${plural(paths.length, "file")} on this phone ${paths.length === 1 ? "was" : "were"} deleted from another phone and ${paths.length === 1 ? "sits" : "sit"} in this drive's trash. Backups leave ${paths.length === 1 ? "it" : "them"} alone until you choose. Remove takes the file out of the app; for a photo, you choose whether Photos keeps it.${
                   usable ? "" : " Plug the drive in to keep files."
                 }`}
           </Text>

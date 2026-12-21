@@ -30,6 +30,28 @@ export function askWhere(count: number, photos: number, unsaved: number): Promis
   });
 }
 
+/**
+ * Asked when files another phone deleted are removed from this phone too: should the photos among them also leave Photos?
+ * True to delete them from Photos, false to keep them there, null when the person backs out. Nothing is asked without photos.
+ */
+export function askPhotosToo(count: number, photos: number): Promise<boolean | null> {
+  if (photos === 0 || Platform.OS === "web") return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const one = photos === 1;
+    const what = photos === count ? (one ? "this photo" : `these ${photos} photos`) : `${count} files, ${photos} of them in Photos`;
+    Alert.alert(
+      `Remove ${what}?`,
+      `${count === 1 ? "It leaves" : "They leave"} the app and ${count === 1 ? "stays" : "stay"} in the trash on the drive. Should ${one ? "the photo" : "the photos"} also be deleted from Photos on this phone?`,
+      [
+        { text: "Keep in Photos", onPress: () => resolve(false) },
+        { text: "Delete from Photos too", style: "destructive", onPress: () => resolve(true) },
+        ...(Platform.OS === "ios" ? [{ text: "Cancel", style: "cancel" as const, onPress: () => resolve(null) }] : []),
+      ],
+      { cancelable: true, onDismiss: () => resolve(null) },
+    );
+  });
+}
+
 /** What to tell the person once it is done. */
 export function deletedMessage(count: number, where: Where, photos: number): string {
   const files = count === 1 ? "1 file" : `${count} files`;
