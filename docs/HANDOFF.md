@@ -41,6 +41,34 @@ These came from the owner over the project and must keep holding:
 
 Checks, from `expo/`: `bun test`, `tsgo --noEmit`, `tsgo --noEmit -p tsconfig.web.json`, `bun run lint`.
 
+## How to work on this app (procedures)
+
+**Making any change**
+
+1. Read this file, `AGENTS.md` and `roadmap.md`.
+2. A backup rule (what is skipped, versioned, trashed, matched) goes in `expo/lib/sync.ts` with a test in `sync.test.ts`, taken from the owner's own words. Anything that touches the phone goes through `expo/lib/device.ts`, with a matching export in `device.web.ts`.
+3. From `expo/`, run `bun test`, `tsgo --noEmit`, `tsgo --noEmit -p tsconfig.web.json` and `bun run lint`. The web typecheck has known "implicitly has an 'any' type" errors in `lib/device.web.ts`; nothing else should fail.
+4. Say plainly what was checked only by tests or in the browser preview and not on a real iPhone, and mark it in `roadmap.md`.
+5. Update `README.md` and this file when the change is major or important, then commit.
+
+**Changing what is written on a drive**
+
+1. Do not rename, remove or change the meaning of anything in "The on-drive format" below. Only add optional fields.
+2. Make sure an app without the new field still reads the drive correctly, and add a test for a record that lacks it.
+3. Describe the new field in the format section below in the same change.
+
+**Installing or refreshing the app on the owner's iPhone**
+
+1. On the Mac, pull the latest code (GitHub Desktop: Fetch origin, then Pull origin).
+2. In Terminal: `cd` into the `expo` folder, `bun install`, then `npx expo run:ios --device --configuration Release`, and pick the real phone by its name.
+3. Signing uses a free Apple Account as a Personal Team in Xcode, so this is repeated every 7 days. Files, drives and the key survive a rebuild; deleting the app from the phone erases the key.
+
+**When the owner reports a problem from the phone**
+
+1. Find the rule or screen involved and reproduce it with a test in `sync.test.ts` or `browse.test.ts` first where possible.
+2. Never "fix" a drive problem by treating an unreadable drive or record as empty; see `AGENTS.md`.
+3. Check the other paths that share the same assumption (single file, bulk, photos, second phone) before calling it fixed.
+
 ## The on-drive format (the contract between phones)
 
 Anything that reads or writes a drive, on any platform, must match this exactly. Changing it breaks drives already in use, so only ever add optional fields.
