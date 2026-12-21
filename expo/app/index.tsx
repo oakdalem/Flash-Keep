@@ -18,7 +18,7 @@ import { plural, when } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
 import { askWhere, deletedMessage } from "@/lib/ask";
-import { addFolder, addLibrary, addPicked, behind, chooseDrive, clearExamples, driveOnline, refreshLibrary, deleteFiles, photosAmong, runSummary, runSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, useStore } from "@/lib/store";
+import { addFolder, addLibrary, addPicked, behind, chooseDrive, clearExamples, driveOnline, refreshLibrary, deleteFiles, photosAmong, runSummary, runSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, driveOnly, deletedElsewhere, useStore } from "@/lib/store";
 import { filePath, formatBytes, isPlain, type Step, type VaultFile } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, radius, space, useThemeColors } from "@/lib/theme";
@@ -189,6 +189,9 @@ export default function VaultScreen() {
   const again = target ? undefined : (s.drives.find((d) => d.id === s.selected && d.kind === "folder") ?? s.drives.find((d) => d.kind === "folder"));
   // Where "Restore" leads: what is on the drive in use, older copies included.
   const restoreFrom = target ?? again ?? s.drives[0];
+  // Files on that drive that this phone does not hold, such as ones another phone added.
+  const incoming = restoreFrom && !picked ? driveOnly(s, restoreFrom).length : 0;
+  const elsewhere = restoreFrom && !picked ? deletedElsewhere(s, restoreFrom).length : 0;
   async function reconnect() {
     try {
       await chooseDrive(again?.id);
@@ -344,6 +347,30 @@ export default function VaultScreen() {
                   </>
                 )}
               </View>
+            ) : null}
+            {elsewhere > 0 && restoreFrom && !s.sync ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push(`/deleted/${restoreFrom.id}`)}
+                className="mt-inset min-h-[52px] flex-row items-center gap-stack rounded-control bg-secondary px-4 py-stack active:opacity-70"
+              >
+                <Text className="flex-1 text-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
+                  {plural(elsewhere, "file")} you still have {elsewhere === 1 ? "was" : "were"} deleted from another phone
+                </Text>
+                <Text style={{ fontSize: 15, fontWeight: "600", color: c.accent }}>Choose</Text>
+              </Pressable>
+            ) : null}
+            {incoming > 0 && restoreFrom && !s.sync ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push(`/incoming/${restoreFrom.id}`)}
+                className="mt-inset min-h-[52px] flex-row items-center gap-stack rounded-control bg-secondary px-4 py-stack active:opacity-70"
+              >
+                <Text className="flex-1 text-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
+                  {plural(incoming, "file")} on {restoreFrom.name} {incoming === 1 ? "isn't" : "aren't"} on this phone
+                </Text>
+                <Text style={{ fontSize: 15, fontWeight: "600", color: c.accent }}>See</Text>
+              </Pressable>
             ) : null}
           </View>
         }

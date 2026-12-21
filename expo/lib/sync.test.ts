@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { goneFromPhone, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
+import { deletedElsewhere, onDriveOnly, goneFromPhone, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
 
 const file = (name: string, hash: string): VaultFile => ({
   id: name, name, kind: "file", size: 100, hash, uri: `local:${hash}`, addedAt: 0, updatedAt: 0,
@@ -266,8 +266,8 @@ test("two photos with the same data that the phone both holds are both kept", as
 test("a photo whose data really changed is written, with the old copy kept as a version", async () => {
   const drive = memoryDrive();
   await syncToDrive([photo("IMG_1.HEIC", "old", "pixels")], drive);
-  const result = await syncToDrive([photo("IMG_1.HEIC", "old2", "edited")], drive);
-  expect(result.steps).toEqual({ old2: "changed" });
+  const result = await syncToDrive([{ ...photo("IMG_1.HEIC", "old", "edited"), hash: "old:2" }], drive);
+  expect(result.steps).toEqual({ old: "changed" });
   expect(result.manifest["Photos/IMG_1.HEIC"].versions).toHaveLength(1);
 });
 
@@ -383,4 +383,65 @@ test("choosing a folder again finds the files deleted from it, and leaves other 
   ];
   expect(goneFromPhone(have, [{ path: "Docs/a.txt" }], "folder").map((f) => f.path)).toEqual(["Docs/Old/b.txt"]);
   expect(goneFromPhone(have, [], "folder")).toEqual([]);
+});
+
+test("a second phone sees what the first one added, but not what is in the trash or what it deleted itself", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([file("a.pdf", "h1"), file("b.pdf", "h2"), file("c.pdf", "h3"), file("d.pdf", "h4")], drive, { now: () => 1000 });
+  // The first phone deletes b.pdf; its backup moves it to the trash.
+  const after = await syncToDrive([file("a.pdf", "h1"), file("c.pdf", "h3"), file("d.pdf", "h4")], drive, { now: () => 3000, deleted: { "b.pdf": 2000 } });
+  // The second phone holds a.pdf, and deleted d.pdf a moment ago.
+  expect(onDriveOnly(after.manifest, new Set(["a.pdf"]), { "d.pdf": 4000 })).toEqual(["c.pdf"]);
+  // Once added to the second phone, with the same data, it is skipped and not written again.
+  const second = await syncToDrive([file("a.pdf", "h1"), file("c.pdf", "h3")], drive, { now: () => 5000 });
+  expect(second.steps).toEqual({ "a.pdf": "same", "c.pdf": "same" });
+  expect(second.manifest["b.pdf"].trashedAt).toBe(3000);
+});
+
+test("two phones' different photos with the same name are both kept, neither as an older copy of the other", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([photo("IMG_1.HEIC", "phoneA", "beach")], drive);
+  const second = await syncToDrive([photo("IMG_1.HEIC", "phoneB", "mountain")], drive);
+  expect(second.moved).toEqual({ phoneB: "Photos/IMG_1 (phoneB).HEIC" });
+  expect(second.manifest["Photos/IMG_1.HEIC"].versions).toHaveLength(0);
+  expect(drive.files.get("Photos/IMG_1.HEIC")).toBe("beach");
+  expect(drive.files.get("Photos/IMG_1 (phoneB).HEIC")).toBe("mountain");
+  expect(onDriveOnly(second.manifest, new Set(["Photos/IMG_1 (phoneB).HEIC"]))).toEqual(["Photos/IMG_1.HEIC"]);
+});
+
+test("the same photo on two phones is read once by each, then skipped by both", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([photo("IMG_1.HEIC", "phoneA", "beach")], drive);
+  const b = await syncToDrive([photo("IMG_1.HEIC", "phoneB", "beach")], drive);
+  expect(b.steps).toEqual({ phoneB: "same" });
+  let looked = 0;
+  for (const id of ["phoneA", "phoneB"]) {
+    const again = await syncToDrive([photo("IMG_1.HEIC", id, "beach")], drive, { onLook: () => looked++ });
+    expect(again.steps).toEqual({ [id]: "same" });
+  }
+  expect(looked).toBe(0);
+});
+
+test("a file one phone deleted is left in the trash on the phone that still has it, until that phone chooses", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([file("a.pdf", "h1"), file("b.pdf", "h2")], drive, { now: () => 1000 });
+  // The first phone deletes both.
+  await syncToDrive([], drive, { now: () => 3000, deleted: { "a.pdf": 2000, "b.pdf": 2000 } });
+  // The second phone still holds both, and b.pdf has changed there. Nothing is decided yet: neither is touched.
+  const held = [file("a.pdf", "h1"), file("b.pdf", "h2-edited")];
+  const waiting = await syncToDrive(held, drive, { now: () => 4000, untrash: new Set() });
+  expect(waiting.asked).toEqual(["a.pdf", "b.pdf"]);
+  expect(waiting.bytes).toBe(0);
+  expect(waiting.manifest["a.pdf"].trashedAt).toBe(3000);
+  expect(drive.files.get("b.pdf")).toBe("local:h2");
+  expect(deletedElsewhere(waiting.manifest, new Set(["a.pdf", "b.pdf"]), new Set())).toEqual(["a.pdf", "b.pdf"]);
+  // It keeps a.pdf: that one comes back out without being written again, and b.pdf stays in the trash.
+  const kept = await syncToDrive(held, drive, { now: () => 5000, untrash: new Set(["a.pdf"]) });
+  expect(kept.asked).toEqual(["b.pdf"]);
+  expect(kept.bytes).toBe(0);
+  expect(kept.manifest["a.pdf"].trashedAt).toBeUndefined();
+  expect(kept.manifest["b.pdf"].trashedAt).toBe(3000);
+  // The first phone's old deletion does not send it back to the trash.
+  const first = await syncToDrive([], drive, { now: () => 6000, deleted: { "a.pdf": 2000, "b.pdf": 2000 } });
+  expect(first.manifest["a.pdf"].trashedAt).toBeUndefined();
 });

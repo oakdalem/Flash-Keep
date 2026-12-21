@@ -9,7 +9,7 @@ import { useToast } from "@/components/ui/Toast";
 import { previewCopy, restore } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
-import { driveOnline, recheckDrive, renameDrive, useStore } from "@/lib/store";
+import { driveOnline, driveOnly, recheckDrive, renameDrive, useStore } from "@/lib/store";
 import { baseName, isSealedPath } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, space, useThemeColors } from "@/lib/theme";
@@ -121,6 +121,7 @@ export default function DriveScreen() {
               {count > 0 ? <Quiet label="Restore many at once" onPress={() => router.push(`/restore/${drive.id}`)} /> : null}
               {count > 0 && canRestore ? <Quiet label="Recheck the drive" onPress={check} /> : null}
               {canRename ? <Quiet label="Rename" onPress={rename} /> : null}
+              {driveOnly(s, drive).length > 0 ? <Quiet label={`Not on this phone (${driveOnly(s, drive).length})`} onPress={() => router.push(`/incoming/${drive.id}`)} /> : null}
               <Quiet label={inTrash > 0 ? `Trash (${inTrash})` : "Trash"} onPress={() => router.push(`/trash/${drive.id}`)} />
             </View>
           )}

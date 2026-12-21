@@ -105,6 +105,8 @@ export default function RootLayout() {
                     <Stack.Screen name="drive/[id]" options={{ title: "" }} />
                     <Stack.Screen name="restore/[id]" options={{ title: "Restore" }} />
                     <Stack.Screen name="trash/[id]" options={{ title: "Trash" }} />
+                    <Stack.Screen name="deleted/[id]" options={{ title: "Deleted elsewhere" }} />
+                    <Stack.Screen name="incoming/[id]" options={{ title: "Not on this phone" }} />
                   </Stack>
                 </ExpandHost>
                 <ToastHost />

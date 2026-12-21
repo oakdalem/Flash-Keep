@@ -58,6 +58,8 @@ export type Entry = {
   restoredAt?: number;
   /** Fingerprint of the data itself, for a library photo, whose `hash` changes when it is restored or comes from another phone. */
   content?: string;
+  /** Other fingerprints the same data goes by: the same photo has a different `hash` on each phone that holds it. */
+  also?: string[];
 };
 export type Manifest = Record<string, Entry>;
 
@@ -169,10 +171,41 @@ export function plainRules(rules: readonly string[], all: readonly string[], pic
 export function planFile(entry: Entry | undefined, file: Pick<VaultFile, "hash" | "sealed">): Step {
   if (!entry || entry.missing) return "new";
   // Switching encryption on or off counts as a change: the copy on the drive has to be rewritten.
-  const same = entry.hash === file.hash && !!entry.sealed === !!file.sealed;
+  const same = (entry.hash === file.hash || !!entry.also?.includes(file.hash)) && !!entry.sealed === !!file.sealed;
   // A file the phone holds does not belong in the trash: the backup takes it back out.
   if (entry.trashedAt) return same ? "new" : "changed";
   return same ? "same" : "changed";
+}
+
+/** The photo library's id inside a library photo's fingerprint ("<id>:<changed at>"). */
+const assetOf = (hash: string) => hash.slice(0, Math.max(0, hash.lastIndexOf(":")));
+
+/** Where a photo goes when another photo already holds its name: "Photos/IMG_1 (3F2A91BC).HEIC". */
+export function besidePath(path: string, assetId: string): string {
+  const dot = path.lastIndexOf(".");
+  const cut = dot > path.lastIndexOf("/") ? dot : path.length;
+  return `${path.slice(0, cut)} (${assetId.replace(/[^A-Za-z0-9]/g, "").slice(0, 8)})${path.slice(cut)}`;
+}
+
+/**
+ * Files a drive holds that this phone does not: added by another phone, or taken off this one with their backup kept.
+ * Files in the drive's trash, and files this phone deleted that are on their way there, are left out.
+ */
+export function onDriveOnly(manifest: Manifest, held: ReadonlySet<string>, deleted: Readonly<Record<string, number>> = {}): string[] {
+  return Object.keys(manifest)
+    .filter((path) => {
+      const entry = manifest[path];
+      if (entry.trashedAt || held.has(path) || !newestCopy(path, entry)) return false;
+      return !(path in deleted && dueForTrash(entry, deleted[path]));
+    })
+    .sort((a, b) => a.localeCompare(b));
+}
+
+/** Files this phone still holds that sit in the drive's trash, deleted from another phone, and that the person has not chosen to keep. */
+export function deletedElsewhere(manifest: Manifest, held: ReadonlySet<string>, kept: ReadonlySet<string>): string[] {
+  return Object.keys(manifest)
+    .filter((path) => !!manifest[path].trashedAt && held.has(path) && !kept.has(path))
+    .sort((a, b) => a.localeCompare(b));
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -202,6 +235,8 @@ export type SyncResult = {
   trashed: number;
   /** Photos found on the drive under another name: file id to the path the drive already holds them at. */
   moved: Record<string, string>;
+  /** Paths the phone still holds that sit in the drive's trash, left untouched until the person chooses. */
+  asked: string[];
 };
 
 /** New files are recorded in batches; a changed file is recorded at once, because its old copy has just moved. */
@@ -210,7 +245,7 @@ const SAVE_EVERY = 25;
 export async function syncToDrive(
   files: readonly VaultFile[],
   drive: Drive,
-  options: { keep?: number; now?: () => number; onFile?: (file: VaultFile, step: Step) => void; onLook?: (file: VaultFile) => void; deleted?: Readonly<Record<string, number>> } = {},
+  options: { keep?: number; now?: () => number; onFile?: (file: VaultFile, step: Step) => void; onLook?: (file: VaultFile) => void; deleted?: Readonly<Record<string, number>>; untrash?: ReadonlySet<string> | "all" } = {},
 ): Promise<SyncResult> {
   const keep = options.keep ?? DEFAULT_KEEP;
   const now = options.now ?? Date.now;
@@ -218,6 +253,10 @@ export async function syncToDrive(
   const steps: Record<string, Step> = {};
   const missing: string[] = [];
   const moved: Record<string, string> = {};
+  const asked: string[] = [];
+  // A file in the drive's trash that this phone still holds comes back out only where the person said so ("all": always).
+  const untrash = options.untrash ?? "all";
+  const waits = (path: string) => !!manifest[path]?.trashedAt && untrash !== "all" && !untrash.has(path);
   const byContent = new Map<string, string>();
   for (const [path, entry] of Object.entries(manifest)) if (entry.content) byContent.set(entry.content, path);
   let bytes = 0;
@@ -242,10 +281,16 @@ export async function syncToDrive(
   if (trashed > 0 || unsaved > 0) await save();
 
   try {
-    for (const file of files) {
-      const key = filePath(file);
-      const entry = manifest[key];
-      const step = planFile(entry, file);
+    for (const listed of files) {
+      let file = listed;
+      let key = filePath(file);
+      let entry = manifest[key];
+      let step = planFile(entry, file);
+      // Deleted on another phone: neither taken back out of the trash nor written over until the person chooses.
+      if (waits(key)) {
+        asked.push(key);
+        continue;
+      }
       // The same data is already there, in the trash: it comes back out without being written again.
       if (entry?.trashedAt && !entry.missing && step === "new") {
         manifest[key] = { ...entry, trashedAt: undefined, restoredAt: now() };
@@ -278,10 +323,12 @@ export async function syncToDrive(
           if (known === content) at = key;
         }
         const other = content ? byContent.get(content) : undefined;
-        if (!at && other && !held.has(other) && fits(manifest[other])) at = other;
+        if (!at && other && !held.has(other) && fits(manifest[other]) && !waits(other)) at = other;
         if (at && content) {
           const found = manifest[at];
-          manifest[at] = { ...found, hash: file.hash, content, trashedAt: undefined, restoredAt: found.trashedAt ? now() : found.restoredAt };
+          // The fingerprint it went by before is kept, so the phone it came from still skips it without reading the data.
+          const also = [found.hash, ...(found.also ?? [])].filter((h) => h && h !== file.hash).slice(0, 3);
+          manifest[at] = { ...found, hash: file.hash, also, content, trashedAt: undefined, restoredAt: found.trashedAt ? now() : found.restoredAt };
           byContent.set(content, at);
           if (at !== key) {
             moved[file.id] = at;
@@ -291,6 +338,25 @@ export async function syncToDrive(
           options.onFile?.(file, "same");
           if (++unsaved >= SAVE_EVERY) await save();
           continue;
+        }
+        // Another photo that happens to carry the same name, such as one taken on another phone, is not a newer
+        // version of this one: it gets a place of its own and the one on the drive is left alone.
+        if (entry && !entry.missing && ![entry.hash, ...(entry.also ?? [])].some((h) => assetOf(h) === file.assetId)) {
+          key = besidePath(key, file.assetId);
+          moved[file.id] = key;
+          held.add(key);
+          file = { ...file, path: key, name: baseName(key) };
+          entry = manifest[key];
+          step = planFile(entry, file);
+          if (waits(key)) {
+            asked.push(key);
+            continue;
+          }
+          if (step === "same") {
+            steps[file.id] = step;
+            options.onFile?.(file, step);
+            continue;
+          }
         }
       }
       const path = diskName(file);
@@ -343,7 +409,7 @@ export async function syncToDrive(
     throw error;
   }
   if (unsaved > 0) await save();
-  return { manifest, steps, bytes, missing, trashed, moved };
+  return { manifest, steps, bytes, missing, trashed, moved, asked };
 }
 
 /** Adds older copies found on the drive to the record in place. Returns how many; a drive that can't be listed adds none. */

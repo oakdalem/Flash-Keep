@@ -17,6 +17,8 @@ These came from the owner over the project and must keep holding:
 - The same photo is recognised as already backed up wherever it came from (restored from any drive, new library id, new name).
 - A backup never writes over a file it finds on the drive: same data is skipped, different data is kept as an older copy. Every copy on a drive stays reachable from the app.
 - Trash: a file deleted in the app, a photo deleted in the Photos app, or a file gone from a re-added folder is moved to the drive's trash at the next backup. It can be deleted for good only by hand and only 90 days after the date recorded ON THE DRIVE.
+- Two phones, one drive: files a drive holds that this phone does not (`onDriveOnly`) are listed and can be added to the phone; trashed files are never offered. A file another phone deleted that this phone still holds (`deletedElsewhere`) is left untouched in the trash until the owner chooses Keep or Remove on this phone (`untrash` option of `syncToDrive`, `kept` in the store). Both phones need the same recovery key.
+- `also` on an entry lists other `hash` values for the same data (the same photo has a different library id on each phone). A different photo with the same name from another phone is stored beside it as `Photos/<name> (<id8>).<ext>`, never as a version.
 - Deleting a photo asks where: from the app only, from Photos only (backup stays), or both. Put back from the trash also returns the file to the phone.
 - Bulk restore onto a new phone by kind of file and folder; photos and videos can go back into the Photos app.
 - Times are US 12-hour with AM/PM, month first. Drives show a short nickname; the long folder id is small print.
@@ -31,7 +33,7 @@ These came from the owner over the project and must keep holding:
 | `expo/lib/store.ts` | App state (files, drives, runs, deleted records, plain rules), saved with AsyncStorage. |
 | `expo/lib/browse.ts` | Folder listing, search, restore selection. Tested. |
 | `expo/lib/format.ts`, `expo/lib/ask.ts` | Time and count wording; the "delete from where" prompt. |
-| `expo/app/` | Screens: `index` (main list), `drives`, `drive/[id]`, `file/[id]`, `restore/[id]`, `trash/[id]`. |
+| `expo/app/` | Screens: `index` (main list), `drives`, `drive/[id]`, `file/[id]`, `restore/[id]`, `trash/[id]`, `incoming/[id]` (on the drive but not on this phone), `deleted/[id]` (deleted on another phone, still held here). |
 
 Checks, from `expo/`: `bun test`, `tsgo --noEmit`, `tsgo --noEmit -p tsconfig.web.json`, `bun run lint`.
 
@@ -42,7 +44,7 @@ Anything that reads or writes a drive, on any platform, must match this exactly.
 - **Root**: the folder the owner picked on the drive.
 - **Files**: stored at their own path, folders kept (`Photos/IMG_1.HEIC`, `Vault/Documents/a.pdf`). An encrypted copy has `.baykeep` added to the name; a readable one is the plain file.
 - **Older copies**: `_versions/<file path as on disk>/<YYYY-MM-DD HH.MM.SS> <file name>`, in the phone's local time, 24-hour. The app parses these names to find copies its record lost (`adoptVersions`), so the stamp format must not change.
-- **Record**: `_baykeep.json` at the root, a JSON object of path (without `.baykeep`) to `Entry` (see `sync.ts`): `hash`, `size`, `syncedAt`, `versions[]` (`savedAt`, `hash`, `size`, `path`), and optional `sealed`, `path`, `missing`, `trashedAt`, `restoredAt`, `content`. Times are milliseconds since 1970.
+- **Record**: `_baykeep.json` at the root, a JSON object of path (without `.baykeep`) to `Entry` (see `sync.ts`): `hash`, `size`, `syncedAt`, `versions[]` (`savedAt`, `hash`, `size`, `path`), and optional `sealed`, `path`, `missing`, `trashedAt`, `restoredAt`, `content`, `also`. Times are milliseconds since 1970.
   - `hash` is the md5 of the file for picked files, and `<asset id>:<modification time>` for library photos. A library id means nothing on another phone, so `content` (md5 of the readable data) is what proves two photos are the same.
   - `trashedAt` is the trash. Nothing is moved on the drive. `restoredAt` stops another phone's queued deletion from trashing a file that was put back.
 - **Encrypted file**: the 4 bytes `BKP1`, then repeated pieces of `[4-byte big-endian length][sealed piece]`. Each piece is up to 4 MB of data sealed with AES-256-GCM in expo-crypto's "combined" form (nonce, ciphertext, tag). Check the nonce and tag sizes against the installed `expo-crypto` before writing any other reader.
