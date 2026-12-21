@@ -21,6 +21,9 @@ These came from the owner over the project and must keep holding:
 - `also` on an entry lists other `hash` values for the same data (the same photo has a different library id on each phone). A different photo with the same name from another phone is stored beside it as `Photos/<name> (<id8>).<ext>`, never as a version.
 - Deleting a photo asks where: from the app only, from Photos only (backup stays), or both. Put back from the trash also returns the file to the phone.
 - Bulk restore onto a new phone by kind of file and folder; photos and videos can go back into the Photos app.
+- "Remove here too" on the Deleted elsewhere screen asks, when any of the files is a photo or video, whether to keep it in Photos or delete it from Photos too (`lib/ask.ts`).
+- In-app messages show their whole text, have an X to close them, and stay 30 seconds by default. The Drives screen has a Messages setting: 10, 20, 30 or 60 seconds, or Stay until closed (`lib/toast-hold.ts`, `toastSeconds` in the store). Undo after removing files works for as long as its message is up: the phone copies are only deleted at the next delete, the next backup, or after 10 minutes.
+- Keep `README.md` and this file current: after any major or important change (new feature, changed rule, new screen, new setting, anything about how drives are written), update both in the same change. The owner relies on GitHub and a local copy in case the Lovable account is lost.
 - Times are US 12-hour with AM/PM, month first. Drives show a short nickname; the long folder id is small print.
 - The owner will not pay for an Apple Developer membership. The app is installed from GitHub with Xcode and a free Apple Account (`npx expo run:ios --device --configuration Release` from `expo/`, redone every 7 days). Never propose TestFlight or the App Store.
 
@@ -32,7 +35,8 @@ These came from the owner over the project and must keep holding:
 | `expo/lib/device.ts` | Every phone capability: pickers, photo library, drive folders, encryption, secure key. `device.web.ts` is its Quick view twin. |
 | `expo/lib/store.ts` | App state (files, drives, runs, deleted records, plain rules), saved with AsyncStorage. |
 | `expo/lib/browse.ts` | Folder listing, search, restore selection. Tested. |
-| `expo/lib/format.ts`, `expo/lib/ask.ts` | Time and count wording; the "delete from where" prompt. |
+| `expo/lib/format.ts`, `expo/lib/ask.ts` | Time and count wording; the "delete from where" prompts. |
+| `expo/lib/toast-hold.ts`, `expo/components/ui/Toast*.tsx` | How long in-app messages stay, and the message itself. |
 | `expo/app/` | Screens: `index` (main list), `drives`, `drive/[id]`, `file/[id]`, `restore/[id]`, `trash/[id]`, `incoming/[id]` (on the drive but not on this phone), `deleted/[id]` (deleted on another phone, still held here). |
 
 Checks, from `expo/`: `bun test`, `tsgo --noEmit`, `tsgo --noEmit -p tsconfig.web.json`, `bun run lint`.
@@ -63,4 +67,4 @@ The owner wants an Android app that works with the same drives as the iPhone app
 
 ## Never tried on a real phone
 
-`roadmap.md` marks these. As of this note: the phone viewer for drive copies, bulk restore, restore into Photos, the drive needing to be chosen again after a restart, trash, put back, deletions noticed in the Photos app, and adoption of copies the record lost were checked by tests and in Quick view only. The owner confirmed on an iPhone: backup, skip unchanged, older versions, full photo backup, a photo restore, and trash showing on the drive.
+`roadmap.md` marks these. As of this note (December 21, 2026): the two-phone screens (Not on this phone, Deleted elsewhere), the Photos question on "Remove here too", and the message setting were checked by tests and in Quick view only. Also: the phone viewer for drive copies, bulk restore, restore into Photos, the drive needing to be chosen again after a restart, trash, put back, deletions noticed in the Photos app, and adoption of copies the record lost were checked by tests and in Quick view only. The owner confirmed on an iPhone: backup, skip unchanged, older versions, full photo backup, a photo restore, and trash showing on the drive.

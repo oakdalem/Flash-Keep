@@ -14,3 +14,5 @@
 - [x] Trash: delete from phone, trash on drives, delete for good after 90 days
 - [ ] Android version that shares drives with the iPhone app (owner will ask when ready; see docs/HANDOFF.md)
 - [x] Two iPhones on one drive: files from the other phone are listed and can be added to this phone; files the other phone deleted wait for a choice here (tests and Quick view only, not yet tried with two iPhones)
+- [x] Messages show their whole text, can be closed, and stay 30 seconds by default with a setting (Quick view only)
+- [x] "Remove here too" asks whether to delete the photo from Photos as well (not yet tried on the iPhone)
