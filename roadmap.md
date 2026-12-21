@@ -12,3 +12,4 @@
 - [x] Restore button on the first screen so restoring files and older copies is easy to find
 - [x] Leave chosen files or folders unencrypted
 - [x] Trash: delete from phone, trash on drives, delete for good after 90 days
+- [ ] Android version that shares drives with the iPhone app (owner will ask when ready; see docs/HANDOFF.md)

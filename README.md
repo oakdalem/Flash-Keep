@@ -1,6 +1,8 @@
 # SafeSync Storage
 
-Build me an iPhone app for a DAS with 3 hard drives. I would want to upload files and photos to the app. Then the app syncs the files to the DAS via cable or local network. It should be configured raid for the 3 drives and keeps 10 older versions of the file. If new the new data is the same it skips it and only write new data or changed data.
+Baykeep: an iPhone app that backs up files and photos, encrypted, to USB drives plugged in by cable. Each drive keeps its own full copy, 10 older versions of every file, and a 90-day trash.
+
+Continuing development (people or AI agents): start with [docs/HANDOFF.md](docs/HANDOFF.md), then `AGENTS.md` and `roadmap.md`.
 
 This project was built with [Lovable](https://lovable.dev).
 
