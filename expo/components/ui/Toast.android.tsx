@@ -20,6 +20,7 @@ import { tick } from "@/lib/haptics";
 import { useMaterial } from "@/lib/material";
 import { project, tempo, useReduceMotion } from "@/lib/motion";
 import { space, useThemeColors } from "@/lib/theme";
+import { toastHoldMs } from "@/lib/toast-hold";
 import { useClaimedToastClearance } from "@/lib/toast-clearance";
 
 import type { ToastOptions } from "./Toast";
@@ -52,7 +53,7 @@ function subscribe(notify: () => void) {
 const read = () => snapshot;
 
 function show(options: ToastOptions): number {
-  const item: Item = { ...options, id: nextId++, duration: options.duration ?? (options.action ? 6000 : 4000) };
+  const item: Item = { ...options, id: nextId++, duration: options.duration ?? toastHoldMs() };
   if (snapshot.item) {
     queue.push(item);
     publish({});
@@ -169,7 +170,8 @@ function Snackbar({ item, superseded, leaving, bottomOffset, onGone }: SnackbarP
   const run = () => {
     "worklet";
     cancelAnimation(progress);
-    if (gone.value || touching.value || away.value || reader.value) return;
+    // No time limit: it stays until it is dismissed.
+    if (D <= 0 || gone.value || touching.value || away.value || reader.value) return;
     progress.value = withTiming(
       0,
       { duration: progress.value * D, easing: Easing.linear, reduceMotion: ReduceMotion.Never },
@@ -287,7 +289,7 @@ function Snackbar({ item, superseded, leaving, bottomOffset, onGone }: SnackbarP
           onAccessibilityAction={(e) => (e.nativeEvent.actionName === "dismiss" ? scheduleOnUI(leave, 0) : act())}
         >
           <View style={[styles.snackbar, { backgroundColor: surface, paddingRight: item.action ? 8 : 16 }]}>
-            <Text style={[styles.message, { color: onSurface }]} numberOfLines={2}>
+            <Text style={[styles.message, { color: onSurface }]}>
               {item.message}
             </Text>
             {item.action ? (

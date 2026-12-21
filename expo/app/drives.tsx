@@ -5,13 +5,14 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } fro
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Quiet } from "@/components/Quiet";
-import { Stepper, Toggle } from "@/components/native";
+import { SegmentedControl, Stepper, Toggle } from "@/components/native";
+import { DEFAULT_TOAST_SECONDS, TOAST_SECONDS } from "@/lib/toast-hold";
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
 import { encryptionAvailable, foldersAvailable, importKey, recoveryKey } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
-import { behind, chooseDrive, clearExamples, driveOnline, dropPlainRule, removeDrive, runDrive, runSummary, setEncrypt, setKeep, useStore } from "@/lib/store";
+import { behind, chooseDrive, clearExamples, driveOnline, dropPlainRule, removeDrive, runDrive, runSummary, setEncrypt, setKeep, setToastSeconds, useStore } from "@/lib/store";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, space, useThemeColors } from "@/lib/theme";
 
@@ -147,6 +148,21 @@ export default function DrivesScreen() {
         max={50}
         onChange={setKeep}
       />
+
+      <Heading>Messages</Heading>
+      <View className="gap-stack">
+        <Text className="text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
+          How long a message stays at the bottom of the screen. You can always close it with the X or swipe it down.
+        </Text>
+        <SegmentedControl
+          options={TOAST_SECONDS.map((n) => ({ label: n === 0 ? "Stay" : `${n} s`, value: String(n) }))}
+          value={String(s.toastSeconds ?? DEFAULT_TOAST_SECONDS)}
+          onChange={(v) => setToastSeconds(Number(v))}
+        />
+        {(s.toastSeconds ?? DEFAULT_TOAST_SECONDS) === 0 ? (
+          <Text className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>Messages stay until you close them.</Text>
+        ) : null}
+      </View>
 
       <Heading>Encryption</Heading>
       <Toggle

@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSyncExternalStore } from "react";
 
 import * as device from "./device";
+import { setToastHold } from "./toast-hold";
 import {
   recheck,
   onDriveOnly,
@@ -63,6 +64,8 @@ export type State = {
   deleted?: Record<string, number>;
   /** Files this phone keeps although a drive holds them in its trash: a backup takes them back out. Any other waits for a choice. */
   kept?: string[];
+  /** Seconds a message stays on screen; 0 keeps it until dismissed. 30 when not set. */
+  toastSeconds?: number;
   /** True while the app still shows its example files and drive. */
   example: boolean;
   sync: { name: string; done: number; total: number; checking?: boolean } | null;
@@ -158,6 +161,7 @@ function set(patch: Partial<State>) {
 AsyncStorage.getItem(KEY)
   .then((raw) => {
     if (raw) state = { ...state, ...JSON.parse(raw), sync: null, lastRun: null };
+    setToastHold(state.toastSeconds);
     // Drives added before nicknames existed: a long id as a name becomes "Drive 1", and the id is kept as the folder's name.
     const names: string[] = [];
     state.drives = state.drives.map((d) => {
@@ -353,22 +357,37 @@ export async function deleteFiles(ids: readonly string[], where: Where = { app: 
     // A photo kept in the library must not come straight back into the app.
     skipAssets: fromLibrary ? skipBefore : [...new Set([...skipBefore, ...assets])],
   });
-  // The app's own copies are deleted a little later, so Undo still has them.
-  const timer = setTimeout(() => {
+  // The app's own copies are deleted later, so Undo still has them for as long as its message can be on screen:
+  // at the next deletion or backup, or after ten minutes.
+  flushForgotten();
+  let settled = false;
+  const forget = () => {
+    if (settled) return;
+    settled = true;
     // A file added again in the meantime keeps its copy.
     const back = new Set(state.files.map(filePath));
     for (const f of removed) if (!f.assetId && !back.has(filePath(f))) device.forgetLocal(filePath(f));
-  }, 8000);
+  };
+  const timer = setTimeout(forget, 600000);
+  forgetting.push(forget);
   if (fromLibrary) return { count: removed.length };
   return {
     count: removed.length,
     undo: () => {
+      // Too late once the copies are gone or a backup has moved them to the trash.
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       // Put back in their old places, keeping anything added since.
       const old = new Set(before.map((f) => f.id));
       set({ files: [...state.files.filter((f) => !old.has(f.id)), ...before], deleted: deletedBefore, skipAssets: skipBefore, kept: keptBefore });
     },
   };
+}
+
+const forgetting: (() => void)[] = [];
+function flushForgotten() {
+  for (const forget of forgetting.splice(0)) forget();
 }
 
 /** How many of these files are library photos, and how many of those are on no drive yet. */
@@ -564,6 +583,11 @@ export function removeDrive(id: string): () => void {
   return () => set({ drives: before });
 }
 
+export function setToastSeconds(toastSeconds: number) {
+  setToastHold(toastSeconds);
+  set({ toastSeconds });
+}
+
 export function setKeep(keep: number) {
   set({ keep });
 }
@@ -590,6 +614,7 @@ export async function runSync(): Promise<Run | null> {
   }
   const target = targetDrive(state);
   if (!target) return null;
+  flushForgotten();
   const encrypt = state.encrypt;
   const files = state.files.map((f) => ({ ...f, sealed: sealedOf(state, f), uri: f.uri || f.assetId ? device.localUri(f) : "" }));
   const untrash = new Set(state.kept ?? []);

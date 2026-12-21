@@ -23,6 +23,7 @@ import { tick } from "@/lib/haptics";
 import { project, rubberband, tempo, useReduceMotion } from "@/lib/motion";
 import { symbolProps } from "@/lib/symbols";
 import { useClaimedToastClearance } from "@/lib/toast-clearance";
+import { toastHoldMs } from "@/lib/toast-hold";
 import { radius, space, useThemeColors } from "@/lib/theme";
 
 import { GlassSurface } from "./GlassSurface";
@@ -38,7 +39,7 @@ export type ToastOptions = {
   symbol?: SFSymbol;
   /** A way back, such as Undo. The toast then shows a countdown and, while VoiceOver is on, waits to be dismissed. */
   action?: ToastAction;
-  /** Milliseconds on screen: 4000 by default, 6000 with an action. */
+  /** Milliseconds on screen: the time the person chose in settings by default; 0 stays until dismissed. */
   duration?: number;
 };
 
@@ -69,7 +70,7 @@ function subscribe(notify: () => void) {
 const read = () => snapshot;
 
 function show(options: ToastOptions): number {
-  const item: Item = { ...options, id: nextId++, duration: options.duration ?? (options.action ? 6000 : 4000) };
+  const item: Item = { ...options, id: nextId++, duration: options.duration ?? toastHoldMs() };
   if (snapshot.item) {
     queue.push(item);
     publish({});
@@ -189,7 +190,8 @@ function ToastView({ item, superseded, leaving, bottomOffset, onGone }: ToastVie
   const run = () => {
     "worklet";
     cancelAnimation(progress);
-    if (gone.value || touching.value || away.value || reader.value) return;
+    // No time limit: it stays until it is dismissed.
+    if (D <= 0 || gone.value || touching.value || away.value || reader.value) return;
     progress.value = withTiming(
       0,
       { duration: progress.value * D, easing: Easing.linear, reduceMotion: ReduceMotion.Never },
@@ -284,7 +286,7 @@ function ToastView({ item, superseded, leaving, bottomOffset, onGone }: ToastVie
     scheduleOnUI(leave, 0);
   };
 
-  const countdown = item.action && !readerOn;
+  const countdown = item.action && !readerOn && D > 0;
   return (
     <View pointerEvents="box-none" style={styles.stage}>
       <GestureDetector gesture={pan}>
@@ -347,14 +349,21 @@ function ToastView({ item, superseded, leaving, bottomOffset, onGone }: ToastVie
               ) : item.symbol ? (
                 <SymbolView {...symbolProps(item.symbol)} size={22} tintColor={c.foreground} style={styles.symbol} />
               ) : null}
-              <Text style={[styles.message, { color: c.foreground }]} numberOfLines={2}>
-                {item.message}
-              </Text>
+              {/* The whole message, however long: it wraps instead of being cut off. */}
+              <Text style={[styles.message, { color: c.foreground }]}>{item.message}</Text>
               {item.action ? (
                 <Pressable onPress={act} hitSlop={8} style={styles.action}>
                   <Text style={[styles.actionLabel, { color: c.primary }]}>{item.action.label}</Text>
                 </Pressable>
               ) : null}
+              <Pressable
+                onPress={() => scheduleOnUI(leave, 0)}
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss message"
+                style={styles.close}
+              >
+                <SymbolView {...symbolProps("xmark")} size={15} tintColor={c.mutedForeground} />
+              </Pressable>
             </View>
           </GlassSurface>
         </Animated.View>
@@ -382,6 +391,7 @@ const styles = StyleSheet.create({
   seconds: { fontSize: 12, fontWeight: "600", fontVariant: ["tabular-nums"] },
   symbol: { width: 26, height: 26 },
   message: { flex: 1, fontSize: 17, lineHeight: 22, fontWeight: "500" },
+  close: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" },
   action: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.item },
   actionLabel: { fontSize: 17, lineHeight: 22, fontWeight: "600" },
 });
