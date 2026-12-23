@@ -1,6 +1,8 @@
 // Browser twin of device.ts: files come from the browser's picker and there is no plugged-in drive to choose.
 export const photosAvailable = true;
 export const foldersAvailable = false;
+export const folderAccessKept = false;
+export class WrongPlace extends Error {}
 
 async function fingerprint(file) {
   const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
@@ -33,8 +35,8 @@ function choose(accept, kind, folder) {
   });
 }
 
-export const pickFiles = () => choose("", undefined);
-export const pickPhotos = () => choose("image/*,video/*", "photo");
+export const pickFiles = () => choose("", undefined, false);
+export const pickPhotos = () => choose("image/*,video/*", "photo", false);
 export const pickFolder = () => choose("", undefined, true);
 export const libraryAvailable = false;
 export const scanLibrary = async () => ({ status: "unavailable", items: [] });

@@ -11,9 +11,9 @@ import { Quiet } from "@/components/Quiet";
 import { EmptyState, HeaderActions, Meter } from "@/components/native";
 import { GlassButton } from "@/components/ui/GlassButton";
 import { Input } from "@/components/ui/Input";
-import { useToast } from "@/components/ui/Toast";
+import { useToast, useToastClearance } from "@/components/ui/Toast";
 import { listFiles } from "@/lib/browse";
-import { libraryAvailable, photosAvailable, pickFiles, pickFolder, pickPhotos, thumbUri } from "@/lib/device";
+import { folderAccessKept, libraryAvailable, photosAvailable, WrongPlace, pickFiles, pickFolder, pickPhotos, thumbUri } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
@@ -22,6 +22,7 @@ import { addFolder, addLibrary, addPicked, behind, chooseDrive, clearExamples, d
 import { filePath, formatBytes, isPlain, type Step, type VaultFile } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, radius, space, useThemeColors } from "@/lib/theme";
+import { gallery, wrongPlace } from "@/lib/words";
 
 const isImage = (name: string) => /\.(jpe?g|png|heic|heif|gif|webp)$/i.test(name);
 
@@ -195,8 +196,8 @@ export default function VaultScreen() {
   async function reconnect() {
     try {
       await chooseDrive(again?.id);
-    } catch {
-      toast.show({ message: "That folder couldn't be opened. Check the drive is plugged in and try again." });
+    } catch (e) {
+      toast.show({ message: e instanceof WrongPlace ? wrongPlace : "That folder couldn't be opened. Check the drive is plugged in and try again." });
     }
   }
 
@@ -205,7 +206,7 @@ export default function VaultScreen() {
     : s.drives.length === 0
       ? "Add a drive to back up to"
       : !target
-        ? again ? `Choose ${again.name} again` : "Plug in a drive"
+        ? again ? (folderAccessKept ? `Plug in ${again.name}` : `Choose ${again.name} again`) : "Plug in a drive"
         : waiting > 0
           ? `${plural(waiting, "file")} waiting for ${target.name}`
           : toTrash > 0
@@ -216,13 +217,15 @@ export default function VaultScreen() {
   const detail = s.sync
     ? "Keep the drive plugged in."
     : !target && again
-      ? "Each time the app starts, the iPhone asks you to pick the drive's folder once more. Plug it in and pick the same folder as before."
+      ? folderAccessKept
+        ? "The app finds it by itself once it is plugged in. If it doesn't, choose its folder again."
+        : "Each time the app starts, the iPhone asks you to pick the drive's folder once more. Plug it in and pick the same folder as before."
     : s.lastRun && s.lastRun.drive === target?.name
       ? runSummary(s.lastRun)
       : target?.lastSyncAt
         ? `Last backup ${when(target.lastSyncAt)}`
         : s.drives.length === 0
-          ? "A flash drive or hard drive, plugged into this iPhone."
+          ? "A flash drive or hard drive, plugged into this phone."
           : s.drives.length > 1
             ? "One drive at a time. Tap a drive to choose it."
             : undefined;
@@ -250,14 +253,14 @@ export default function VaultScreen() {
         message: [counted(counts), gone].filter(Boolean).join(". ") || "Nothing new",
         action: removed?.undo ? { label: "Undo", onPress: removed.undo } : undefined,
       });
-    } catch {
-      toast.show({ message: "Those couldn't be added. Try again." });
+    } catch (e) {
+      toast.show({ message: e instanceof WrongPlace ? wrongPlace : "Those couldn't be added. Try again." });
     }
   }
 
   async function allPhotos() {
     if (!libraryAvailable) {
-      toast.show({ message: "Your whole photo library can only be added on your iPhone" });
+      toast.show({ message: "Your whole photo library can only be added on your phone" });
       return;
     }
     try {
@@ -265,7 +268,7 @@ export default function VaultScreen() {
       if (!result.counts) toast.show({ message: "Allow access to all photos in Settings to back them up" });
       else if (result.status === "limited") toast.show({ message: `${counted(result.counts) || "Nothing new"}. Only the photos you allowed; choose Full Access in Settings for the rest.` });
       else {
-        const gone = result.gone > 0 ? `${plural(result.gone, "photo")} deleted from Photos ${result.gone === 1 ? "moves" : "move"} to the trash at the next backup` : "";
+        const gone = result.gone > 0 ? `${plural(result.gone, "photo")} deleted from ${gallery} ${result.gone === 1 ? "moves" : "move"} to the trash at the next backup` : "";
         toast.show({ message: [counted(result.counts), gone].filter(Boolean).join(". ") || "No photos found" });
       }
     } catch {
@@ -279,6 +282,9 @@ export default function VaultScreen() {
   }
 
   const barHeight = 50 + space.item;
+  // A message rises above the button at the bottom instead of covering it.
+  const barShown = Boolean(picked || s.sync || !target || waiting > 0 || toTrash > 0);
+  useToastClearance(barShown ? barHeight + space.item + (picked && s.encrypt ? 56 : 0) : 0);
 
   return (
     <KeyboardAvoidingView className="bg-background" style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
@@ -417,7 +423,7 @@ export default function VaultScreen() {
           )
         }
       />
-      {picked || s.sync || !target || waiting > 0 || toTrash > 0 ? (
+      {barShown ? (
         <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
           <LinearGradient
             pointerEvents="none"
@@ -438,7 +444,7 @@ export default function VaultScreen() {
                 </View>
               ) : (
                 <Text className="text-center text-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
-                  Tap files or folders, or Select all, to delete them{s.encrypt ? " or leave them unencrypted" : ""}. Deleted files go to the trash on your drives; for photos you choose whether Photos keeps them.
+                  Tap files or folders, or Select all, to delete them{s.encrypt ? " or leave them unencrypted" : ""}. Deleted files go to the trash on your drives; for photos you choose whether {gallery} keeps them.
                 </Text>
               )
             ) : s.sync ? (

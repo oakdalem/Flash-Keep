@@ -16,9 +16,12 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
+import { SymbolView } from "expo-symbols";
+
 import { tick } from "@/lib/haptics";
 import { useMaterial } from "@/lib/material";
 import { project, tempo, useReduceMotion } from "@/lib/motion";
+import { symbolProps } from "@/lib/symbols";
 import { space, useThemeColors } from "@/lib/theme";
 import { toastHoldMs } from "@/lib/toast-hold";
 import { useClaimedToastClearance } from "@/lib/toast-clearance";
@@ -288,7 +291,7 @@ function Snackbar({ item, superseded, leaving, bottomOffset, onGone }: SnackbarP
           }
           onAccessibilityAction={(e) => (e.nativeEvent.actionName === "dismiss" ? scheduleOnUI(leave, 0) : act())}
         >
-          <View style={[styles.snackbar, { backgroundColor: surface, paddingRight: item.action ? 8 : 16 }]}>
+          <View style={[styles.snackbar, { backgroundColor: surface, paddingRight: 2 }]}>
             <Text style={[styles.message, { color: onSurface }]}>
               {item.message}
             </Text>
@@ -302,6 +305,15 @@ function Snackbar({ item, superseded, leaving, bottomOffset, onGone }: SnackbarP
                 <Text style={[styles.actionLabel, { color: accent }]}>{item.action.label}</Text>
               </Pressable>
             ) : null}
+            <Pressable
+              onPress={() => scheduleOnUI(leave, 0)}
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss message"
+              android_ripple={{ color: `${accent.slice(0, 7)}1a`, borderless: true }}
+              style={styles.close}
+            >
+              <SymbolView {...symbolProps("xmark")} size={18} tintColor={onSurface} />
+            </Pressable>
           </View>
         </Animated.View>
       </GestureDetector>
@@ -325,5 +337,6 @@ const styles = StyleSheet.create({
   },
   message: { flex: 1, fontSize: 14, lineHeight: 20, paddingVertical: 14 },
   action: { height: 40, borderRadius: 20, overflow: "hidden", justifyContent: "center", paddingHorizontal: 12 },
+  close: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   actionLabel: { fontSize: 14, lineHeight: 20, fontWeight: "500", letterSpacing: 0.1 },
 });

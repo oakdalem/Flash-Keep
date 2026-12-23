@@ -6,6 +6,7 @@ import type * as ImagePickerModule from "expo-image-picker";
 
 import type * as MediaLibraryModule from "expo-media-library/legacy";
 import type * as SecureStoreModule from "expo-secure-store";
+import { Platform } from "react-native";
 
 import type { Drive } from "./sync";
 
@@ -29,6 +30,127 @@ export type Key = CryptoModule.AESEncryptionKey;
 const KEY_NAME = "baykeep.key";
 const MAGIC = [66, 75, 80, 49]; // "BKP1"
 const CHUNK = 4 * 1024 * 1024;
+
+// On Android a chosen folder is not a path. It is an address the system's folder picker hands out
+// (content://<provider>/tree/<folder id>), and a file inside it is that address plus /document/<folder id>/<path>.
+// The app relies on that shape only for the system's own storage provider, the one USB drives appear under.
+const SAF = Platform.OS === "android";
+const DRIVES = "com.android.externalstorage.documents";
+
+/** True where the phone keeps the app's way into a chosen folder after the app closes (Android). */
+export const folderAccessKept = SAF;
+
+/** Thrown when the chosen folder is somewhere the app can't write files by name. */
+export class WrongPlace extends Error {}
+
+const trim = (uri: string) => uri.replace(/\/+$/, "");
+
+function docId(uri: string): string {
+  const m = /\/document\/([^/]+)$/.exec(trim(uri)) ?? /\/tree\/([^/]+)$/.exec(trim(uri));
+  return m ? plain(m[1]) : "";
+}
+
+function inside(root: string, path: string): string {
+  if (!path) return trim(root);
+  const id = docId(root);
+  const base = trim(root).replace(/\/document\/[^/]+$/, "");
+  return `${base}/document/${encodeURIComponent(id.endsWith(":") ? id + path : `${id}/${path}`)}`;
+}
+
+/** The name of a file or folder as people see it. */
+function nameOf(item: { uri: string; name: string }): string {
+  if (!SAF || !item.uri.startsWith("content:")) return plain(item.name);
+  const id = docId(item.uri);
+  return id.slice(Math.max(id.lastIndexOf("/"), id.lastIndexOf(":")) + 1);
+}
+
+const fileIn = (root: string, path: string) => (SAF ? new File(inside(root, path)) : new File(new Directory(root), ...path.split("/")));
+const dirIn = (root: string, path: string) =>
+  SAF ? new Directory(inside(root, path)) : path ? new Directory(new Directory(root), ...path.split("/")) : new Directory(root);
+
+/** Lets the person choose a folder. Null when they back out. */
+async function chooseFolder(): Promise<Directory | null> {
+  let dir: Directory;
+  try {
+    dir = await Directory.pickDirectoryAsync();
+  } catch {
+    return null;
+  }
+  if (SAF && !dir.uri.startsWith(`content://${DRIVES}/`)) throw new WrongPlace("not a folder on the phone or a drive");
+  return dir;
+}
+
+// Folders already known to be there, so a big backup doesn't ask the drive about the same folder for every file.
+const made = new Set<string>();
+
+function folderIn(root: string, path: string): Directory {
+  const dir = dirIn(root, path);
+  const known = `${root}|${path}`;
+  if (!path || made.has(known)) return dir;
+  if (!dir.exists) {
+    const cut = path.lastIndexOf("/");
+    const name = path.slice(cut + 1);
+    const created = folderIn(root, cut < 0 ? "" : path.slice(0, cut)).createDirectory(name);
+    if (nameOf(created) !== name) {
+      try {
+        created.delete();
+      } catch {}
+      throw new Error(`the drive can't hold a folder called ${name}`);
+    }
+  }
+  made.add(known);
+  return dir;
+}
+
+/** A place for a file at a path inside a chosen folder, its folders made. On Android anything already there is cleared and an empty file made. */
+function blank(root: string, path: string): File {
+  const file = fileIn(root, path);
+  if (!SAF) {
+    const parent = file.parentDirectory;
+    if (!parent.exists) parent.create({ intermediates: true, idempotent: true });
+    return file;
+  }
+  if (file.exists) file.delete();
+  const cut = path.lastIndexOf("/");
+  const name = path.slice(cut + 1);
+  const created = folderIn(root, cut < 0 ? "" : path.slice(0, cut)).createFile(name, "application/octet-stream");
+  if (nameOf(created) !== name) {
+    try {
+      created.delete();
+    } catch {}
+    throw new Error(`the drive can't hold a file called ${name}`);
+  }
+  return created;
+}
+
+// Android only writes into a chosen folder through an open file, so the data is passed across piece by piece and the size checked.
+async function pump(from: File, to: File) {
+  const reader = from.open(FileMode.ReadOnly);
+  try {
+    const writer = to.open(FileMode.WriteOnly);
+    try {
+      for (;;) {
+        const chunk = await reader.readBytes(CHUNK);
+        if (chunk.length === 0) break;
+        await writer.writeBytes(chunk);
+      }
+    } finally {
+      writer.close();
+    }
+  } finally {
+    reader.close();
+  }
+  if (to.size !== from.size) throw new Error("the copy came out a different size");
+}
+
+/** Writes a file to a path inside a chosen folder, replacing what is there. */
+async function put(from: File, root: string, path: string) {
+  if (SAF) await pump(from, blank(root, path));
+  else await from.copy(blank(root, path), { overwrite: true });
+}
+
+type Place = File | { root: string; path: string };
+const land = (from: File, to: Place) => (to instanceof File ? from.copy(to, { overwrite: true }) : put(from, to.root, to.path));
 
 /** The key that locks the backup. Made once, kept in the phone's secure storage. */
 export async function encryptionKey(create = true): Promise<Key | null> {
@@ -105,10 +227,10 @@ async function unseal(source: File, key: Key): Promise<File> {
 export type Copy = { driveUri: string; path: string; sealed: boolean; name: string };
 
 /** Brings one backed-up file off the drive as a readable file at `dest`. */
-async function fetchCopy(options: Copy, dest: File) {
-  const source = new File(new Directory(options.driveUri), ...options.path.split("/"));
+async function fetchCopy(options: Copy, dest: Place) {
+  const source = fileIn(options.driveUri, options.path);
   if (!options.sealed) {
-    await source.copy(dest, { overwrite: true });
+    await land(source, dest);
     return;
   }
   const key = await encryptionKey(false);
@@ -119,7 +241,7 @@ async function fetchCopy(options: Copy, dest: File) {
   try {
     const opened = await unseal(local, key);
     try {
-      await opened.copy(dest, { overwrite: true });
+      await land(opened, dest);
     } finally {
       opened.delete();
     }
@@ -130,13 +252,9 @@ async function fetchCopy(options: Copy, dest: File) {
 
 /** Writes a readable copy of a backed-up file into a folder the person chooses. */
 export async function restore(options: Copy): Promise<"done" | "canceled"> {
-  let folder: Directory;
-  try {
-    folder = await Directory.pickDirectoryAsync();
-  } catch {
-    return "canceled";
-  }
-  await fetchCopy(options, new File(folder, options.name.split("/").pop() ?? options.name));
+  const folder = await chooseFolder();
+  if (!folder) return "canceled";
+  await fetchCopy(options, { root: folder.uri, path: options.name.split("/").pop() ?? options.name });
   return "done";
 }
 
@@ -155,11 +273,8 @@ export async function restoreMany(
   }
   let folder: Directory | null = null;
   if (items.some((i) => !i.toPhotos)) {
-    try {
-      folder = await Directory.pickDirectoryAsync();
-    } catch {
-      return "canceled";
-    }
+    folder = await chooseFolder();
+    if (!folder) return "canceled";
   }
   let saved = 0;
   let failed = 0;
@@ -177,10 +292,7 @@ export async function restoreMany(
           if (temp.exists) temp.delete();
         }
       } else {
-        const dest = new File(folder!, ...item.path.split("/"));
-        const parent = dest.parentDirectory;
-        if (!parent.exists) parent.create({ intermediates: true, idempotent: true });
-        await fetchCopy(copy, dest);
+        await fetchCopy(copy, { root: folder!.uri, path: item.path });
       }
       saved++;
     } catch {
@@ -287,27 +399,38 @@ function describe(file: File, path: string): Picked {
 export async function pickFiles(): Promise<Picked[]> {
   const picked = await File.pickFileAsync({ multipleFiles: true });
   if (picked.canceled) return [];
-  return picked.result.map((f) => describe(f, plain(f.name)));
+  if (!SAF) return picked.result.map((f) => describe(f, plain(f.name)));
+  // Android hands over an address without the file's name. Copying each file into an empty folder of its own brings the name along.
+  const stage = new Directory(Paths.cache, "picked");
+  try {
+    if (stage.exists) stage.delete();
+  } catch {}
+  stage.create({ intermediates: true, idempotent: true });
+  const out: Picked[] = [];
+  for (const [i, file] of picked.result.entries()) {
+    const slot = new Directory(stage, String(i));
+    slot.create({ idempotent: true });
+    await file.copy(slot);
+    const copy = slot.list()[0];
+    if (copy instanceof File) out.push(describe(copy, plain(copy.name)));
+  }
+  return out;
 }
 
 /** A whole folder, with everything inside it; the folders are kept as they are. */
 export async function pickFolder(): Promise<Picked[]> {
-  let root: Directory;
-  try {
-    root = await Directory.pickDirectoryAsync();
-  } catch {
-    return [];
-  }
+  const root = await chooseFolder();
+  if (!root) return [];
   const out: Picked[] = [];
   const walk = (dir: Directory, prefix: string) => {
     for (const item of dir.list()) {
-      const name = plain(item.name);
+      const name = nameOf(item);
       if (name.startsWith(".")) continue;
       if (item instanceof Directory) walk(item, `${prefix}/${name}`);
       else out.push(describe(item, `${prefix}/${name}`));
     }
   };
-  walk(root, plain(root.name) || "Folder");
+  walk(root, nameOf(root) || "Folder");
   return out;
 }
 
@@ -406,7 +529,7 @@ export function thumbUri(file: { name: string; path?: string; uri: string; asset
   return file.assetId ? file.uri : localUri(file);
 }
 
-/** Deletes photos and videos from the phone's library. The iPhone asks first and keeps them in Recently Deleted. False when refused. */
+/** Deletes photos and videos from the phone's library. The phone asks first; an iPhone keeps them in Recently Deleted, Android removes them at once. False when refused. */
 export async function deleteFromLibrary(ids: string[]): Promise<boolean> {
   if (!MediaLibrary) return false;
   try {
@@ -438,17 +561,17 @@ async function source(uri: string): Promise<File> {
 }
 
 export async function pickDrive(): Promise<{ uri: string; name: string } | null> {
-  try {
-    const dir = await Directory.pickDirectoryAsync();
-    reach.delete(dir.uri);
-    return { uri: dir.uri, name: decodeURIComponent(dir.name || "DAS") };
-  } catch {
-    return null;
-  }
+  const dir = await chooseFolder();
+  if (!dir) return null;
+  reach.delete(dir.uri);
+  made.clear();
+  // A whole drive chosen at its top has no folder name: its own id stands in.
+  return { uri: dir.uri, name: nameOf(dir) || docId(dir.uri).replace(/:$/, "") || "DAS" };
 }
 
 // The iPhone only lets the app into a drive's folder until the app closes. After that the folder still looks present but
 // nothing inside it can be read, so a drive counts as reachable only when its contents can really be listed.
+// Android keeps the way in, so there the drive is found again by itself once it is plugged back in.
 const reach = new Map<string, { at: number; ok: boolean }>();
 export function driveReachable(uri: string): boolean {
   const hit = reach.get(uri);
@@ -467,7 +590,7 @@ export function driveReachable(uri: string): boolean {
 
 function walkDrive(dir: Directory, prefix: string, out: { path: string; size: number; at?: number }[] = []) {
   for (const item of dir.list()) {
-    const name = plain(item.name);
+    const name = nameOf(item);
     if (name.startsWith(".")) continue;
     if (item instanceof Directory) walkDrive(item, `${prefix}${name}/`, out);
     else out.push({ path: `${prefix}${name}`, size: item.size ?? 0, at: item.modificationTime ?? undefined });
@@ -476,13 +599,9 @@ function walkDrive(dir: Directory, prefix: string, out: { path: string; size: nu
 }
 
 export function openDrive(uri: string, key: Key | null): Drive {
-  const root = new Directory(uri);
-  const at = (path: string) => new File(root, ...path.split("/"));
-  const ready = (file: File) => {
-    const parent = file.parentDirectory;
-    if (!parent.exists) parent.create({ intermediates: true, idempotent: true });
-    return file;
-  };
+  const root = dirIn(uri, "");
+  const at = (path: string) => fileIn(uri, path);
+  made.clear();
   return {
     canRead: async (uri) => {
       try {
@@ -493,7 +612,7 @@ export function openDrive(uri: string, key: Key | null): Drive {
     },
     exists: async (path) => at(path).exists,
     listVersions: async () => {
-      const top = new Directory(root, "_versions");
+      const top = dirIn(uri, "_versions");
       return top.exists ? walkDrive(top, "_versions/") : [];
     },
     listAll: async () => walkDrive(root, "").filter((f) => f.path !== "_baykeep.json"),
@@ -508,7 +627,7 @@ export function openDrive(uri: string, key: Key | null): Drive {
       if (!sealed) return at(path).info({ md5: true }).md5 ?? null;
       const temp = new File(Paths.cache, `check-${Date.now()}.tmp`);
       try {
-        await fetchCopy({ driveUri: root.uri, path, sealed, name: path }, temp);
+        await fetchCopy({ driveUri: uri, path, sealed, name: path }, temp);
         return temp.info({ md5: true }).md5 ?? null;
       } finally {
         if (temp.exists) temp.delete();
@@ -522,26 +641,34 @@ export function openDrive(uri: string, key: Key | null): Drive {
       return null;
     },
     writeText: async (path, text) => {
-      const file = ready(at(path));
-      if (!file.exists) file.create({ overwrite: true });
+      // Android leaves the old tail in place when a shorter text is written over a longer one, so there the file is made afresh.
+      const file = blank(uri, path);
+      if (!SAF && !file.exists) file.create({ overwrite: true });
       await file.write(text);
     },
     copyIn: async (from, path, sealed) => {
       if (!sealed) {
-        await (await source(from)).copy(ready(at(path)), { overwrite: true });
+        await put(await source(from), uri, path);
         return;
       }
       if (!key) throw new Error("no key");
       const locked = await seal(await source(from), key);
       try {
-        await locked.copy(ready(at(path)), { overwrite: true });
+        await put(locked, uri, path);
       } finally {
         locked.delete();
       }
     },
     move: async (from, to) => {
       const file = at(from);
-      if (file.exists) await file.move(ready(at(to)), { overwrite: true });
+      if (!file.exists) return;
+      if (!SAF) {
+        await file.move(blank(uri, to), { overwrite: true });
+        return;
+      }
+      // Android has no move between folders here: the copy is written and its size checked, then the original is removed.
+      await pump(file, blank(uri, to));
+      file.delete();
     },
     remove: async (path) => {
       const file = at(path);

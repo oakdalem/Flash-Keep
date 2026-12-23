@@ -1,6 +1,6 @@
 # SafeSync Storage
 
-Baykeep: an iPhone app that backs up files and photos, encrypted, to USB drives plugged in by cable. Each drive keeps its own full copy, 10 older versions of every file, and a 90-day trash.
+Baykeep: a phone app (Android, earlier iPhone) that backs up files and photos, encrypted, to USB drives plugged in by cable. Each drive keeps its own full copy, 10 older versions of every file, and a 90-day trash.
 
 ## What it does
 
@@ -11,7 +11,25 @@ Baykeep: an iPhone app that backs up files and photos, encrypted, to USB drives 
 - Open files and older copies in the app, restore one file or many at once, and put photos and videos back into the Photos app.
 - No account, no network, no server. Everything stays on the phone and the drives.
 
-## Install on an iPhone (free Apple Account)
+## Build and install on Android (Linux)
+
+Tools, all from Homebrew:
+
+```sh
+brew install git node openjdk@17 oven-sh/bun/bun
+brew install --cask android-commandlinetools
+```
+
+Then, from the project folder:
+
+```sh
+./expo/build-apk.sh            # saves ~/Baykeep.apk
+./expo/build-apk.sh install    # also installs on a phone plugged in with USB debugging on
+```
+
+The first build takes 15 to 40 minutes and downloads several GB. Keep a copy of `~/.baykeep/baykeep.keystore`: newer builds only install over the app when signed with it. Do not uninstall the app from the phone: that erases the encryption key. Keep the recovery key on paper.
+
+## Install on an iPhone (free Apple Account, no longer developed)
 
 From the `expo` folder on a Mac with Xcode, Node.js and Bun:
 
@@ -20,7 +38,7 @@ bun install
 npx expo run:ios --device --configuration Release
 ```
 
-Repeat every 7 days. Do not delete the app from the phone: that erases the encryption key. Keep the recovery key on paper.
+Repeat every 7 days.
 
 ## Continuing development
 

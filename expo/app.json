@@ -42,13 +42,16 @@
         "expo-media-library",
         {
           "photosPermission": "Baykeep reads your photo library so every photo and video can be backed up to your drive.",
-          "savePhotosPermission": false
+          "savePhotosPermission": false,
+          "granularPermissions": ["photo", "video"],
+          "isAccessMediaLocationEnabled": true
         }
       ]
     ],
     "android": {
       "package": "app.p492d3263277848d09cc61a9ad5686c2e",
-      "versionCode": 2
+      "versionCode": 2,
+      "allowBackup": false
     }
   }
 }

@@ -11,6 +11,7 @@ import { readable } from "@/lib/layout";
 import { addFromDrive, driveOnline, driveOnly, useStore } from "@/lib/store";
 import { baseName, newestCopy } from "@/lib/sync";
 import { hairline, space, useThemeColors } from "@/lib/theme";
+import { gallery } from "@/lib/words";
 
 /** Files a drive holds that this phone does not, such as ones backed up from another phone, and the way to add them here. */
 export default function IncomingScreen() {
@@ -44,7 +45,7 @@ export default function IncomingScreen() {
         ? "The drive couldn't be read. Check that it is plugged in."
         : result.failed === 0
           ? `${plural(result.added, "file")} added to this phone.`
-          : `${plural(result.added, "file")} added. ${plural(result.failed, "file")} couldn't be: check the drive, that this phone has the same recovery key, and that the app may add to Photos.`,
+          : `${plural(result.added, "file")} added. ${plural(result.failed, "file")} couldn't be: check the drive, that this phone has the same recovery key, and that the app may add to ${gallery}.`,
       symbol: result && result.failed === 0 ? "checkmark.circle" : undefined,
     });
   }
@@ -77,7 +78,7 @@ export default function IncomingScreen() {
           <Text className="text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
             {paths.length === 0
               ? "Everything on this drive is on this phone too. Files in the drive's trash are not counted."
-              : `${plural(paths.length, "file")} on this drive ${paths.length === 1 ? "isn't" : "aren't"} on this phone: backed up from another phone, or taken off this one. Adding puts photos and videos into Photos and other files into the app. Nothing on the drive is rewritten.${
+              : `${plural(paths.length, "file")} on this drive ${paths.length === 1 ? "isn't" : "aren't"} on this phone: backed up from another phone, or taken off this one. Adding puts photos and videos into ${gallery} and other files into the app. Nothing on the drive is rewritten.${
                   usable ? "" : " Plug the drive in to add them."
                 }`}
           </Text>

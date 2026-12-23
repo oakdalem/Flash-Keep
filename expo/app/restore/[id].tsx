@@ -16,6 +16,7 @@ import { driveOnline, useStore } from "@/lib/store";
 import { newestCopy } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, space, useThemeColors } from "@/lib/theme";
+import { gallery } from "@/lib/words";
 
 const flip = <T,>(set: ReadonlySet<T>, item: T) => {
   const next = new Set(set);
@@ -66,7 +67,7 @@ export default function RestoreScreen() {
     setProgress({ done: 0, total: items.length, name: "" });
     try {
       const out = await restoreMany(drive!.uri, items, (done, name) => setProgress({ done, total: items.length, name }));
-      if (out === "denied") setResult("Allow full access to Photos in Settings, or turn off saving into the Photos app.");
+      if (out === "denied") setResult(`Allow access to all photos and videos in Settings, or turn off saving into ${gallery}.`);
       else if (out !== "canceled") {
         if (out.saved > 0) success();
         setResult(
@@ -98,8 +99,8 @@ export default function RestoreScreen() {
             </Text>
             <View className="pt-inset">
               <Toggle
-                label="Photos and videos into the Photos app"
-                detail={libraryAvailable ? "Everything else, and kinds Photos can't take, goes into the place you choose." : "Only on your iPhone."}
+                label={`Photos and videos into ${gallery}`}
+                detail={libraryAvailable ? `Everything else, and kinds ${gallery} can't take, goes into the place you choose.` : "Only on your phone."}
                 value={toPhotos}
                 onChange={setToPhotos}
                 disabled={!libraryAvailable}

@@ -197,7 +197,7 @@ export default function FileScreen() {
         <Quiet destructive label="Delete" onPress={remove} />
         <Text className="pt-stack text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>
           {file.assetId
-            ? "You choose where: from the app, from Photos, or both. Deleted from the app, its copies on your drives move to the trash at the next backup and stay there for at least 90 days."
+            ? "You choose where: from the app, from the photo library, or both. Deleted from the app, its copies on your drives move to the trash at the next backup and stay there for at least 90 days."
             : "The app's copy is deleted from this phone. Its copies on your drives move to the trash at the next backup and stay there for at least 90 days."}
         </Text>
       </View>

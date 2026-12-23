@@ -11,6 +11,7 @@ import { readable } from "@/lib/layout";
 import { deleteFiles, deletedElsewhere, driveOnline, putBackFromTrash, useStore } from "@/lib/store";
 import { baseName, filePath } from "@/lib/sync";
 import { hairline, space, useThemeColors } from "@/lib/theme";
+import { gallery } from "@/lib/words";
 
 /** Files this phone still holds that another phone deleted. They wait in the drive's trash until the person chooses, file by file or all at once. */
 export default function DeletedElsewhereScreen() {
@@ -55,7 +56,7 @@ export default function DeletedElsewhereScreen() {
     setBusy(false);
     if (!result) return;
     toast.show({
-      message: `${plural(result.count, "file")} removed from the app${library ? " and from Photos" : ""}. ${result.count === 1 ? "It stays" : "They stay"} in the trash on the drive.`,
+      message: `${plural(result.count, "file")} removed from the app${library ? ` and from ${gallery}` : ""}. ${result.count === 1 ? "It stays" : "They stay"} in the trash on the drive.`,
       action: result.undo ? { label: "Undo", onPress: result.undo } : undefined,
     });
   }

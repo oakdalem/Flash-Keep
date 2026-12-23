@@ -4,7 +4,9 @@ Read this first, then `AGENTS.md` (architecture rules) and `roadmap.md` (what is
 
 ## What the app is
 
-A personal iPhone app (Expo, under `expo/`) that backs up files and the whole photo library to plain USB drives plugged into the phone by cable. No backend, no account, no network. The owner uses two phones on the same set of drives.
+A personal phone app (Expo, under `expo/`) that backs up files and the whole photo library to plain USB drives plugged into the phone by cable. No backend, no account, no network. The owner uses two phones on the same set of drives.
+
+**Platform, since December 23, 2026: Android, built on Linux.** The owner moved from iPhone and Mac to Android and Linux and asked that no more work go into the iOS version. The iOS code paths stay in place and unchanged (one codebase, the drives are shared), but new work is done and checked for Android only. Do not spend effort on iOS unless the owner asks.
 
 ## What the owner requires
 
@@ -25,7 +27,8 @@ These came from the owner over the project and must keep holding:
 - In-app messages show their whole text, have an X to close them, and stay 30 seconds by default. The Drives screen has a Messages setting: 10, 20, 30 or 60 seconds, or Stay until closed (`lib/toast-hold.ts`, `toastSeconds` in the store). Undo after removing files works for as long as its message is up: the phone copies are only deleted at the next delete, the next backup, or after 10 minutes.
 - Keep `README.md` and this file current: after any major or important change (new feature, changed rule, new screen, new setting, anything about how drives are written), update both in the same change. The owner relies on GitHub and a local copy in case the Lovable account is lost.
 - Times are US 12-hour with AM/PM, month first. Drives show a short nickname; the long folder id is small print.
-- The owner will not pay for an Apple Developer membership. The app is installed from GitHub with Xcode and a free Apple Account (`npx expo run:ios --device --configuration Release` from `expo/`, redone every 7 days). Never propose TestFlight or the App Store.
+- Android must have every capability the iOS version has, and read and write the same drives (same recovery key, trash, older copies).
+- The owner builds the APK himself on Linux from GitHub with `expo/build-apk.sh`, and wants every command-line tool to come from Homebrew. No Play Store. (Earlier, on iPhone: no paid Apple Developer membership; built with Xcode and a free Apple Account, redone every 7 days. Never propose TestFlight or the App Store.)
 
 ## Where things live
 
@@ -36,6 +39,8 @@ These came from the owner over the project and must keep holding:
 | `expo/lib/store.ts` | App state (files, drives, runs, deleted records, plain rules), saved with AsyncStorage. |
 | `expo/lib/browse.ts` | Folder listing, search, restore selection. Tested. |
 | `expo/lib/format.ts`, `expo/lib/ask.ts` | Time and count wording; the "delete from where" prompts. |
+| `expo/lib/words.ts` | Words that differ by platform ("Photos" on iPhone, "the gallery" on Android). Use it instead of writing either name into a screen. |
+| `expo/build-apk.sh` | Builds and signs the Android APK on Linux or macOS. |
 | `expo/lib/toast-hold.ts`, `expo/components/ui/Toast*.tsx` | How long in-app messages stay, and the message itself. |
 | `expo/app/` | Screens: `index` (main list), `drives`, `drive/[id]`, `file/[id]`, `restore/[id]`, `trash/[id]`, `incoming/[id]` (on the drive but not on this phone), `deleted/[id]` (deleted on another phone, still held here). |
 
@@ -48,7 +53,7 @@ Checks, from `expo/`: `bun test`, `tsgo --noEmit`, `tsgo --noEmit -p tsconfig.we
 1. Read this file, `AGENTS.md` and `roadmap.md`.
 2. A backup rule (what is skipped, versioned, trashed, matched) goes in `expo/lib/sync.ts` with a test in `sync.test.ts`, taken from the owner's own words. Anything that touches the phone goes through `expo/lib/device.ts`, with a matching export in `device.web.ts`.
 3. From `expo/`, run `bun test`, `tsgo --noEmit`, `tsgo --noEmit -p tsconfig.web.json` and `bun run lint`. The web typecheck has known "implicitly has an 'any' type" errors in `lib/device.web.ts`; nothing else should fail.
-4. Say plainly what was checked only by tests or in the browser preview and not on a real iPhone, and mark it in `roadmap.md`.
+4. Say plainly what was checked only by tests or in the browser preview and not on a real phone, and mark it in `roadmap.md`.
 5. Update `README.md` and this file when the change is major or important, then commit.
 
 **Changing what is written on a drive**
@@ -57,7 +62,18 @@ Checks, from `expo/`: `bun test`, `tsgo --noEmit`, `tsgo --noEmit -p tsconfig.we
 2. Make sure an app without the new field still reads the drive correctly, and add a test for a record that lacks it.
 3. Describe the new field in the format section below in the same change.
 
-**Installing or refreshing the app on the owner's iPhone**
+**Building and installing on Android (Linux)**
+
+1. Once, install the tools with Homebrew: `brew install git node openjdk@17 oven-sh/bun/bun` and `brew install --cask android-commandlinetools`. Nothing else is needed: the script finds Java and the Android tools inside Homebrew, accepts the Android licences, and the build downloads the Android platform, build tools and NDK it needs by itself (several GB the first time).
+2. Get the code: `git clone <repository url>` once, afterwards `git pull` inside the folder.
+3. Run `./expo/build-apk.sh`. It runs `bun install`, `npx expo prebuild --platform android`, `./gradlew assembleRelease` for arm64 phones, signs the result and saves `~/Baykeep.apk`. The first build takes 15 to 40 minutes.
+4. Install: copy `~/Baykeep.apk` to the phone and open it (allow installing from that app when asked), or plug the phone in with USB debugging on and run `./expo/build-apk.sh install`.
+5. The APK is signed with `~/.baykeep/baykeep.keystore`, made on the first run (password `baykeep`; it only protects against installing a different app over this one). **Keep a copy of that file.** A build signed with another key will not install over the app, and uninstalling the app erases the encryption key and the app's own copies of files. There is no 7-day expiry on Android.
+6. `expo/android/` is generated and not in git; delete it to start clean.
+
+Requirements read from the installed packages on December 23, 2026: Gradle 9.4.1 (needs Java 17 or newer), compile SDK 37, build tools 37.0.0, NDK 27.1.12297006, minimum Android 8.0 (API 26). The script has not been run on a real Linux machine yet; `expo prebuild --platform android` was run and produced a valid project.
+
+**Installing or refreshing the app on an iPhone (no longer the owner's platform)**
 
 1. On the Mac, pull the latest code (GitHub Desktop: Fetch origin, then Pull origin).
 2. In Terminal: `cd` into the `expo` folder, `bun install`, then `npx expo run:ios --device --configuration Release`, and pick the real phone by its name.
@@ -82,17 +98,21 @@ Anything that reads or writes a drive, on any platform, must match this exactly.
 - **Encrypted file**: the 4 bytes `BKP1`, then repeated pieces of `[4-byte big-endian length][sealed piece]`. Each piece is up to 4 MB of data sealed with AES-256-GCM in expo-crypto's "combined" form (nonce, ciphertext, tag). Check the nonce and tag sizes against the installed `expo-crypto` before writing any other reader.
 - **Key**: 32 random bytes, stored as 64 hex characters in the phone's secure storage under `baykeep.key`. The recovery key is that hex in groups of four. Only file contents are encrypted; names, sizes and dates are readable.
 
-## The planned Android version
+## How the Android side works
 
-The owner wants an Android app that works with the same drives as the iPhone app. Not started. Notes for whoever builds it:
+Everything Android-specific is in `expo/lib/device.ts`, switched by `SAF` (`Platform.OS === "android"`); `sync.ts`, `store.ts`, `browse.ts` and the screens are shared with iOS.
 
-- The project is already Expo, and `sync.ts`, `store.ts`, `browse.ts` and the screens are platform-neutral. The work is in `device.ts`: add Android behaviour there (or a `device.android.ts`), keeping the same exports.
-- Drive access on Android goes through the Storage Access Framework, with `content://` folder addresses rather than file paths. Check that listing, moving, md5 and byte-range reads all work on those before relying on them; permission to a picked folder can be kept across restarts on Android, unlike iOS.
-- Sharing a drive between phones needs the same recovery key typed into each (Drives screen, "Enter a key from another phone").
-- Photo `hash` values differ per phone by design; the `content` fingerprint handles it. Photo paths are `Photos/<file name>`, and names can differ between platforms, which the "same photo under another name" rule in `syncToDrive` covers.
-- Version stamps use local time; two phones in different time zones still sort correctly by `savedAt` in the record.
-- exFAT is the drive format both platforms write; avoid characters in names that exFAT rejects.
+- **Drive folders are addresses, not paths.** The folder picker returns `content://com.android.externalstorage.documents/tree/<folder id>`. A file inside is `<that>/document/<encoded "folder id/relative path">` (`inside()`); a folder id ending in `:` is the top of a drive. Names are read back from those ids (`nameOf()`). The app only accepts folders from that provider (USB drives and the phone's own storage appear under it) and throws `WrongPlace` for anything else, because other providers use ids that cannot be built from a path.
+- **Why not expo-file-system's `copy`, `move` and `write` on a drive:** `new File(dir, "name")` joins paths and is wrong for these addresses; `copy`/`move` onto a drive file delete the destination and then fail to write it; a move between folders is not supported; and writing over an existing file does not shorten it on Android 10 and later, which would corrupt `_baykeep.json`. So: a file is made with `Directory.createFile` (`blank()`), data is passed through open file handles in 4 MB pieces and the size compared (`pump()`), a move is copy, check, then delete, and the record is deleted and made afresh on every write. Reading a drive file into the app (`copy` to a local file) uses the normal call.
+- **Access is kept.** Android remembers the app's permission for a chosen folder (`folderAccessKept`), so a drive is found again when plugged back in, as long as it shows up with the same id. "Choose again" is still offered.
+- **Picked files** arrive without their name, so each is copied into an empty folder under the cache (`picked/<n>/`), which brings the real name along.
+- **Photo library** is `expo-media-library/legacy` as on iOS. `app.json` asks for images and video only and for `ACCESS_MEDIA_LOCATION`, without which Android strips the location out of photos as they are read. Deleting from the gallery is permanent on Android (no Recently Deleted); `lib/words.ts` says so in the prompts.
+- **Renaming a drive** is typed on the drive's page (Android has no `Alert.prompt`).
+- `android.allowBackup` is false so Android never uploads the app's data to a Google account. The encryption key is in the Android Keystore through `expo-secure-store`.
+- Sharing drives with an iPhone: same on-drive format below, same recovery key typed in on the Drives screen. Photo `hash` values differ per phone by design; `content` settles it. exFAT is the format both write; some Android phones cannot read exFAT or cannot write NTFS.
 
 ## Never tried on a real phone
 
-`roadmap.md` marks these. As of this note (December 21, 2026): the two-phone screens (Not on this phone, Deleted elsewhere), the Photos question on "Remove here too", and the message setting were checked by tests and in Quick view only. Also: the phone viewer for drive copies, bulk restore, restore into Photos, the drive needing to be chosen again after a restart, trash, put back, deletions noticed in the Photos app, and adoption of copies the record lost were checked by tests and in Quick view only. The owner confirmed on an iPhone: backup, skip unchanged, older versions, full photo backup, a photo restore, and trash showing on the drive.
+**Android, as of December 23, 2026: checked on an Android emulator only, never on a real phone or a real USB drive.** On the emulator, with a folder of the phone's own storage standing in for the drive (same storage provider as a USB drive), these worked: choosing the folder, access kept after the app restarted, adding a picked file with its real name, adding a whole folder, an encrypted backup, a second backup that skipped the unchanged file, a file written into a new subfolder, saving a readable copy into another folder, delete then trash, put back from the trash, recheck, renaming the drive, and the message close button. Not tried anywhere on Android: a real USB drive (including choosing the top of the drive, exFAT, unplugging), a changed file becoming an older copy (the copy-then-delete move), the photo library (scan, backup, restore into the gallery, delete from the gallery), bulk restore, a drive written by the iPhone app, large files, and `expo/build-apk.sh` itself on Linux.
+
+On iPhone, `roadmap.md` marks these. As of December 21, 2026: the two-phone screens (Not on this phone, Deleted elsewhere), the Photos question on "Remove here too", and the message setting were checked by tests and in Quick view only. Also: the phone viewer for drive copies, bulk restore, restore into Photos, the drive needing to be chosen again after a restart, trash, put back, deletions noticed in the Photos app, and adoption of copies the record lost were checked by tests and in Quick view only. The owner confirmed on an iPhone: backup, skip unchanged, older versions, full photo backup, a photo restore, and trash showing on the drive.

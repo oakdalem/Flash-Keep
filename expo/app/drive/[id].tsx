@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useMemo, useState } from "react";
-import { Alert, FlatList, Platform, Pressable, Text, View } from "react-native";
+import { Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Quiet } from "@/components/Quiet";
@@ -13,6 +13,7 @@ import { driveOnline, driveOnly, recheckDrive, renameDrive, useStore } from "@/l
 import { baseName, isSealedPath } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, space, useThemeColors } from "@/lib/theme";
+import { Input } from "@/components/ui/Input";
 
 /** One line of the list: a file's latest copy, or one of its older copies set beneath it. */
 type Row = { key: string; path: string; diskPath: string; sealed: boolean; older?: number; gone?: boolean };
@@ -26,6 +27,8 @@ export default function DriveScreen() {
   const toast = useToast();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  // Android has no system box to type a name into, so the name is typed on the page.
+  const [naming, setNaming] = useState<string | null>(null);
   const drive = s.drives.find((d) => d.id === id);
   const { rows, count, inTrash } = useMemo(() => {
     const all = Object.entries(drive?.manifest ?? {});
@@ -49,14 +52,22 @@ export default function DriveScreen() {
   const canRestore = drive.kind === "folder" && driveOnline(drive);
 
   // The name is only what the app calls the drive; the folder on the drive keeps its own.
-  const canRename = Platform.OS === "ios" || Platform.OS === "web";
   function rename() {
+    if (Platform.OS === "android") {
+      setNaming(drive!.name);
+      return;
+    }
     if (Platform.OS === "web") {
       const next = (globalThis as { prompt?: (text: string, value?: string) => string | null }).prompt?.("Name this drive", drive!.name);
       if (next) renameDrive(drive!.id, next);
       return;
     }
     Alert.prompt("Name this drive", "Only the app uses this name. Nothing on the drive changes.", (next) => renameDrive(drive!.id, next), "plain-text", drive!.name);
+  }
+
+  function saveName() {
+    if (naming?.trim()) renameDrive(drive!.id, naming.trim());
+    setNaming(null);
   }
 
   async function check() {
@@ -95,8 +106,10 @@ export default function DriveScreen() {
   }
 
   return (
+    <KeyboardAvoidingView className="bg-background" style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
     <FlatList
       className="flex-1 bg-background"
+      keyboardShouldPersistTaps="handled"
       data={rows}
       keyExtractor={(r) => r.key}
       contentInsetAdjustmentBehavior="automatic"
@@ -120,11 +133,29 @@ export default function DriveScreen() {
             <View className="flex-row flex-wrap gap-stack pt-stack">
               {count > 0 ? <Quiet label="Restore many at once" onPress={() => router.push(`/restore/${drive.id}`)} /> : null}
               {count > 0 && canRestore ? <Quiet label="Recheck the drive" onPress={check} /> : null}
-              {canRename ? <Quiet label="Rename" onPress={rename} /> : null}
+              {naming === null ? <Quiet label="Rename" onPress={rename} /> : null}
               {driveOnly(s, drive).length > 0 ? <Quiet label={`Not on this phone (${driveOnly(s, drive).length})`} onPress={() => router.push(`/incoming/${drive.id}`)} /> : null}
               <Quiet label={inTrash > 0 ? `Trash (${inTrash})` : "Trash"} onPress={() => router.push(`/trash/${drive.id}`)} />
             </View>
           )}
+          {naming !== null ? (
+            <View className="gap-stack pt-stack">
+              <Input
+                autoFocus
+                value={naming}
+                onChangeText={setNaming}
+                accessibilityLabel="Name this drive"
+                placeholder="Name this drive"
+                returnKeyType="done"
+                onSubmitEditing={saveName}
+              />
+              <Text className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>Only the app uses this name. Nothing on the drive changes.</Text>
+              <View className="flex-row gap-stack">
+                <Quiet label="Save name" onPress={saveName} />
+                <Quiet label="Cancel" onPress={() => setNaming(null)} />
+              </View>
+            </View>
+          ) : null}
         </View>
       }
       ItemSeparatorComponent={() => <View style={{ height: hairline, marginLeft: space.margin, backgroundColor: c.border }} />}
@@ -168,5 +199,6 @@ export default function DriveScreen() {
         );
       }}
     />
+    </KeyboardAvoidingView>
   );
 }

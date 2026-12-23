@@ -9,12 +9,13 @@ import { SegmentedControl, Stepper, Toggle } from "@/components/native";
 import { DEFAULT_TOAST_SECONDS, TOAST_SECONDS } from "@/lib/toast-hold";
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
-import { encryptionAvailable, foldersAvailable, importKey, recoveryKey } from "@/lib/device";
+import { encryptionAvailable, folderAccessKept, foldersAvailable, importKey, recoveryKey, WrongPlace } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
 import { behind, chooseDrive, clearExamples, driveOnline, dropPlainRule, removeDrive, runDrive, runSummary, setEncrypt, setKeep, setToastSeconds, useStore } from "@/lib/store";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, space, useThemeColors } from "@/lib/theme";
+import { wrongPlace } from "@/lib/words";
 
 function Heading({ children }: { children: string }) {
   return (
@@ -50,8 +51,8 @@ export default function DrivesScreen() {
   async function add(replace?: string) {
     try {
       await chooseDrive(replace);
-    } catch {
-      toast.show({ message: "That folder couldn't be opened. Try again." });
+    } catch (e) {
+      toast.show({ message: e instanceof WrongPlace ? wrongPlace : "That folder couldn't be opened. Try again." });
     }
   }
 
@@ -87,7 +88,7 @@ export default function DrivesScreen() {
             drive.kind === "practice"
               ? missing ? `${plural(missing, "file")} behind` : "Up to date"
               : !online
-                ? "Plug it in, then choose it again"
+                ? folderAccessKept ? "Plug it in" : "Plug it in, then choose it again"
                 : missing ? `${plural(missing, "file")} behind` : "Up to date";
           return (
             <View key={drive.id}>
@@ -127,7 +128,7 @@ export default function DrivesScreen() {
           <Quiet label={foldersAvailable ? "Add a drive" : "Add a practice drive"} onPress={() => add()} />
           {!foldersAvailable ? (
             <Text className="pt-stack text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>
-              Real drives can only be chosen on your iPhone. A practice drive writes nothing.
+              Real drives can only be chosen on your phone. A practice drive writes nothing.
             </Text>
           ) : null}
         </View>
