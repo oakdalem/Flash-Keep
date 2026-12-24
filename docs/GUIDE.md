@@ -132,6 +132,7 @@ Pick the real phone by its name, not a model name (those are simulators). First 
 | What you see | What to do |
 | --- | --- |
 | "Choose the drive again", or files say not backed up on a drive that has them | Plug the drive in and choose its folder again. The record on the drive is read back; nothing is lost. |
+| The iPhone build stops with "Personal development teams ... do not support the Push Notifications capability" or "No profiles for ... were found" | The `ios` folder was made again (after a rename or a fresh copy), so the signing choices are gone. From `expo`, run `open ios/*.xcworkspace`. In Xcode click the blue project icon at the top of the left list, the app under Targets, then **Signing & Capabilities**: tick **Automatically manage signing**, choose the Personal Team, type a Bundle Identifier nobody else uses, and remove the **Push Notifications** row with its trash icon. Then run the build command again. |
 | A backup stops with an error | The message names the file and the reason. Check the cable and that the drive has power (big spinning drives need a powered hub), then back up again: finished files are skipped. |
 | "That copy couldn't be opened. Check the drive and the recovery key." | The key on this phone is not the one the file was encrypted with, or the file is damaged. Enter the right key on the **Drives** screen. |
 | Deleted something on the drive by hand | **Recheck the drive**, then back up. |
