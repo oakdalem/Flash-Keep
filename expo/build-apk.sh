@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds Baykeep's Android install file (APK) on Linux or macOS and saves it as ~/Baykeep.apk.
+# Builds Flash Keep's Android install file (APK) on Linux or macOS and saves it as ~/FlashKeep.apk.
 #   ./build-apk.sh           build only
 #   ./build-apk.sh install   build, then install on the phone plugged in by USB (USB debugging on)
 # Tools, all from Homebrew:  brew install node openjdk@17 oven-sh/bun/bun && brew install --cask android-commandlinetools
@@ -51,10 +51,10 @@ if [ ! -f "$keystore" ]; then
 fi
 apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
 "$apksigner" sign --ks "$keystore" --ks-pass pass:baykeep --ks-key-alias baykeep \
-  --out "$HOME/Baykeep.apk" android/app/build/outputs/apk/release/app-release.apk
-echo "Done: $HOME/Baykeep.apk"
+  --out "$HOME/FlashKeep.apk" android/app/build/outputs/apk/release/app-release.apk
+echo "Done: $HOME/FlashKeep.apk"
 
 if [ "${1:-}" = "install" ]; then
-  adb install -r "$HOME/Baykeep.apk"
+  adb install -r "$HOME/FlashKeep.apk"
   echo "Installed on the phone."
 fi

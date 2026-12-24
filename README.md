@@ -1,6 +1,6 @@
-# SafeSync Storage
+# Flash Keep
 
-Baykeep: a phone app (Android, earlier iPhone) that backs up files and photos, encrypted, to USB drives plugged in by cable. Each drive keeps its own full copy, 10 older versions of every file, and a 90-day trash.
+Flash Keep: a phone app (Android, earlier iPhone) that backs up files and photos, encrypted, to USB drives plugged in by cable. Each drive keeps its own full copy, 10 older versions of every file, and a 90-day trash.
 
 ## What it does
 
@@ -23,7 +23,7 @@ brew install --cask android-commandlinetools
 Then, from the project folder:
 
 ```sh
-./expo/build-apk.sh            # saves ~/Baykeep.apk
+./expo/build-apk.sh            # saves ~/FlashKeep.apk
 ./expo/build-apk.sh install    # also installs on a phone plugged in with USB debugging on
 ```
 

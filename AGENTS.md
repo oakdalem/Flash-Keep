@@ -1,4 +1,4 @@
-# Baykeep (phone app under `expo/`)
+# Flash Keep (phone app under `expo/`)
 
 - Backup rules (skip unchanged, older versions, on-drive layout) live in `expo/lib/sync.ts` with no phone APIs, tested by `bun test` from `expo/`. Why: these rules must stay verifiable without a device.
 - All phone capabilities (pickers, drive folders, encryption, secure key) go through `expo/lib/device.ts`, with `device.web.ts` as the Quick view twin. Why: new native modules must be loaded behind an availability check in one place.
@@ -8,3 +8,4 @@
 - The on-drive format (file layout, `_versions` names, `_baykeep.json`, the `BKP1` encrypted form) is documented in `docs/HANDOFF.md` and may only gain optional fields; update that file when it changes. Why: drives already in use, and a second phone or platform, must keep reading each other's backups.
 - On Android a drive folder is a picker address: files in it are addressed by `inside()` and written only through `blank()` + `pump()` in `expo/lib/device.ts`, never with expo-file-system's `copy`, `move` or `write` onto a drive file (details in `docs/HANDOFF.md`). Why: those calls delete the destination, fail, or leave a stale tail on Android's storage framework.
 - Android is the platform being developed and checked; iOS paths stay untouched unless the owner asks. Why: the owner moved to Android and Linux and builds the APK with `expo/build-apk.sh`.
+- The app's shown name is Flash Keep; the word `baykeep` stays in every on-drive name, storage key, package id and the signing keystore path. Why: renaming those cuts the app off from existing backups, the saved key and installed builds.

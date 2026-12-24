@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Baykeep",
+    "name": "Flash Keep",
     "slug": "p492d3263277848d09cc61a9ad5686c2e",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -32,7 +32,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Baykeep reads your photo library so every photo and video can be backed up to your drive.",
+          "photosPermission": "Flash Keep reads your photo library so every photo and video can be backed up to your drive.",
           "cameraPermission": false,
           "microphonePermission": false
         }
@@ -41,7 +41,7 @@
       [
         "expo-media-library",
         {
-          "photosPermission": "Baykeep reads your photo library so every photo and video can be backed up to your drive.",
+          "photosPermission": "Flash Keep reads your photo library so every photo and video can be backed up to your drive.",
           "savePhotosPermission": false,
           "granularPermissions": ["photo", "video"],
           "isAccessMediaLocationEnabled": true

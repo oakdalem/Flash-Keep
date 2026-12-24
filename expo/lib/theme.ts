@@ -11,7 +11,7 @@ export const space = { inline: 4, stack: 8, item: 12, inset: 16, margin: 20, gro
 export const hairline = StyleSheet.hairlineWidth;
 
 // Hex mirror of the RGB channels in global.css — change a token in both places.
-// Baykeep's idea: the front of a drive enclosure. Graphite metal holds the bays, and a green LED means "safe".
+// Flash Keep's idea: the front of a drive enclosure. Graphite metal holds the bays, and a green LED means "safe".
 // Motion verb: settle. The extra keys below (enclosure…waiting) have no CSS twin; read them with useThemeColors().
 export const palette = {
   light: {

@@ -258,7 +258,7 @@ export default function DrivesScreen() {
       ) : null}
 
       <Text className="pt-pause text-center text-muted-foreground" style={{ fontSize: 15, fontWeight: "700", letterSpacing: 3 }}>
-        BAYKEEP
+        FLASH KEEP
       </Text>
     </ScrollView>
     </KeyboardAvoidingView>

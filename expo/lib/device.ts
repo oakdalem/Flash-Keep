@@ -209,7 +209,7 @@ async function unseal(source: File, key: Key): Promise<File> {
   const writer = out.open(FileMode.WriteOnly);
   try {
     const magic = await reader.readBytes(4);
-    if (magic.length !== 4 || MAGIC.some((b, i) => magic[i] !== b)) throw new Error("not a Baykeep file");
+    if (magic.length !== 4 || MAGIC.some((b, i) => magic[i] !== b)) throw new Error("not a Flash Keep file");
     for (;;) {
       const head = await reader.readBytes(4);
       if (head.length < 4) break;

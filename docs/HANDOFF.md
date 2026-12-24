@@ -1,4 +1,4 @@
-# Baykeep handoff
+# Flash Keep handoff
 
 Read this first, then `AGENTS.md` (architecture rules) and `roadmap.md` (what is done and what was never tried on a real phone).
 
@@ -7,6 +7,8 @@ Read this first, then `AGENTS.md` (architecture rules) and `roadmap.md` (what is
 A personal phone app (Expo, under `expo/`) that backs up files and the whole photo library to plain USB drives plugged into the phone by cable. No backend, no account, no network. The owner uses two phones on the same set of drives.
 
 **Platform, since December 23, 2026: Android, built on Linux.** The owner moved from iPhone and Mac to Android and Linux and asked that no more work go into the iOS version. The iOS code paths stay in place and unchanged (one codebase, the drives are shared), but new work is done and checked for Android only. Do not spend effort on iOS unless the owner asks.
+
+**Name.** The app is called Flash Keep since December 24, 2026 (before that Baykeep). Only what people see changed: the app name, the store listing, the APK file (`~/FlashKeep.apk`). Everything already written to drives and phones keeps the old word and must not be renamed: the `.baykeep` file ending, `_baykeep.json`, the secure-storage name `baykeep.key`, the saved-state name `baykeep/v1`, the package id in `app.json`, and the signing key `~/.baykeep/baykeep.keystore` with its `baykeep` alias and password. Renaming any of them cuts the app off from existing backups, the stored key, or installing over the existing app.
 
 ## What the owner requires
 
@@ -66,8 +68,8 @@ Checks, from `expo/`: `bun test`, `tsgo --noEmit`, `tsgo --noEmit -p tsconfig.we
 
 1. Once, install the tools with Homebrew: `brew install git node openjdk@17 oven-sh/bun/bun` and `brew install --cask android-commandlinetools`. Nothing else is needed: the script finds Java and the Android tools inside Homebrew, accepts the Android licences, and the build downloads the Android platform, build tools and NDK it needs by itself (several GB the first time).
 2. Get the code: `git clone <repository url>` once, afterwards `git pull` inside the folder.
-3. Run `./expo/build-apk.sh`. It runs `bun install`, `npx expo prebuild --platform android`, `./gradlew assembleRelease` for arm64 phones, signs the result and saves `~/Baykeep.apk`. The first build takes 15 to 40 minutes.
-4. Install: copy `~/Baykeep.apk` to the phone and open it (allow installing from that app when asked), or plug the phone in with USB debugging on and run `./expo/build-apk.sh install`.
+3. Run `./expo/build-apk.sh`. It runs `bun install`, `npx expo prebuild --platform android`, `./gradlew assembleRelease` for arm64 phones, signs the result and saves `~/FlashKeep.apk`. The first build takes 15 to 40 minutes.
+4. Install: copy `~/FlashKeep.apk` to the phone and open it (allow installing from that app when asked), or plug the phone in with USB debugging on and run `./expo/build-apk.sh install`.
 5. The APK is signed with `~/.baykeep/baykeep.keystore`, made on the first run (password `baykeep`; it only protects against installing a different app over this one). **Keep a copy of that file.** A build signed with another key will not install over the app, and uninstalling the app erases the encryption key and the app's own copies of files. There is no 7-day expiry on Android.
 6. `expo/android/` is generated and not in git; delete it to start clean.
 
