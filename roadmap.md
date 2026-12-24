@@ -23,4 +23,8 @@
 - [x] Desktop decrypt-only app in desktop/ (tests, command line and one window run on Linux; Windows and macOS builds not run; never tried on a file from a real phone)
 - [ ] Owner: build the Flatpak on Linux with desktop/build-flatpak.sh (never run) and try the desktop app on a real drive
 - [x] Review the encryption: AES-256-GCM from the system libraries; findings in docs/HANDOFF.md
-- [ ] Waiting on the owner: bind each encrypted piece to its place (new BKP2 format) so a tampered drive is noticed
+- [x] Desktop app: remember the recovery key on the computer (opt-in, in the system's key store; not tried, the build machine has no key store)
+- [x] Choose what a drive hides: file names, sizes, dates (tests and Quick view; not tried on a phone)
+- [x] Tamper fix: new BKP2 encrypted form that notices cut, reordered or swapped pieces (tests on the computer; not tried on a phone)
+- [x] Trash length setting: 30, 60 or 90 days, deleted automatically after that or by hand (tests and Quick view)
+- [ ] Owner: update every phone, then back up one small encrypted file and open it on the other phone and in the desktop app (the new encrypted form has never run on a real phone)

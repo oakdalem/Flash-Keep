@@ -34,6 +34,7 @@
   .note { margin: 8px 0 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
   .note.ok { color: var(--led); } .note.warn { color: var(--warn); } .note.bad { color: var(--bad); }
   .bar { display: flex; gap: 12px; align-items: center; padding: 0 24px 10px; flex-wrap: wrap; }
+  .check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
   .bar label { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; }
   .bar .count { margin-left: auto; color: var(--muted); font-size: 13px; }
   main { flex: 1; overflow: auto; margin: 0 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
@@ -63,7 +64,12 @@
     <div class="card">
       <h2>1. Recovery key</h2>
       <div class="row"><input id="key" type="text" spellcheck="false" autocomplete="off" aria-label="Recovery key" placeholder="A1B2 C3D4 … (64 letters and digits)"></div>
-      <p class="note" id="keyNote">The key you wrote down from the phone app. It is not saved on this computer.</p>
+      <p class="note" id="keyNote">The key you wrote down from the phone app.</p>
+      <div class="row" style="margin-top:10px">
+        <label class="check"><input type="checkbox" id="remember"> <span>Remember the key on this computer</span></label>
+        <button id="forget" hidden style="margin-left:auto">Forget the key</button>
+      </div>
+      <p class="note" id="rememberNote"></p>
     </div>
     <div class="card">
       <h2>2. Backup drive</h2>

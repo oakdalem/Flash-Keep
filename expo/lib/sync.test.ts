@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { deletedElsewhere, onDriveOnly, goneFromPhone, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
+import { aboutsFor, canPurge, deletedElsewhere, onDriveOnly, goneFromPhone, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
 
 const file = (name: string, hash: string): VaultFile => ({
   id: name, name, kind: "file", size: 100, hash, uri: `local:${hash}`, addedAt: 0, updatedAt: 0,
@@ -470,4 +470,73 @@ test("encrypted files from before the rename keep their .baykeep ending and stil
   const { manifest } = adoptVersions({}, [{ path: "old.doc.baykeep", size: 1 }, { path: "new.doc.flashkeep", size: 1 }]);
   expect(manifest["old.doc"]).toMatchObject({ sealed: true, path: "old.doc.baykeep" });
   expect(manifest["new.doc"]).toMatchObject({ sealed: true, path: "new.doc.flashkeep" });
+});
+
+test("with names hidden an encrypted file sits on the drive under a name that says nothing, and is still skipped, versioned and found", async () => {
+  const drive = memoryDrive();
+  let n = 0;
+  const newId = () => `${(++n).toString(16).padStart(2, "0")}${"0".repeat(30)}`;
+  const sealed = (hash: string) => ({ ...file("Vault/Tax return.pdf", hash), sealed: true });
+  const readable = file("keys.kdbx", "k1");
+  let t = 0;
+  const now = () => (t += 1000);
+
+  const first = await syncToDrive([sealed("h1"), readable], drive, { hide: { names: true, sizes: true }, newId, now });
+  const entry = first.manifest["Vault/Tax return.pdf"];
+  expect(entry.path).toBe("_data/01/01000000000000000000000000000000.flashkeep");
+  // Nothing on the drive carries the name, apart from the record; a file left unencrypted keeps its own name.
+  expect([...drive.files.keys()].filter((p) => p !== MANIFEST_PATH).sort()).toEqual([entry.path!, "keys.kdbx"]);
+  expect(drive.wraps.get(entry.path!)).toMatchObject({ path: "Vault/Tax return.pdf", pad: true });
+  expect(drive.wraps.has("keys.kdbx")).toBe(false);
+
+  // Unchanged: skipped. Changed: the old copy becomes an older copy, the new data gets a new meaningless name.
+  expect((await syncToDrive([sealed("h1"), readable], drive, { hide: { names: true }, newId, now })).steps["Vault/Tax return.pdf"]).toBe("same");
+  const changed = await syncToDrive([sealed("h2"), readable], drive, { hide: { names: true, dates: true }, newId, now });
+  const after = changed.manifest["Vault/Tax return.pdf"];
+  expect(after.versions).toHaveLength(1);
+  expect(drive.files.get(after.path!)).toBe("local:h2");
+  expect(drive.files.get(after.versions[0].path)).toBe("local:h1");
+  // With dates hidden too, the older copy's name carries no date and no file name.
+  expect(after.versions[0].path).toMatch(/^_versions\/_data\/01\/0100[0-9a-f]+\.flashkeep\/[0-9a-f]{32}\.flashkeep$/);
+  expect([...drive.files.keys()].some((p) => p.includes("Tax"))).toBe(false);
+
+  // The record is lost: every hidden copy says what it is, so the file and its older copy are listed again by name.
+  const all = await drive.listAll!();
+  const { manifest } = adoptVersions({}, all, await aboutsFor(drive, {}, all));
+  expect(Object.keys(manifest)).toEqual(["Vault/Tax return.pdf"]);
+  expect(manifest["Vault/Tax return.pdf"]).toMatchObject({ sealed: true, path: after.path });
+  expect(manifest["Vault/Tax return.pdf"].versions.map((v) => v.path)).toEqual([after.versions[0].path]);
+  // With the record intact, a look at the drive adds nothing and opens no file.
+  const again = adoptVersions(changed.manifest, all, await aboutsFor(drive, changed.manifest, all));
+  expect(again.adopted).toBe(0);
+});
+
+test("the trash can be 30, 60 or 90 days; by hand it is refused before then, and automatic deleting takes only what is past it", async () => {
+  const DAY = 86400000;
+  const at = 1000 * DAY;
+  const trashed = (days: number) => ({ hash: "h", size: 1, syncedAt: 1, versions: [{ savedAt: 1, hash: "o", size: 1, path: `_versions/x/${days}` }], trashedAt: at - days * DAY });
+  expect(canPurge(trashed(31), at, 30)).toBe(true);
+  expect(canPurge(trashed(29), at, 30)).toBe(false);
+  expect(canPurge(trashed(61), at, 60)).toBe(true);
+  expect(canPurge(trashed(61), at)).toBe(false);
+
+  const seed = () => memoryDrive({ "old.pdf": trashed(31), "recent.pdf": trashed(29), "mine.pdf": trashed(40) });
+  // By hand with 30 days chosen: the 29-day file is refused.
+  const hand = await purgeTrash(seed(), ["old.pdf", "recent.pdf"], at, 30);
+  expect(hand).toMatchObject({ removed: 1, refused: 1 });
+
+  // Not automatic: a backup deletes nothing.
+  const quiet = seed();
+  expect((await syncToDrive([], quiet, { now: () => at })).purged).toBe(0);
+  expect(quiet.files.has("old.pdf")).toBe(true);
+
+  // Automatic after 30 days: only the file past 30 days goes, with its older copy. One this phone still holds waits for a choice.
+  const drive = seed();
+  const result = await syncToDrive([file("mine.pdf", "h")], drive, { now: () => at, purgeAfterDays: 30, untrash: new Set() });
+  expect(result.purged).toBe(1);
+  expect(Object.keys(result.manifest).sort()).toEqual(["mine.pdf", "recent.pdf"]);
+  expect(drive.files.has("old.pdf")).toBe(false);
+  expect(drive.files.has("_versions/x/31")).toBe(false);
+  expect(drive.files.has("recent.pdf")).toBe(true);
+  expect(result.asked).toEqual(["mine.pdf"]);
 });

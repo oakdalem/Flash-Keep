@@ -111,3 +111,100 @@ test("the drive is only read: saving into the drive's own folder is refused", as
   await assert.rejects(core.saveMany(d.root, items, d.root, key), { code: "inside" });
   assert.deepEqual(fs.readdirSync(d.root), ["a.txt"]);
 });
+
+// ---- Files exactly as the phone app writes them: its own layout code (expo/lib/seal.ts) with Node's AES-256-GCM standing in for the phone's.
+const phone = require("../expo/lib/seal.ts");
+const box = (k) => ({
+  random: (n) => new Uint8Array(crypto.randomBytes(n)),
+  seal: async (plain, aad) => {
+    const nonce = crypto.randomBytes(12);
+    const c = crypto.createCipheriv("aes-256-gcm", k, nonce);
+    c.setAAD(aad);
+    return new Uint8Array(Buffer.concat([nonce, c.update(plain), c.final(), c.getAuthTag()]));
+  },
+  open: async () => {
+    throw new Error("not used");
+  },
+});
+async function phoneSeal(data, about, pad = false, chunk = 4096) {
+  let at = 0;
+  const parts = [];
+  await phone.sealStream(
+    { readBytes: (n) => data.subarray(at, (at += Math.min(n, data.length - at))) },
+    { writeBytes: (b) => void parts.push(Buffer.from(b)) },
+    box(key),
+    about,
+    { size: data.length, pad, chunk },
+  );
+  return Buffer.concat(parts);
+}
+
+test("a drive written by the phone with names, sizes and dates hidden opens here: names from the encrypted record, data exact", async () => {
+  const d = drive();
+  const tax = crypto.randomBytes(20_000);
+  const old = crypto.randomBytes(9_000);
+  const photo = crypto.randomBytes(5_000);
+  const id = (n) => `${n}${"0".repeat(31)}`;
+  d.put(`_data/a0/${id("a")}.flashkeep`, await phoneSeal(tax, { path: "Vault/Tax return.pdf", at: 2000 }, true));
+  d.put(`_versions/_data/b0/${id("b")}.flashkeep/${id("c")}.flashkeep`, await phoneSeal(old, { path: "Vault/Tax return.pdf", at: Date.UTC(2026, 0, 5) }, true));
+  d.put("Photos/IMG_1.HEIC.flashkeep", await phoneSeal(photo, { path: "Photos/IMG_1.HEIC", at: 1 }));
+  d.put(`_data/d0/${id("d")}.flashkeep`, await phoneSeal(Buffer.from("not in the record"), { path: "Notes/stray.txt", at: 3 }));
+  const record = {
+    "Vault/Tax return.pdf": { hash: "h", size: 20000, syncedAt: 2000, sealed: true, path: `_data/a0/${id("a")}.flashkeep`, trashedAt: 77, versions: [{ savedAt: Date.UTC(2026, 0, 5), hash: "", size: 0, path: `_versions/_data/b0/${id("b")}.flashkeep/${id("c")}.flashkeep` }] },
+    "Photos/IMG_1.HEIC": { hash: "p", size: 5000, syncedAt: 1, sealed: true, path: "Photos/IMG_1.HEIC.flashkeep", versions: [] },
+  };
+  d.put("_baykeep.sealed", await phoneSeal(Buffer.from(JSON.stringify(record)), {}));
+
+  // Without the key: the files are counted but the hidden ones have no names, and nothing about them shows on the drive.
+  const locked = await core.scan(d.root);
+  assert.equal(locked.recordState, "locked");
+  assert.equal(locked.nameless, 3);
+  assert.equal(await core.checkKey(d.root, locked.items, crypto.randomBytes(32)), "wrong");
+  assert.equal(await core.checkKey(d.root, locked.items, key), "ok");
+
+  const { items, recordState, nameless } = await core.scan(d.root, key);
+  assert.equal(recordState, "sealed");
+  assert.equal(nameless, 0);
+  assert.deepEqual(
+    items.map((i) => [i.path, !!i.older, i.trashedAt]),
+    [
+      ["Notes/stray.txt", false, null],
+      ["Photos/IMG_1.HEIC", false, null],
+      ["Vault/Tax return.pdf", false, 77],
+      ["Vault/Tax return.pdf", true, 77],
+    ],
+  );
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "fk-out-"));
+  assert.deepEqual(await core.saveMany(d.root, items, out, key), { done: 4, failed: [] });
+  assert.ok(fs.readFileSync(path.join(out, "Vault", "Tax return.pdf")).equals(tax));
+  assert.ok(fs.readFileSync(path.join(out, "Photos", "IMG_1.HEIC")).equals(photo));
+  assert.equal(fs.readFileSync(path.join(out, "Notes", "stray.txt"), "utf8"), "not in the record");
+  const olderCopy = fs.readdirSync(path.join(out, "Vault")).find((n) => n.includes("older copy"));
+  assert.ok(fs.readFileSync(path.join(out, "Vault", olderCopy)).equals(old));
+  // Padded on the drive, exact once saved.
+  assert.ok(fs.statSync(path.join(d.root, `_data/a0/${id("a")}.flashkeep`)).size > 20_000);
+});
+
+test("a phone-written file that was cut short, or had two pieces swapped, is refused", async () => {
+  const d = drive();
+  const data = crypto.randomBytes(10_000);
+  const sealed = await phoneSeal(data, { path: "a.bin", at: 1 }, false, 1000);
+  const starts = [];
+  for (let at = 20; at < sealed.length; ) {
+    const n = (((sealed[at] & 127) << 24) | (sealed[at + 1] << 16) | (sealed[at + 2] << 8) | sealed[at + 3]) >>> 0;
+    starts.push([at, 4 + n]);
+    at += 4 + n;
+  }
+  const piece = (i) => sealed.subarray(starts[i][0], starts[i][0] + starts[i][1]);
+  d.put("good.bin.flashkeep", sealed);
+  d.put("cut.bin.flashkeep", sealed.subarray(0, starts[5][0]));
+  d.put("noend.bin.flashkeep", sealed.subarray(0, starts[starts.length - 1][0]));
+  d.put("swapped.bin.flashkeep", Buffer.concat([sealed.subarray(0, 20), piece(0), piece(2), piece(1), ...starts.slice(3).map((_, i) => piece(i + 3))]));
+  const { items } = await core.scan(d.root, key);
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "fk-out-"));
+  const result = await core.saveMany(d.root, items, out, key);
+  assert.equal(result.done, 1);
+  assert.deepEqual(result.failed.map((f) => f.path).sort(), ["cut.bin", "noend.bin", "swapped.bin"]);
+  assert.deepEqual(fs.readdirSync(out), ["good.bin"]);
+  assert.ok(fs.readFileSync(path.join(out, "good.bin")).equals(data));
+});

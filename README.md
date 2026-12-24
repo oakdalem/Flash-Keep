@@ -6,7 +6,8 @@ Flash Keep: a phone app (Android, earlier iPhone) that backs up files and photos
 
 - Backs up files, folders and the whole photo library to one drive per run; unchanged data is skipped, changed data is kept as an older copy (10 per file).
 - Encrypted with AES-256-GCM and a recovery key you can write down; chosen files or folders can be left readable.
-- Trash on the drive: deleted files stay there and can be deleted for good only by hand, 90 days after the date recorded on the drive.
+- Trash on the drive: deleted files stay there for 30, 60 or 90 days (your choice, counted from the date recorded on the drive), then are deleted for good by hand or automatically, as you choose.
+- You choose what a drive hides besides file contents: file names, sizes, dates, any mix or none.
 - Two phones can share the same drives: files the other phone added can be added here, and files it deleted wait for a Keep or Remove choice.
 - Open files and older copies in the app, restore one file or many at once, and put photos and videos back into the Photos app.
 - No account, no network, no server. Everything stays on the phone and the drives.
@@ -44,7 +45,7 @@ Repeat every 7 days.
 
 ## Flash Keep Decrypt (computer)
 
-Reads a backup drive with your recovery key and saves readable copies to another folder. It never writes to the drive and never goes online.
+Reads a backup drive with your recovery key and saves readable copies to another folder. It never writes to the drive and never goes online. It can remember the key in the computer's own key store if you tick that box.
 
 ```sh
 cd desktop
@@ -56,7 +57,7 @@ node cli.cjs <backup folder> <output folder>   # no window, needs only Node.js
 
 ## Encryption
 
-AES-256-GCM from the operating system's own library, a random 256-bit key (your recovery key), a fresh random nonce for every 4 MB piece. File contents are encrypted; names, sizes and dates are not. Details and known limits: `docs/HANDOFF.md`, "Encryption, reviewed".
+AES-256-GCM from the operating system's own library, a random 256-bit key (your recovery key), a fresh random nonce for every 4 MB piece, and every piece tied to its file and place so a tampered copy is refused. File contents are always encrypted; names, sizes and dates are hidden when you switch that on. Update every phone and the computer app before switching it on. Details and known limits: `docs/HANDOFF.md`, "Encryption, reviewed".
 
 ## Continuing development
 

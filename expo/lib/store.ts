@@ -7,7 +7,12 @@ import {
   recheck,
   onDriveOnly,
   deletedElsewhere as trashedButHeld,
+  aboutsFor,
   adoptVersions,
+  hidesAny,
+  TRASH_CHOICES,
+  TRASH_DAYS,
+  type Hide,
   goneFromPhone, dueForTrash,
   purgeTrash,
   putBack,
@@ -43,7 +48,7 @@ export type DriveLink = {
   lastSyncAt?: number;
 };
 
-export type Run = { asked?: number; at: number; written: number; updated: number; skipped: number; trashed?: number; failed?: "drive" | "encryption"; missing?: number; drive?: string; driveId?: string; stoppedAt?: string; reason?: string };
+export type Run = { purged?: number; asked?: number; at: number; written: number; updated: number; skipped: number; trashed?: number; failed?: "drive" | "encryption"; missing?: number; drive?: string; driveId?: string; stoppedAt?: string; reason?: string };
 
 export type State = {
   files: VaultFile[];
@@ -66,6 +71,12 @@ export type State = {
   kept?: string[];
   /** Seconds a message stays on screen; 0 keeps it until dismissed. 30 when not set. */
   toastSeconds?: number;
+  /** What is kept out of sight on the drives for encrypted files: their names, sizes, dates. Nothing when not set. */
+  hide?: Hide;
+  /** Days a deleted file stays in a drive's trash: 30, 60 or 90. 90 when not set. */
+  trashDays?: number;
+  /** True when a backup deletes for good what has been in the drive's trash that long; otherwise only the person does. */
+  trashAuto?: boolean;
   /** True while the app still shows its example files and drive. */
   example: boolean;
   sync: { name: string; done: number; total: number; checking?: boolean } | null;
@@ -162,6 +173,7 @@ AsyncStorage.getItem(KEY)
   .then((raw) => {
     if (raw) state = { ...state, ...JSON.parse(raw), sync: null, lastRun: null };
     setToastHold(state.toastSeconds);
+    device.setRecordSealed(state.encrypt && hidesAny(state.hide));
     // Drives added before nicknames existed: a long id as a name becomes "Drive 1", and the id is kept as the folder's name.
     const names: string[] = [];
     state.drives = state.drives.map((d) => {
@@ -412,7 +424,8 @@ async function withVersions(drive: Drive, manifest: Manifest): Promise<{ manifes
   const list = drive.listAll ?? drive.listVersions;
   if (!list) return { manifest, adopted: 0 };
   try {
-    return adoptVersions(manifest, await list());
+    const found = await list();
+    return adoptVersions(manifest, found, await aboutsFor(drive, manifest, found));
   } catch {
     return { manifest, adopted: 0 };
   }
@@ -519,7 +532,7 @@ export async function emptyTrash(id: string, paths: readonly string[]): Promise<
   const link = state.drives.find((d) => d.id === id);
   if (!link || state.sync) return null;
   try {
-    const result = await purgeTrash(opened(link), paths);
+    const result = await purgeTrash(opened(link), paths, Date.now(), trashDaysOf(state));
     set({ drives: state.drives.map((d) => (d.id === id ? { ...d, manifest: result.manifest } : d)) });
     return { removed: result.removed, refused: result.refused };
   } catch {
@@ -594,6 +607,24 @@ export function setKeep(keep: number) {
 
 export function setEncrypt(encrypt: boolean) {
   set({ encrypt });
+  device.setRecordSealed(encrypt && hidesAny(state.hide));
+}
+
+/** What the drives keep out of sight from now on. Files already on a drive stay as they were written. */
+export function setHide(patch: Hide) {
+  const hide = { ...state.hide, ...patch };
+  set({ hide });
+  device.setRecordSealed(state.encrypt && hidesAny(hide));
+}
+
+export const trashDaysOf = (s: Pick<State, "trashDays">) => (TRASH_CHOICES.includes(s.trashDays ?? 0) ? s.trashDays! : TRASH_DAYS);
+
+export function setTrashDays(trashDays: number) {
+  set({ trashDays });
+}
+
+export function setTrashAuto(trashAuto: boolean) {
+  set({ trashAuto });
 }
 
 /** Backs up to one drive: the chosen one. Only new and changed files are written. */
@@ -623,6 +654,7 @@ export async function runSync(): Promise<Run | null> {
   let missing = 0;
   let trashed = 0;
   let asked = 0;
+  let purged = 0;
   let done = 0;
   let failed: Run["failed"];
   let stoppedAt: string | undefined;
@@ -645,6 +677,8 @@ export async function runSync(): Promise<Run | null> {
         keep: state.keep,
         deleted: state.deleted,
         untrash,
+        hide: encrypt ? state.hide : undefined,
+        purgeAfterDays: state.trashAuto ? trashDaysOf(state) : undefined,
         onLook: (file) => {
           current = file.name;
           writing = false;
@@ -662,6 +696,7 @@ export async function runSync(): Promise<Run | null> {
       missing = result.missing.length;
       trashed = result.trashed;
       asked = result.asked.length;
+      purged = result.purged;
       // A photo the drive already holds under another name takes that name in the app.
       const moved = result.moved;
       if (Object.keys(moved).length > 0) {
@@ -694,6 +729,7 @@ export async function runSync(): Promise<Run | null> {
     missing: missing || undefined,
     trashed: trashed || undefined,
     asked: asked || undefined,
+    purged: purged || undefined,
     drive: target.name,
     driveId: target.id,
   };
@@ -718,6 +754,7 @@ export function runSummary(run: Run): string {
     run.missing ? `${run.missing} couldn't be read from this phone` : "",
     run.trashed ? `${run.trashed} moved to the trash` : "",
     run.asked ? `${run.asked} deleted on another phone and left for you to decide` : "",
+    run.purged ? `${run.purged} deleted for good from the trash` : "",
   ].filter(Boolean);
   const text = parts.length ? parts.join(", ") : "Nothing to write";
   if (!run.failed) return `${text}.`;

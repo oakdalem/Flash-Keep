@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld("fk", {
   initial: () => ipcRenderer.invoke("initial"),
   chooseDrive: () => ipcRenderer.invoke("choose-drive"),
   setKey: (text) => ipcRenderer.invoke("set-key", text),
+  remember: (on) => ipcRenderer.invoke("remember", on),
+  forgetKey: () => ipcRenderer.invoke("forget-key"),
   save: (ids) => ipcRenderer.invoke("save", ids),
   open: (id) => ipcRenderer.invoke("open", id),
   showFolder: (folder) => ipcRenderer.invoke("show-folder", folder),

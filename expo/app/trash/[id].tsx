@@ -9,8 +9,8 @@ import { useToast } from "@/components/ui/Toast";
 import { previewCopy } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
-import { driveOnline, emptyTrash, putBackFromTrash, useStore } from "@/lib/store";
-import { TRASH_DAYS, baseName, newestCopy, canPurge, purgeableAt, type Entry } from "@/lib/sync";
+import { driveOnline, emptyTrash, putBackFromTrash, trashDaysOf, useStore } from "@/lib/store";
+import { baseName, newestCopy, canPurge, purgeableAt, type Entry } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, space, useThemeColors } from "@/lib/theme";
 
@@ -56,7 +56,8 @@ export default function TrashScreen() {
   const now = Date.now();
   const usable = driveOnline(drive);
   const canOpen = drive.kind === "folder" && usable;
-  const ready = items.filter((i) => canPurge(i.entry, now));
+  const trashDays = trashDaysOf(s);
+  const ready = items.filter((i) => canPurge(i.entry, now, trashDays));
 
   async function open(item: Item) {
     if (busy) return;
@@ -104,7 +105,7 @@ export default function TrashScreen() {
         toast.show({
           message: !result
             ? "The drive couldn't be read. Check that it is plugged in."
-            : `${plural(result.removed, "file")} deleted for good.${result.refused ? ` ${plural(result.refused, "file")} left: not ${TRASH_DAYS} days in the trash yet.` : ""}`,
+            : `${plural(result.removed, "file")} deleted for good.${result.refused ? ` ${plural(result.refused, "file")} left: not ${trashDays} days in the trash yet.` : ""}`,
         });
       },
     );
@@ -125,7 +126,11 @@ export default function TrashScreen() {
           <Text className="text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
             {items.length === 0
               ? "The trash on this drive is empty. A file you delete in the app lands here at the next backup to this drive, with its older copies."
-              : `Files you deleted stay on this drive with their older copies. Each can be deleted for good ${TRASH_DAYS} days after the drive recorded it, and only by you.${
+              : `Files you deleted stay on this drive with their older copies. ${
+                  s.trashAuto
+                    ? `Each is deleted for good at the first backup ${trashDays} days after the drive recorded it.`
+                    : `Each can be deleted for good ${trashDays} days after the drive recorded it, and only by you.`
+                } You can change this on the Drives screen.${
                   usable ? "" : " Plug the drive in to put files back or delete them."
                 }`}
           </Text>
@@ -139,8 +144,8 @@ export default function TrashScreen() {
       ItemSeparatorComponent={() => <View style={{ height: hairline, marginLeft: space.margin, backgroundColor: c.border }} />}
       renderItem={({ item }) => {
         const name = baseName(item.path);
-        const due = canPurge(item.entry, now);
-        const days = Math.ceil((purgeableAt(item.entry) - now) / 86400000);
+        const due = canPurge(item.entry, now, trashDays);
+        const days = Math.ceil((purgeableAt(item.entry, trashDays) - now) / 86400000);
         const older = item.entry.versions.length;
         return (
           <View className="flex-row items-center gap-stack pr-margin">

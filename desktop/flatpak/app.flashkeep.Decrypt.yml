@@ -11,6 +11,8 @@ finish-args:
   - --socket=x11
   - --socket=wayland
   - --device=dri
+  # For remembering the recovery key in the desktop's keyring, when the person asks for that.
+  - --talk-name=org.freedesktop.secrets
   # Drives and the folder the readable copies go to can be anywhere. No network permission is asked for.
   - --filesystem=host
   - --filesystem=/run/media

@@ -8,6 +8,7 @@ import type * as MediaLibraryModule from "expo-media-library/legacy";
 import type * as SecureStoreModule from "expo-secure-store";
 import { Platform } from "react-native";
 
+import { readAbout, sealStream, unsealStream, type About, type Box } from "./seal";
 import type { Drive } from "./sync";
 
 const Crypto: typeof CryptoModule | null = requireOptionalNativeModule("ExpoCryptoAES") ? require("expo-crypto") : null;
@@ -28,8 +29,16 @@ export const encryptionAvailable = Crypto !== null && SecureStore !== null;
 export type Key = CryptoModule.AESEncryptionKey;
 
 const KEY_NAME = "baykeep.key";
-const MAGIC = [66, 75, 80, 49]; // "BKP1"
 const CHUNK = 4 * 1024 * 1024;
+const RECORD = "_baykeep.json";
+// The drive's record, encrypted, once the person hides anything about their files. It then replaces the readable one.
+const SEALED_RECORD = "_baykeep.sealed";
+
+let sealRecord = false;
+/** Whether the record written to a drive is encrypted from now on. A drive whose record is already encrypted keeps it so. */
+export function setRecordSealed(on: boolean) {
+  sealRecord = on;
+}
 
 // On Android a chosen folder is not a path. It is an address the system's folder picker hands out
 // (content://<provider>/tree/<folder id>), and a file inside it is that address plus /document/<folder id>/<path>.
@@ -179,25 +188,26 @@ export async function recoveryKey(): Promise<string | null> {
   return (await key.encoded("hex")).toUpperCase().replace(/(.{4})(?=.)/g, "$1 ");
 }
 
-// An encrypted file is "BKP1", then pieces of [4-byte length][nonce + data + tag], so big videos never sit in memory whole.
-async function seal(source: File, key: Key): Promise<File> {
+// The phone's own AES-256-GCM (CryptoKit on iPhone, javax.crypto on Android). The layout around it is in seal.ts.
+const boxFor = (key: Key): Box => ({
+  random: (n) => Crypto!.getRandomBytes(n),
+  seal: async (plain, aad) => (await Crypto!.aesEncryptAsync(plain, key, { additionalData: aad })).combined(),
+  open: async (sealed, aad) => Crypto!.aesDecryptAsync(Crypto!.AESSealedData.fromCombined(sealed), key, aad ? { additionalData: aad } : undefined),
+});
+
+async function seal(source: File, key: Key, about: About = {}, pad = false): Promise<File> {
   const out = new File(Paths.cache, `seal-${Date.now()}.tmp`);
   out.create({ overwrite: true });
   const reader = source.open(FileMode.ReadOnly);
   const writer = out.open(FileMode.WriteOnly);
+  let done = false;
   try {
-    await writer.writeBytes(new Uint8Array(MAGIC));
-    for (;;) {
-      const chunk = await reader.readBytes(CHUNK);
-      if (chunk.length === 0) break;
-      const sealed = await (await Crypto!.aesEncryptAsync(chunk, key)).combined();
-      const n = sealed.length;
-      await writer.writeBytes(new Uint8Array([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]));
-      await writer.writeBytes(sealed);
-    }
+    await sealStream(reader, writer, boxFor(key), about, { size: source.size ?? undefined, pad });
+    done = true;
   } finally {
     reader.close();
     writer.close();
+    if (!done && out.exists) out.delete();
   }
   return out;
 }
@@ -207,19 +217,15 @@ async function unseal(source: File, key: Key): Promise<File> {
   out.create({ overwrite: true });
   const reader = source.open(FileMode.ReadOnly);
   const writer = out.open(FileMode.WriteOnly);
+  let done = false;
   try {
-    const magic = await reader.readBytes(4);
-    if (magic.length !== 4 || MAGIC.some((b, i) => magic[i] !== b)) throw new Error("not a Flash Keep file");
-    for (;;) {
-      const head = await reader.readBytes(4);
-      if (head.length < 4) break;
-      const n = ((head[0] << 24) | (head[1] << 16) | (head[2] << 8) | head[3]) >>> 0;
-      const sealed = Crypto!.AESSealedData.fromCombined(await reader.readBytes(n));
-      await writer.writeBytes(await Crypto!.aesDecryptAsync(sealed, key));
-    }
+    await unsealStream(reader, writer, boxFor(key));
+    done = true;
   } finally {
     reader.close();
     writer.close();
+    // A file that failed its check is never left half-opened.
+    if (!done && out.exists) out.delete();
   }
   return out;
 }
@@ -615,7 +621,19 @@ export function openDrive(uri: string, key: Key | null): Drive {
       const top = dirIn(uri, "_versions");
       return top.exists ? walkDrive(top, "_versions/") : [];
     },
-    listAll: async () => walkDrive(root, "").filter((f) => f.path !== "_baykeep.json"),
+    listAll: async () => walkDrive(root, "").filter((f) => f.path !== RECORD && f.path !== SEALED_RECORD),
+    aboutOf: async (path) => {
+      const k = key ?? (await encryptionKey(false));
+      if (!k) return null;
+      const handle = at(path).open(FileMode.ReadOnly);
+      try {
+        return await readAbout(handle, boxFor(k));
+      } catch {
+        return null;
+      } finally {
+        handle.close();
+      }
+    },
     fingerprint: async (uri) => {
       try {
         return (await source(uri)).info({ md5: true }).md5 ?? null;
@@ -634,6 +652,25 @@ export function openDrive(uri: string, key: Key | null): Drive {
       }
     },
     readText: async (path) => {
+      const locked = path === RECORD ? at(SEALED_RECORD) : null;
+      if (locked?.exists) {
+        const k = key ?? (await encryptionKey(false));
+        if (!k) throw new Error("this drive's list is encrypted and this phone has no key for it");
+        const local = new File(Paths.cache, `record-${Date.now()}.tmp`);
+        await locked.copy(local, { overwrite: true });
+        try {
+          const opened = await unseal(local, k).catch(() => {
+            throw new Error("this phone's key does not open this drive's list");
+          });
+          try {
+            return await opened.text();
+          } finally {
+            opened.delete();
+          }
+        } finally {
+          local.delete();
+        }
+      }
       const file = at(path);
       if (file.exists) return await file.text();
       // "Not there" must never be confused with "can't look": that would make every file seem new.
@@ -641,18 +678,39 @@ export function openDrive(uri: string, key: Key | null): Drive {
       return null;
     },
     writeText: async (path, text) => {
+      if (path === RECORD && (sealRecord || at(SEALED_RECORD).exists)) {
+        const k = key ?? (await encryptionKey(false));
+        if (!k) throw new Error("this drive's list is encrypted and this phone has no key for it");
+        const temp = new File(Paths.cache, `record-${Date.now()}.txt`);
+        temp.create({ overwrite: true });
+        await temp.write(text);
+        try {
+          const lockedCopy = await seal(temp, k);
+          try {
+            await put(lockedCopy, uri, SEALED_RECORD);
+          } finally {
+            lockedCopy.delete();
+          }
+        } finally {
+          temp.delete();
+        }
+        // The readable record goes only once the encrypted one is safely written.
+        const readable = at(RECORD);
+        if (readable.exists) readable.delete();
+        return;
+      }
       // Android leaves the old tail in place when a shorter text is written over a longer one, so there the file is made afresh.
       const file = blank(uri, path);
       if (!SAF && !file.exists) file.create({ overwrite: true });
       await file.write(text);
     },
-    copyIn: async (from, path, sealed) => {
+    copyIn: async (from, path, sealed, wrap) => {
       if (!sealed) {
         await put(await source(from), uri, path);
         return;
       }
       if (!key) throw new Error("no key");
-      const locked = await seal(await source(from), key);
+      const locked = await seal(await source(from), key, wrap ? { path: wrap.path, at: wrap.at } : {}, !!wrap?.pad);
       try {
         await put(locked, uri, path);
       } finally {

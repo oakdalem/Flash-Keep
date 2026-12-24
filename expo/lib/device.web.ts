@@ -3,6 +3,7 @@ export const photosAvailable = true;
 export const foldersAvailable = false;
 export const folderAccessKept = false;
 export class WrongPlace extends Error {}
+export const setRecordSealed = () => {};
 
 async function fingerprint(file) {
   const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());

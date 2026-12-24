@@ -11,7 +11,7 @@ import { askWhere, deletedMessage } from "@/lib/ask";
 import { previewCopy, previewLocal, restore, type Shown } from "@/lib/device";
 import { when } from "@/lib/format";
 import { readable } from "@/lib/layout";
-import { driveOnline, deleteFiles, photosAmong, sealedOf, setPlain, stepOn, useStore, type DriveLink } from "@/lib/store";
+import { driveOnline, deleteFiles, photosAmong, sealedOf, setPlain, stepOn, trashDaysOf, useStore, type DriveLink } from "@/lib/store";
 import { filePath, formatBytes, isSealedPath } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, radius, space, useThemeColors } from "@/lib/theme";
@@ -197,8 +197,8 @@ export default function FileScreen() {
         <Quiet destructive label="Delete" onPress={remove} />
         <Text className="pt-stack text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>
           {file.assetId
-            ? "You choose where: from the app, from the photo library, or both. Deleted from the app, its copies on your drives move to the trash at the next backup and stay there for at least 90 days."
-            : "The app's copy is deleted from this phone. Its copies on your drives move to the trash at the next backup and stay there for at least 90 days."}
+            ? `You choose where: from the app, from the photo library, or both. Deleted from the app, its copies on your drives move to the trash at the next backup and stay there for at least ${trashDaysOf(s)} days.`
+            : `The app's copy is deleted from this phone. Its copies on your drives move to the trash at the next backup and stay there for at least ${trashDaysOf(s)} days.`}
         </Text>
       </View>
     </ScrollView>

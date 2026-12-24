@@ -12,7 +12,8 @@ import { useToast } from "@/components/ui/Toast";
 import { encryptionAvailable, folderAccessKept, foldersAvailable, importKey, recoveryKey, WrongPlace } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
-import { behind, chooseDrive, clearExamples, driveOnline, dropPlainRule, removeDrive, runDrive, runSummary, setEncrypt, setKeep, setToastSeconds, useStore } from "@/lib/store";
+import { behind, chooseDrive, clearExamples, driveOnline, dropPlainRule, removeDrive, runDrive, runSummary, setEncrypt, setHide, setKeep, setToastSeconds, setTrashAuto, setTrashDays, trashDaysOf, useStore } from "@/lib/store";
+import { TRASH_CHOICES } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, space, useThemeColors } from "@/lib/theme";
 import { wrongPlace } from "@/lib/words";
@@ -150,6 +151,28 @@ export default function DrivesScreen() {
         onChange={setKeep}
       />
 
+      <Heading>Trash</Heading>
+      <View className="gap-stack">
+        <Text className="text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
+          How long a deleted file stays in a drive's trash, counted from the date the drive recorded. Until then it can be put back.
+        </Text>
+        <SegmentedControl
+          options={TRASH_CHOICES.map((n) => ({ label: `${n} days`, value: String(n) }))}
+          value={String(trashDaysOf(s))}
+          onChange={(v) => setTrashDays(Number(v))}
+        />
+        <Toggle
+          label="Delete automatically"
+          detail={
+            s.trashAuto
+              ? `A backup deletes for good whatever has been in that drive's trash for ${trashDaysOf(s)} days. This can't be undone.`
+              : `Nothing is deleted for good until you do it yourself on a drive's Trash screen, after ${trashDaysOf(s)} days.`
+          }
+          value={!!s.trashAuto}
+          onChange={setTrashAuto}
+        />
+      </View>
+
       <Heading>Messages</Heading>
       <View className="gap-stack">
         <Text className="text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
@@ -175,6 +198,37 @@ export default function DrivesScreen() {
           if (!on) setKey(null);
         }}
       />
+      {s.encrypt ? (
+        <View className="gap-stack pt-inset">
+          <Text className="text-foreground" style={{ fontSize: 17, lineHeight: 22 }}>Hide on the drives</Text>
+          <Text className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>
+            Encryption locks what is inside a file. These also keep the rest from anyone holding a drive. They apply to files backed up from now on; files already on a drive stay as they are until they change. Update the app on every phone that uses your drives before switching one on, and keep the computer app up to date too.
+          </Text>
+          <Toggle
+            label="File names"
+            detail="Encrypted files sit on the drive under meaningless names in a folder called _data. Only the app, with your key, shows what they are."
+            value={!!s.hide?.names}
+            onChange={(on) => setHide({ names: on })}
+          />
+          <Toggle
+            label="File sizes"
+            detail="Each encrypted copy is filled out to a rounded size, so its size says little. Uses up to 12% more space."
+            value={!!s.hide?.sizes}
+            onChange={(on) => setHide({ sizes: on })}
+          />
+          <Toggle
+            label="Dates"
+            detail="The drive's list of backup and trash dates is encrypted, and older copies of hidden-name files carry no date in their name. The drive itself still shows when each file was written to it."
+            value={!!s.hide?.dates}
+            onChange={(on) => setHide({ dates: on })}
+          />
+          {s.hide?.names || s.hide?.sizes || s.hide?.dates ? (
+            <Text className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>
+              The drive's list of what it holds is now encrypted too, and stays encrypted on a drive even if you switch these off later.
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
       {s.encrypt ? (
         <View className="pt-inset">
           <Text className="text-foreground" style={{ fontSize: 17, lineHeight: 22 }}>Left unencrypted</Text>

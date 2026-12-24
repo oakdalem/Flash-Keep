@@ -6,6 +6,8 @@ let picked = new Set();
 let keyState = "missing";
 let outFolder = null;
 let working = false;
+let canRemember = false;
+let remembered = false;
 
 const size = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`);
 const plural = (n, word) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
@@ -52,7 +54,10 @@ function draw() {
     });
     const cut = item.path.lastIndexOf("/");
     const name = el("div", "name");
-    name.append(el("b", "", item.path.slice(cut + 1)), el("span", "", cut < 0 ? "Top of the drive" : item.path.slice(0, cut)));
+    name.append(
+      el("b", "", item.hidden ? "Hidden name" : item.path.slice(cut + 1)),
+      el("span", "", item.hidden ? "Enter the recovery key to see what this is" : cut < 0 ? "Top of the drive" : item.path.slice(0, cut)),
+    );
     row.append(box, name);
     if (item.older) row.append(el("span", "tag", olderLabel(item.older)));
     if (item.trashedAt) row.append(el("span", "tag trash", `In trash since ${day(item.trashedAt)}`));
@@ -89,7 +94,7 @@ function footer() {
 function keyNote() {
   const note = $("keyNote");
   const text = {
-    missing: ["The key you wrote down from the phone app. It is not saved on this computer.", ""],
+    missing: ["The key you wrote down from the phone app.", ""],
     short: ["That is not a whole key yet: it has 64 letters and digits.", "warn"],
     unchecked: ["Looks like a whole key. Choose the drive to try it.", ""],
     ok: ["This key opens the files on this drive.", "ok"],
@@ -98,7 +103,20 @@ function keyNote() {
   }[keyState];
   note.textContent = text[0];
   note.className = `note ${text[1]}`;
+  rememberNote();
   footer();
+}
+
+function rememberNote() {
+  $("remember").disabled = !canRemember;
+  $("remember").checked = remembered;
+  $("forget").hidden = !remembered;
+  $("key").placeholder = remembered && $("key").value.trim() === "" ? "Using the key saved on this computer" : "A1B2 C3D4 … (64 letters and digits)";
+  $("rememberNote").textContent = !canRemember
+    ? "This computer has no secure key store available, so the key can't be saved here. It is forgotten when you close the app."
+    : remembered
+      ? "Saved in this computer's own key store, encrypted. Anyone who can sign in to your account here can open your drives."
+      : "Off: the key is forgotten when you close the app.";
 }
 
 function loaded(result) {
@@ -116,7 +134,12 @@ function loaded(result) {
   const olderCount = items.length - latest;
   note.textContent =
     `${result.folder}: ${plural(latest, "file")} (${sealed.toLocaleString("en-US")} encrypted), ${olderCount.toLocaleString("en-US")} older ${olderCount === 1 ? "copy" : "copies"}` +
-    (result.record ? "." : ". No Flash Keep record was found here, so every file in the folder is listed.") +
+    (result.recordState === "locked"
+      ? ". This drive's list is encrypted: enter the recovery key to see names and the trash."
+      : result.record
+        ? "."
+        : ". No Flash Keep record was found here, so every file in the folder is listed.") +
+    (result.nameless && result.recordState !== "locked" ? ` ${plural(result.nameless, "file")} with a hidden name could not be identified.` : "") +
     (result.unreadable ? ` ${plural(result.unreadable, "item")} could not be read.` : "");
   say("");
   keyNote();
@@ -130,8 +153,22 @@ $("key").addEventListener("input", () => {
   clearTimeout(typing);
   typing = setTimeout(async () => {
     const text = $("key").value;
-    keyState = text.trim() === "" ? "missing" : await window.fk.setKey(text);
-    if (text.trim() === "") await window.fk.setKey("");
+    if (text.trim() === "") {
+      // An emptied field leaves a remembered key in use.
+      if (!remembered) {
+        await window.fk.setKey("");
+        keyState = "missing";
+      }
+      return keyNote();
+    }
+    const answer = await window.fk.setKey(text);
+    if (typeof answer === "string") keyState = answer;
+    else {
+      loaded(answer.drive);
+      keyState = answer.state;
+    }
+    // A remembered key is replaced by the one just typed, once it is a whole key that is not known to be wrong.
+    if (remembered && keyState !== "short" && keyState !== "wrong") remembered = await window.fk.remember(true);
     keyNote();
   }, 250);
 });
@@ -173,6 +210,32 @@ window.fk.onProgress((p) => {
   if (working && p.path) say(`Saving ${(p.at + 1).toLocaleString("en-US")} of ${p.of.toLocaleString("en-US")}: ${p.path}`);
 });
 
+$("remember").addEventListener("change", async () => {
+  if ($("remember").checked) {
+    if (keyState === "missing" || keyState === "short" || keyState === "wrong") {
+      say("Enter the whole recovery key first, then tick this.", "bad");
+      remembered = false;
+    } else remembered = await window.fk.remember(true);
+  } else {
+    await window.fk.remember(false);
+    remembered = false;
+  }
+  rememberNote();
+});
+$("forget").addEventListener("click", async () => {
+  const drive = await window.fk.forgetKey();
+  remembered = false;
+  $("key").value = "";
+  keyState = "missing";
+  if (drive) loaded(drive);
+  keyNote();
+  say("The key was removed from this computer.");
+});
+
 window.fk.initial().then((result) => {
-  if (result) loaded(result);
+  canRemember = result.canRemember;
+  remembered = result.remembered;
+  if (result.hasKey) keyState = "unchecked";
+  if (result.drive) loaded(result.drive);
+  keyNote();
 });

@@ -1,7 +1,9 @@
 // Flash Keep Decrypt: a window on a backup drive. It reads the drive and saves readable copies somewhere else.
-// It never writes to the drive, never goes online, and keeps the recovery key only in memory while it is open.
+// It never writes to the drive and never goes online. The recovery key stays in memory only, unless the person asks
+// for it to be remembered: then it is kept encrypted by the computer's own key store (Keychain, Windows DPAPI, or the
+// Linux keyring) through Electron's safeStorage, never as readable text.
 "use strict";
-const { app, BrowserWindow, dialog, ipcMain, shell, session } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, shell, session, safeStorage } = require("electron");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -14,14 +16,57 @@ let key = null;
 let busy = false;
 let temp = null;
 
-const publicItems = () => items.map(({ id, path: p, sealed, size, older, trashedAt }) => ({ id, path: p, sealed, size, older, trashedAt }));
+
+const publicItemsWith = () => items.map(({ id, path: p, sealed, size, older, trashedAt, hidden }) => ({ id, path: p, sealed, size, older, trashedAt, hidden }));
 
 async function load(folder) {
-  const found = await core.scan(folder);
+  const found = await core.scan(folder, key);
   root = folder;
   items = found.items;
-  return { folder, items: publicItems(), record: found.record, unreadable: found.unreadable, key: key ? await core.checkKey(root, items, key) : "missing" };
+  return { folder, items: publicItemsWith(), record: found.record, recordState: found.recordState, nameless: found.nameless, unreadable: found.unreadable, key: key ? await core.checkKey(root, items, key) : "missing" };
 }
+
+// Where a remembered key lives: encrypted by the computer's key store, in this app's own settings folder.
+const keyFile = () => path.join(app.getPath("userData"), "recovery-key.bin");
+function canRemember() {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return false;
+    // On Linux without a keyring Electron falls back to a fixed password, which protects nothing: refused.
+    return process.platform !== "linux" || safeStorage.getSelectedStorageBackend() !== "basic_text";
+  } catch {
+    return false;
+  }
+}
+function forget() {
+  fs.rmSync(keyFile(), { force: true });
+}
+function remember() {
+  if (!key || !canRemember()) return false;
+  fs.mkdirSync(path.dirname(keyFile()), { recursive: true });
+  fs.writeFileSync(keyFile(), safeStorage.encryptString(key.toString("hex")), { mode: 0o600 });
+  return true;
+}
+function recall() {
+  try {
+    if (!canRemember() || !fs.existsSync(keyFile())) return false;
+    const parsed = core.parseKey(safeStorage.decryptString(fs.readFileSync(keyFile())));
+    if (parsed) key = parsed;
+    return !!parsed;
+  } catch {
+    return false;
+  }
+}
+
+ipcMain.handle("remember", (_event, on) => {
+  if (on) return remember();
+  forget();
+  return false;
+});
+ipcMain.handle("forget-key", () => {
+  forget();
+  key = null;
+  return root ? load(root) : null;
+});
 
 ipcMain.handle("choose-drive", async () => {
   const picked = await dialog.showOpenDialog(win, { title: "Choose the backup folder on the drive", properties: ["openDirectory"] });
@@ -36,7 +81,10 @@ ipcMain.handle("set-key", async (_event, text) => {
     return "short";
   }
   key = parsed;
-  return root ? core.checkKey(root, items, key) : "unchecked";
+  if (!root) return "unchecked";
+  // Looked at again with the key: hidden names and an encrypted record can now be read.
+  const drive = await load(root);
+  return { state: drive.key, drive };
 });
 
 ipcMain.handle("save", async (_event, ids) => {
@@ -72,10 +120,11 @@ ipcMain.handle("open", async (_event, id) => {
 });
 
 ipcMain.handle("initial", async () => {
+  const remembered = recall();
   if (process.env.FLASHKEEP_KEY) key = core.parseKey(process.env.FLASHKEEP_KEY);
   const at = process.argv.indexOf("--drive");
   const folder = at > 0 ? process.argv[at + 1] : null;
-  return folder && fs.existsSync(folder) ? load(folder) : null;
+  return { canRemember: canRemember(), remembered, hasKey: !!key, drive: folder && fs.existsSync(folder) ? await load(folder) : null };
 });
 
 function createWindow() {

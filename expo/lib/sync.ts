@@ -67,7 +67,10 @@ export type Manifest = Record<string, Entry>;
 export interface Drive {
   readText(path: string): Promise<string | null>;
   writeText(path: string, text: string): Promise<void>;
-  copyIn(localUri: string, path: string, sealed?: boolean): Promise<void>;
+  /** `wrap` is what an encrypted copy says about itself inside the encryption, and whether its size is rounded up. */
+  copyIn(localUri: string, path: string, sealed?: boolean, wrap?: Wrap): Promise<void>;
+  /** What an encrypted copy on the drive says about itself. Null when it says nothing or can't be opened. */
+  aboutOf?(path: string): Promise<{ path?: string; at?: number } | null>;
   move(from: string, to: string): Promise<void>;
   remove(path: string): Promise<void>;
   /** False when the phone's copy cannot be read right now (a photo that will not download, a deleted file). */
@@ -92,11 +95,24 @@ export type Step = "new" | "changed" | "same";
 
 /** A deleted file stays in a drive's trash at least this long before it can be deleted for good. */
 export const TRASH_DAYS = 90;
+/** The lengths the person can choose between. */
+export const TRASH_CHOICES = [30, 60, 90];
 const DAY = 86400000;
 
+/** What the person chose to keep out of sight of anyone holding a drive. Only encrypted files can be hidden. */
+export type Hide = { names?: boolean; sizes?: boolean; dates?: boolean };
+export const hidesAny = (hide: Hide | undefined) => !!hide && (!!hide.names || !!hide.sizes || !!hide.dates);
+export type Wrap = { path: string; at: number; pad?: boolean };
+
+/** Files whose names are hidden sit here under meaningless names; the record, and each file itself, says what they are. */
+export const HIDDEN_DIR = "_data";
+export const isHiddenPath = (path: string) => path.startsWith(`${HIDDEN_DIR}/`);
+// Not a secret, only a name that says nothing and is not in use.
+const randomId = () => Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+
 /** The date is the one the drive recorded, so every phone that uses the drive gets the same answer. */
-export const purgeableAt = (entry: Pick<Entry, "trashedAt">) => (entry.trashedAt ?? Infinity) + TRASH_DAYS * DAY;
-export const canPurge = (entry: Pick<Entry, "trashedAt">, now: number) => now >= purgeableAt(entry);
+export const purgeableAt = (entry: Pick<Entry, "trashedAt">, days = TRASH_DAYS) => (entry.trashedAt ?? Infinity) + days * DAY;
+export const canPurge = (entry: Pick<Entry, "trashedAt">, now: number, days = TRASH_DAYS) => now >= purgeableAt(entry, days);
 
 /** Whether a file deleted on a phone at `at` still has to go into this drive's trash. A copy written or put back since stays. */
 export function dueForTrash(entry: Entry | undefined, at: number): boolean {
@@ -129,6 +145,8 @@ export const SEALED_SUFFIX = ".flashkeep";
 /** The ending used before the app was renamed. Never written any more, always still read. */
 export const OLD_SEALED_SUFFIX = ".baykeep";
 const SEALED_SUFFIXES = [SEALED_SUFFIX, OLD_SEALED_SUFFIX];
+
+export const hiddenPath = (id: string) => `${HIDDEN_DIR}/${id.slice(0, 2)}/${id}${SEALED_SUFFIX}`;
 
 export function diskName(file: Pick<VaultFile, "name" | "path" | "sealed">): string {
   return file.sealed ? `${filePath(file)}${SEALED_SUFFIX}` : filePath(file);
@@ -246,6 +264,8 @@ export type SyncResult = {
   moved: Record<string, string>;
   /** Paths the phone still holds that sit in the drive's trash, left untouched until the person chooses. */
   asked: string[];
+  /** Files deleted for good because their time in the trash was up and the person chose automatic deleting. */
+  purged: number;
 };
 
 /** New files are recorded in batches; a changed file is recorded at once, because its old copy has just moved. */
@@ -254,10 +274,12 @@ const SAVE_EVERY = 25;
 export async function syncToDrive(
   files: readonly VaultFile[],
   drive: Drive,
-  options: { keep?: number; now?: () => number; onFile?: (file: VaultFile, step: Step) => void; onLook?: (file: VaultFile) => void; deleted?: Readonly<Record<string, number>>; untrash?: ReadonlySet<string> | "all" } = {},
+  options: { keep?: number; now?: () => number; onFile?: (file: VaultFile, step: Step) => void; onLook?: (file: VaultFile) => void; deleted?: Readonly<Record<string, number>>; untrash?: ReadonlySet<string> | "all"; hide?: Hide; newId?: () => string; purgeAfterDays?: number } = {},
 ): Promise<SyncResult> {
   const keep = options.keep ?? DEFAULT_KEEP;
   const now = options.now ?? Date.now;
+  const hide = options.hide ?? {};
+  const newId = options.newId ?? randomId;
   const manifest = parseManifest(await drive.readText(MANIFEST_PATH));
   const steps: Record<string, Step> = {};
   const missing: string[] = [];
@@ -280,6 +302,7 @@ export async function syncToDrive(
 
   // Files deleted on the phone go into the trash: nothing on the drive is moved or removed, only dated.
   let trashed = 0;
+  let purged = 0;
   const held = new Set(files.map(filePath));
   for (const [path, at] of Object.entries(options.deleted ?? {})) {
     const entry = manifest[path];
@@ -368,16 +391,22 @@ export async function syncToDrive(
           }
         }
       }
-      const path = diskName(file);
+      // With names hidden an encrypted copy goes under a meaningless name; the record and the copy itself say what it is.
+      const path = file.sealed && hide.names ? hiddenPath(newId()) : diskName(file);
       const known = entry && !entry.missing ? (entry.path ?? key) : undefined;
       // A file already sitting where this one goes, that the record does not account for, is never written over.
-      let stray = known !== path && !!drive.exists && (await drive.exists(path));
-      // An encrypted copy written before the app was renamed sits under the old ending.
+      // An encrypted copy may sit under its own name, or under the ending used before the app was renamed.
+      let stray = false;
       let strayAt = path;
-      const before = `${key}${OLD_SEALED_SUFFIX}`;
-      if (!stray && !known && file.sealed && !!drive.exists && (await drive.exists(before))) {
-        stray = true;
-        strayAt = before;
+      if (drive.exists) {
+        const spots = known ? (known !== path ? [path] : []) : [...new Set([path, ...(file.sealed ? [diskName(file), `${key}${OLD_SEALED_SUFFIX}`] : [])])];
+        for (const spot of spots) {
+          if (await drive.exists(spot)) {
+            stray = true;
+            strayAt = spot;
+            break;
+          }
+        }
       }
       if (stray && !known && drive.fingerprint && drive.contentOf) {
         options.onLook?.(file);
@@ -399,7 +428,8 @@ export async function syncToDrive(
       let versions = entry?.versions ?? [];
       if (known) {
         // The copy on the drive becomes an older version before the new data replaces it.
-        const older = versionPath(known, entry!.syncedAt);
+        // With dates hidden, the older copy of a hidden file gets a name that says nothing; its date is inside it.
+        const older = hide.dates && isHiddenPath(known) ? `${VERSIONS_DIR}/${known}/${newId()}${SEALED_SUFFIX}` : versionPath(known, entry!.syncedAt);
         await drive.move(known, older);
         versions = [{ savedAt: entry!.syncedAt, hash: entry!.hash, size: entry!.size, path: older }, ...versions];
       }
@@ -412,12 +442,24 @@ export async function syncToDrive(
       }
       for (const old of versions.slice(keep)) await drive.remove(old.path);
       versions = versions.slice(0, keep);
-      await drive.copyIn(file.uri, path, file.sealed);
+      await drive.copyIn(file.uri, path, file.sealed, file.sealed ? { path: key, at: now(), pad: !!hide.sizes } : undefined);
       bytes += file.size;
       manifest[key] = { hash: file.hash, size: file.size, syncedAt: now(), versions, sealed: !!file.sealed, path, ...(content ? { content } : {}) };
       if (content) byContent.set(content, key);
       unsaved++;
       if (known || stray || unsaved >= SAVE_EVERY) await save();
+    }
+    // Automatic deleting: what has been in this drive's trash long enough, by the drive's own date, goes for good.
+    // A file this phone still holds is never taken this way: it waits for the person's choice.
+    if (options.purgeAfterDays) {
+      for (const [path, entry] of Object.entries(manifest)) {
+        if (!entry.trashedAt || held.has(path) || !canPurge(entry, now(), options.purgeAfterDays)) continue;
+        for (const v of entry.versions) await drive.remove(v.path);
+        await drive.remove(entry.path ?? path);
+        delete manifest[path];
+        purged++;
+        unsaved++;
+      }
     }
   } catch (error) {
     // An unplugged cable: record what did get written before giving up.
@@ -425,14 +467,15 @@ export async function syncToDrive(
     throw error;
   }
   if (unsaved > 0) await save();
-  return { manifest, steps, bytes, missing, trashed, moved, asked };
+  return { manifest, steps, bytes, missing, trashed, moved, asked, purged };
 }
 
 /** Adds older copies found on the drive to the record in place. Returns how many; a drive that can't be listed adds none. */
 async function relist(drive: Drive, manifest: Manifest): Promise<number> {
   if (!drive.listVersions) return 0;
   try {
-    const found = adoptVersions(manifest, await drive.listVersions());
+    const listed = await drive.listVersions();
+    const found = adoptVersions(manifest, listed, await aboutsFor(drive, manifest, listed));
     if (found.adopted > 0) Object.assign(manifest, found.manifest);
     return found.adopted;
   } catch {
@@ -455,7 +498,7 @@ export async function putBack(drive: Drive, paths: readonly string[], now = Date
  * Deletes files in a drive's trash for good, older copies included. One that has been there less than 90 days,
  * by the date the drive itself holds, is refused and left alone.
  */
-export async function purgeTrash(drive: Drive, paths: readonly string[], now = Date.now()): Promise<{ manifest: Manifest; removed: number; refused: number }> {
+export async function purgeTrash(drive: Drive, paths: readonly string[], now = Date.now(), days = TRASH_DAYS): Promise<{ manifest: Manifest; removed: number; refused: number }> {
   const manifest = parseManifest(await drive.readText(MANIFEST_PATH));
   let removed = 0;
   let refused = 0;
@@ -465,7 +508,7 @@ export async function purgeTrash(drive: Drive, paths: readonly string[], now = D
     for (const path of paths) {
       const entry = manifest[path];
       if (!entry) continue;
-      if (!canPurge(entry, now)) {
+      if (!canPurge(entry, now, days)) {
         refused++;
         continue;
       }
@@ -515,37 +558,76 @@ const STAMP = /^(\d{4})-(\d\d)-(\d\d) (\d\d)\.(\d\d)\.(\d\d) /;
  * An encrypted file the record does not know is listed too, since only the app can open it; readable files that are not
  * in the record are left alone, because they may not be the app's.
  */
-export function adoptVersions(manifest: Manifest, found: readonly { path: string; size: number; at?: number }[]): { manifest: Manifest; adopted: number } {
+export function adoptVersions(
+  manifest: Manifest,
+  found: readonly { path: string; size: number; at?: number }[],
+  abouts: Readonly<Record<string, { path?: string; at?: number }>> = {},
+): { manifest: Manifest; adopted: number } {
   const out: Manifest = { ...manifest };
   let adopted = 0;
+  // What the record already accounts for, by where it sits on the drive.
+  const byDisk = new Map<string, string>();
+  const listed = new Set<string>();
+  for (const [key, entry] of Object.entries(out)) {
+    byDisk.set(entry.path ?? key, key);
+    for (const v of entry.versions) listed.add(v.path);
+  }
   for (const { path, size, at } of found) {
-    if (path.startsWith(`${VERSIONS_DIR}/`) || !isSealedPath(path)) continue;
-    const key = unsealedPath(path);
+    if (path.startsWith(`${VERSIONS_DIR}/`) || !isSealedPath(path) || byDisk.has(path)) continue;
+    // A copy under a hidden name says inside itself what it is.
+    const key = abouts[path]?.path ?? unsealedPath(path);
     if (out[key]) continue;
-    out[key] = { hash: "", size, syncedAt: at ?? 0, versions: [], sealed: true, path };
+    out[key] = { hash: "", size, syncedAt: abouts[path]?.at ?? at ?? 0, versions: [], sealed: true, path };
+    byDisk.set(path, key);
     adopted++;
   }
   for (const { path, size } of found) {
-    if (!path.startsWith(`${VERSIONS_DIR}/`)) continue;
+    if (!path.startsWith(`${VERSIONS_DIR}/`) || listed.has(path)) continue;
     const rest = path.slice(VERSIONS_DIR.length + 1);
     const cut = rest.lastIndexOf("/");
     const stamp = cut > 0 ? STAMP.exec(rest.slice(cut + 1)) : null;
-    if (!stamp) continue;
+    const about = abouts[path];
+    // An older copy is dated by its name, or, when dates are hidden, by what it says inside itself.
+    if (cut <= 0 || (!stamp && !(about?.path && about.at))) continue;
     const disk = rest.slice(0, cut);
-    const key = unsealedPath(disk);
+    const key = about?.path ?? byDisk.get(disk) ?? unsealedPath(disk);
     const entry: Entry = out[key] ?? { hash: "", size: 0, syncedAt: 0, versions: [], sealed: isSealedPath(disk), path: disk, missing: true };
     if (entry.versions.some((v) => v.path === path)) continue;
-    const [y, mo, d, h, mi, s] = stamp.slice(1).map(Number);
-    const version: Version = { savedAt: new Date(y, mo - 1, d, h, mi, s).getTime(), hash: "", size, path };
+    let savedAt = about?.at ?? 0;
+    if (stamp) {
+      const [y, mo, d, h, mi, s] = stamp.slice(1).map(Number);
+      savedAt = new Date(y, mo - 1, d, h, mi, s).getTime();
+    }
+    const version: Version = { savedAt, hash: "", size, path };
     out[key] = { ...entry, versions: [...entry.versions, version].sort((a, b) => b.savedAt - a.savedAt) };
     adopted++;
   }
   return { manifest: out, adopted };
 }
 
+/** Asks each hidden copy the record does not account for what it is. Only those are opened, so a normal backup opens none. */
+export async function aboutsFor(drive: Drive, manifest: Manifest, found: readonly { path: string }[]): Promise<Record<string, { path?: string; at?: number }>> {
+  const out: Record<string, { path?: string; at?: number }> = {};
+  if (!drive.aboutOf) return out;
+  const known = new Set<string>();
+  for (const [key, entry] of Object.entries(manifest)) {
+    known.add(entry.path ?? key);
+    for (const v of entry.versions) known.add(v.path);
+  }
+  for (const { path } of found) {
+    if (known.has(path) || !isSealedPath(path)) continue;
+    if (!isHiddenPath(path) && !path.startsWith(`${VERSIONS_DIR}/${HIDDEN_DIR}/`)) continue;
+    const about = await drive.aboutOf(path).catch(() => null);
+    if (about) out[path] = about;
+  }
+  return out;
+}
+
 /** A drive that lives in memory: the practice drive, and the tests. */
-export function memoryDrive(seed?: Manifest, delayMs = 0): Drive & { files: Map<string, string> } {
+export function memoryDrive(seed?: Manifest, delayMs = 0): Drive & { files: Map<string, string>; wraps: Map<string, Wrap> } {
   const files = new Map<string, string>();
+  // What each encrypted copy says about itself; it travels with the copy when it is moved.
+  const wraps = new Map<string, Wrap>();
   if (seed) {
     files.set(MANIFEST_PATH, JSON.stringify(seed));
     for (const [name, entry] of Object.entries(seed)) {
@@ -556,17 +638,24 @@ export function memoryDrive(seed?: Manifest, delayMs = 0): Drive & { files: Map<
   const wait = () => (delayMs ? new Promise<void>((r) => setTimeout(r, delayMs)) : Promise.resolve());
   return {
     files,
+    wraps,
+    aboutOf: async (path) => wraps.get(path) ?? null,
     readText: async (path) => files.get(path) ?? null,
     writeText: async (path, text) => void files.set(path, text),
-    copyIn: async (localUri, path) => {
+    copyIn: async (localUri, path, _sealed, wrap) => {
       await wait();
       files.set(path, localUri);
+      if (wrap) wraps.set(path, wrap);
+      else wraps.delete(path);
     },
     move: async (from, to) => {
       const content = files.get(from);
       if (content === undefined) return;
       files.delete(from);
       files.set(to, content);
+      const wrap = wraps.get(from);
+      wraps.delete(from);
+      if (wrap) wraps.set(to, wrap);
     },
     remove: async (path) => void files.delete(path),
     exists: async (path) => files.has(path),
