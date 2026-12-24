@@ -30,7 +30,6 @@ import {
   pickTarget,
   planFile,
   syncToDrive,
-  versionPath,
   type Drive,
   type Manifest,
   type Step,
@@ -78,7 +77,7 @@ export type State = {
   trashDays?: number;
   /** True when a backup deletes for good what has been in the drive's trash that long; otherwise only the person does. */
   trashAuto?: boolean;
-  /** True while the app still shows its example files and drive. */
+  /** Only true in data saved by early builds, which opened with example files and drives; those are dropped when the app starts. */
   example: boolean;
   sync: { name: string; done: number; total: number; checking?: boolean } | null;
   lastRun: Run | null;
@@ -87,69 +86,13 @@ export type State = {
 const KEY = "flashkeep/v1";
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
-function examples(): Pick<State, "files" | "drives" | "log"> {
-  const now = Date.now();
-  const H = 3600000;
-  const D = 24 * H;
-  const f = (name: string, kind: VaultFile["kind"], size: number, hash: string, ago: number): VaultFile => ({
-    id: `ex-${name}`, name, kind, size, hash, uri: "", addedAt: now - ago, updatedAt: now - ago,
-  });
-  const files = [
-    f("Mariama graduation.mov", "photo", 212_400_000, "a91f", 40 * 60000),
-    f("IMG_4830.HEIC", "photo", 3_100_000, "c07b", 55 * 60000),
-    f("Lease agreement 2026.pdf", "file", 418_000, "5e2d", 2 * H),
-    f("Household budget.xlsx", "file", 86_000, "77a0", 2 * D),
-    f("IMG_4822.HEIC", "photo", 2_900_000, "19cd", 3 * D),
-    f("IMG_4821.HEIC", "photo", 3_200_000, "b3e4", 3 * D),
-    f("Tax return 2025.pdf", "file", 1_100_000, "d410", 9 * D),
-    f("Passport scan.pdf", "file", 640_000, "08fa", 16 * D),
-    f("Fouta trip notes.docx", "file", 52_000, "6c31", 23 * D),
-  ];
-  const versions = (name: string, times: number[], size: number) =>
-    times.map((ago, i) => ({ savedAt: now - ago, hash: `old${i}`, size: size - i * 900, path: versionPath(name, now - ago) }));
-  const manifest: Manifest = {
-    "Lease agreement 2026.pdf": { hash: "old-lease", size: 402_000, syncedAt: now - 6 * D, versions: versions("Lease agreement 2026.pdf", [12 * D], 398_000) },
-    "Household budget.xlsx": { hash: "77a0", size: 86_000, syncedAt: now - 2 * D, versions: versions("Household budget.xlsx", [6 * D, 12 * D, 19 * D, 27 * D], 84_000) },
-    "IMG_4822.HEIC": { hash: "19cd", size: 2_900_000, syncedAt: now - 2 * D, versions: [] },
-    "IMG_4821.HEIC": { hash: "b3e4", size: 3_200_000, syncedAt: now - 2 * D, versions: [] },
-    "Tax return 2025.pdf": { hash: "d410", size: 1_100_000, syncedAt: now - 6 * D, versions: [] },
-    "Passport scan.pdf": { hash: "08fa", size: 640_000, syncedAt: now - 12 * D, versions: [] },
-    "Fouta trip notes.docx": { hash: "6c31", size: 52_000, syncedAt: now - 19 * D, versions: [] },
-  };
-  // Two files in the trash: one past its 90 days, one not.
-  manifest["Old phone bill.pdf"] = { hash: "t1", size: 210_000, syncedAt: now - 200 * D, versions: versions("Old phone bill.pdf", [230 * D], 205_000), trashedAt: now - 120 * D };
-  // Deleted from another phone while this one still holds it.
-  manifest["Fouta trip notes.docx"].trashedAt = now - 1 * D;
-  manifest["IMG_4701.HEIC"] = { hash: "t2", size: 2_700_000, syncedAt: now - 40 * D, versions: [], trashedAt: now - 12 * D };
-  // One file another phone added, which this phone does not hold.
-  manifest["Car insurance 2026.pdf"] = { hash: "p2", size: 330_000, syncedAt: now - 3 * D, versions: [] };
-  for (const [name, entry] of Object.entries(manifest)) {
-    entry.sealed = true;
-    entry.path = `${name}.flashkeep`;
-  }
-  // The hard drive was last plugged in a week ago, so it is a few files behind.
-  const { "IMG_4822.HEIC": _a, "IMG_4821.HEIC": _b, ...older } = manifest;
-  return {
-    files,
-    drives: [
-      { id: "ex-drive-a", name: "Flash drive A", kind: "practice", uri: "", manifest, lastSyncAt: now - 2 * D },
-      { id: "ex-drive-b", name: "Flash drive B", kind: "practice", uri: "", manifest, lastSyncAt: now - 2 * D },
-      { id: "ex-drive-c", name: "Hard drive", kind: "practice", uri: "", manifest: older, lastSyncAt: now - 6 * D },
-    ],
-    log: [
-      { at: now - 2 * D, written: 2, updated: 1, skipped: 4 },
-      { at: now - 6 * D, written: 1, updated: 1, skipped: 3 },
-      { at: now - 12 * D, written: 1, updated: 1, skipped: 2 },
-      { at: now - 19 * D, written: 2, updated: 0, skipped: 1 },
-    ],
-  };
-}
-
 let state: State = {
-  ...examples(),
+  files: [],
+  drives: [],
+  log: [],
   keep: DEFAULT_KEEP,
   encrypt: true,
-  example: true,
+  example: false,
   sync: null,
   lastRun: null,
 };
@@ -173,6 +116,8 @@ function set(patch: Partial<State>) {
 AsyncStorage.getItem(KEY)
   .then((raw) => {
     if (raw) state = { ...state, ...JSON.parse(raw), sync: null, lastRun: null };
+    // The app starts empty: examples saved by an early build are dropped.
+    if (state.example) state = { ...state, ...dropExamples() };
     setToastHold(state.toastSeconds);
     device.setRecordSealed(state.encrypt && hidesAny(state.hide));
     // Drives added before nicknames existed: a long id as a name becomes "Drive 1", and the id is kept as the folder's name.
@@ -261,10 +206,6 @@ export function trashWaiting(s: Pick<State, "files" | "deleted">, drive: DriveLi
 
 function dropExamples(): Partial<State> {
   return state.example ? { files: [], drives: [], log: [], example: false, lastRun: null, selected: undefined, plain: [], deleted: {} } : {};
-}
-
-export function clearExamples() {
-  set(dropExamples());
 }
 
 export async function addPicked(picked: device.Picked[]) {

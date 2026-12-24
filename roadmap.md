@@ -32,3 +32,5 @@
 - [x] Tower-drive icon on the phone app, computer app and README; both apps themed to its amber and graphite (Quick view checked; the computer window and the iPhone button text not seen)
 - [x] Setting for how many older versions to keep per file, 0 to 10 (tests and Quick view)
 - [ ] Before a public release: choose a licence and add a LICENSE file; decide the app's public package id
+- [x] Drives screen tidied: settings are rows that show their current value and open in place (Quick view only)
+- [x] The app opens empty: no example files or drives

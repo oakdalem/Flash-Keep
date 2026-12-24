@@ -18,7 +18,7 @@ import { plural, when } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
 import { askWhere, deletedMessage } from "@/lib/ask";
-import { addFolder, addLibrary, addPicked, behind, chooseDrive, clearExamples, driveOnline, refreshLibrary, deleteFiles, photosAmong, runSummary, runSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, driveOnly, deletedElsewhere, useStore } from "@/lib/store";
+import { addFolder, addLibrary, addPicked, behind, chooseDrive, driveOnline, refreshLibrary, deleteFiles, photosAmong, runSummary, runSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, driveOnly, deletedElsewhere, useStore } from "@/lib/store";
 import { filePath, formatBytes, isPlain, type Step, type VaultFile } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, radius, space, useThemeColors } from "@/lib/theme";
@@ -314,14 +314,6 @@ export default function VaultScreen() {
         ListHeaderComponent={
           <View className="px-margin pt-stack" style={{ paddingBottom: space.item }}>
             <Enclosure bays={bays} busy={!!s.sync} headline={headline} detail={detail} onSelect={selectDrive} />
-            {s.example ? (
-              <View className="flex-row items-center justify-between pt-inset">
-                <Text className="flex-1 text-muted-foreground" style={{ fontSize: 15 }}>
-                  Example files and drives
-                </Text>
-                <Quiet label="Clear" onPress={clearExamples} />
-              </View>
-            ) : null}
             {s.files.length > 0 ? (
               <Input
                 className="mt-inset"

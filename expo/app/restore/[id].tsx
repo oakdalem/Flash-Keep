@@ -53,7 +53,7 @@ export default function RestoreScreen() {
       </View>
     );
   }
-  const blocked = drive.kind !== "folder" ? "This is an example drive, so there is nothing to save from it." : !driveOnline(drive) ? "Plug the drive in to restore from it." : null;
+  const blocked = drive.kind !== "folder" ? "This is a practice drive, so there is nothing to save from it." : !driveOnline(drive) ? "Plug the drive in to restore from it." : null;
 
   async function run() {
     if (progress || chosen.length === 0) return;

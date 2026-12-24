@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -12,7 +12,7 @@ import { useToast } from "@/components/ui/Toast";
 import { encryptionAvailable, folderAccessKept, foldersAvailable, importKey, recoveryKey, WrongPlace } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
-import { behind, chooseDrive, clearExamples, driveOnline, dropPlainRule, removeDrive, runDrive, runSummary, setEncrypt, setHide, setKeep, setToastSeconds, setTrashAuto, setTrashDays, trashDaysOf, useStore } from "@/lib/store";
+import { behind, chooseDrive, driveOnline, dropPlainRule, removeDrive, runDrive, runSummary, setEncrypt, setHide, setKeep, setToastSeconds, setTrashAuto, setTrashDays, trashDaysOf, useStore } from "@/lib/store";
 import { MAX_KEEP, TRASH_CHOICES, keepOf } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, space, useThemeColors } from "@/lib/theme";
@@ -23,6 +23,31 @@ function Heading({ children }: { children: string }) {
     <Text accessibilityRole="header" className="pb-item pt-group text-foreground" style={{ fontSize: 22, lineHeight: 28, fontWeight: "600", letterSpacing: -0.3 }}>
       {children}
     </Text>
+  );
+}
+
+/** One setting group: a row naming it and what it is set to now, which opens in place. */
+function Section({ title, summary, first, children }: { title: string; summary: string; first?: boolean; children: ReactNode }) {
+  const c = useThemeColors();
+  const [open, setOpen] = useState(false);
+  return (
+    <View>
+      {first ? null : <View style={{ height: hairline, backgroundColor: c.border }} />}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${title}, ${summary}`}
+        onPress={() => setOpen(!open)}
+        className="min-h-[60px] flex-row items-center gap-stack py-stack active:opacity-60"
+      >
+        <View className="flex-1 gap-[2px]">
+          <Text className="text-foreground" style={{ fontSize: 17, lineHeight: 22, fontWeight: open ? "600" : "400" }}>{title}</Text>
+          {open ? null : <Text className="text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>{summary}</Text>}
+        </View>
+        <SymbolView {...symbolProps(open ? "chevron.up" : "chevron.down")} size={16} tintColor={c.mutedForeground} />
+      </Pressable>
+      {open ? <View className="gap-item pb-inset">{children}</View> : null}
+    </View>
   );
 }
 
@@ -68,6 +93,11 @@ export default function DrivesScreen() {
   }
 
   const line = <View style={{ height: hairline, backgroundColor: c.border }} />;
+  const small = { fontSize: 15, lineHeight: 20 };
+  const days = trashDaysOf(s);
+  const plainCount = (s.plain ?? []).length;
+  const toastSeconds = s.toastSeconds ?? DEFAULT_TOAST_SECONDS;
+  const hidden = [s.hide?.names ? "Names" : "", s.hide?.sizes ? "Sizes" : "", s.hide?.dates ? "Dates" : ""].filter(Boolean);
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
@@ -78,7 +108,7 @@ export default function DrivesScreen() {
       contentContainerStyle={{ ...readable, paddingHorizontal: space.margin, paddingBottom: insets.bottom + space.group }}
     >
       <Text className="pt-stack text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
-        A backup goes to one drive at a time: the one you choose on the first screen. Each drive holds its own full copy and only receives what is new or changed since it was last plugged in.
+        Each drive holds its own full copy. A backup goes to the one you choose on the first screen.
       </Text>
 
       <View className="pt-inset">
@@ -133,123 +163,68 @@ export default function DrivesScreen() {
             </Text>
           ) : null}
         </View>
-        {s.example ? (
-          <View className="flex-row items-center justify-between pt-inset">
-            <Text className="flex-1 text-muted-foreground" style={{ fontSize: 15 }}>These drives are examples</Text>
-            <Quiet label="Clear" onPress={clearExamples} />
-          </View>
-        ) : null}
       </View>
 
-      <Heading>File history</Heading>
-      <Stepper
-        label="Older versions kept"
-        detail={`When a file changes, its earlier version stays on the drive. Choose 0 to ${MAX_KEEP} per file. A lower number takes effect for a file the next time it changes.`}
-        value={keepOf(s.keep)}
-        min={0}
-        max={MAX_KEEP}
-        onChange={setKeep}
-      />
+      <Heading>Settings</Heading>
+      <Section first title="Older versions" summary={keepOf(s.keep) === 0 ? "None kept" : `${plural(keepOf(s.keep), "older version")} kept per file`}>
+        <Stepper
+          label="Older versions kept"
+          detail={`0 to ${MAX_KEEP} per file. A lower number applies the next time a file changes.`}
+          value={keepOf(s.keep)}
+          min={0}
+          max={MAX_KEEP}
+          onChange={setKeep}
+        />
+      </Section>
 
-      <Heading>Trash</Heading>
-      <View className="gap-stack">
-        <Text className="text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
-          How long a deleted file stays in a drive's trash, counted from the date the drive recorded. Until then it can be put back.
-        </Text>
+      <Section title="Trash" summary={`${days} days, ${s.trashAuto ? "then deleted automatically" : "then deleted by hand"}`}>
+        <Text className="text-muted-foreground" style={small}>How long a deleted file can still be put back.</Text>
         <SegmentedControl
           options={TRASH_CHOICES.map((n) => ({ label: `${n} days`, value: String(n) }))}
-          value={String(trashDaysOf(s))}
+          value={String(days)}
           onChange={(v) => setTrashDays(Number(v))}
         />
         <Toggle
           label="Delete automatically"
-          detail={
-            s.trashAuto
-              ? `A backup deletes for good whatever has been in that drive's trash for ${trashDaysOf(s)} days. This can't be undone.`
-              : `Nothing is deleted for good until you do it yourself on a drive's Trash screen, after ${trashDaysOf(s)} days.`
-          }
+          detail={s.trashAuto ? `Backups delete for good after ${days} days. This can't be undone.` : "Off: you delete for good yourself on a drive's Trash screen."}
           value={!!s.trashAuto}
           onChange={setTrashAuto}
         />
-      </View>
+      </Section>
 
-      <Heading>Messages</Heading>
-      <View className="gap-stack">
-        <Text className="text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
-          How long a message stays at the bottom of the screen. You can always close it with the X or swipe it down.
-        </Text>
-        <SegmentedControl
-          options={TOAST_SECONDS.map((n) => ({ label: n === 0 ? "Stay" : `${n} s`, value: String(n) }))}
-          value={String(s.toastSeconds ?? DEFAULT_TOAST_SECONDS)}
-          onChange={(v) => setToastSeconds(Number(v))}
+      <Section title="Encryption" summary={!s.encrypt ? "Off" : plainCount ? `On, ${plural(plainCount, "item")} left unencrypted` : "On"}>
+        <Toggle
+          label="Encrypt backups"
+          detail={encryptionAvailable ? "Files on your drives open only with your key." : "Not available in this version of the app yet."}
+          value={s.encrypt}
+          onChange={(on) => {
+            setEncrypt(on);
+            if (!on) setKey(null);
+          }}
         />
-        {(s.toastSeconds ?? DEFAULT_TOAST_SECONDS) === 0 ? (
-          <Text className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>Messages stay until you close them.</Text>
-        ) : null}
-      </View>
-
-      <Heading>Encryption</Heading>
-      <Toggle
-        label="Encrypt backups"
-        detail={encryptionAvailable ? "Files on your drives can only be opened with this phone's key." : "Not available in this version of the app yet."}
-        value={s.encrypt}
-        onChange={(on) => {
-          setEncrypt(on);
-          if (!on) setKey(null);
-        }}
-      />
-      {s.encrypt ? (
-        <View className="gap-stack pt-inset">
-          <Text className="text-foreground" style={{ fontSize: 17, lineHeight: 22 }}>Hide on the drives</Text>
-          <Text className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>
-            Encryption locks what is inside a file. These also keep the rest from anyone holding a drive. They apply to files backed up from now on; files already on a drive stay as they are until they change. Update the app on every phone that uses your drives before switching one on, and keep the computer app up to date too.
-          </Text>
-          <Toggle
-            label="File names"
-            detail="Encrypted files sit on the drive under meaningless names in a folder called _data. Only the app, with your key, shows what they are."
-            value={!!s.hide?.names}
-            onChange={(on) => setHide({ names: on })}
-          />
-          <Toggle
-            label="File sizes"
-            detail="Each encrypted copy is filled out to a rounded size, so its size says little. Uses up to 12% more space."
-            value={!!s.hide?.sizes}
-            onChange={(on) => setHide({ sizes: on })}
-          />
-          <Toggle
-            label="Dates"
-            detail="The drive's list of backup and trash dates is encrypted, and older copies of hidden-name files carry no date in their name. The drive itself still shows when each file was written to it."
-            value={!!s.hide?.dates}
-            onChange={(on) => setHide({ dates: on })}
-          />
-          {s.hide?.names || s.hide?.sizes || s.hide?.dates ? (
-            <Text className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>
-              The drive's list of what it holds is now encrypted too, and stays encrypted on a drive even if you switch these off later.
+        {s.encrypt ? (
+          <View>
+            <Text className="text-foreground" style={{ fontSize: 17, lineHeight: 22 }}>Left unencrypted</Text>
+            <Text className="pt-inline text-muted-foreground" style={small}>
+              {plainCount === 0
+                ? "Nothing. To leave something readable, tap Select on the first screen, choose it, then “Don't encrypt”."
+                : "Anyone holding the drive can open these. A folder also covers what you add to it later."}
             </Text>
-          ) : null}
-        </View>
-      ) : null}
-      {s.encrypt ? (
-        <View className="pt-inset">
-          <Text className="text-foreground" style={{ fontSize: 17, lineHeight: 22 }}>Left unencrypted</Text>
-          <Text className="pt-inline text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>
-            {(s.plain ?? []).length === 0
-              ? "Nothing. To leave a file or folder readable on your drives, tap Select on the first screen, choose it, then “Don't encrypt”."
-              : "These are written to your drives readable, so anyone holding the drive can open them. A folder also covers what you add to it later."}
-          </Text>
-          {(s.plain ?? []).map((rule, i) => (
-            <View key={rule}>
-              {i > 0 ? line : null}
-              <View className="min-h-[52px] flex-row items-center gap-item">
-                <Text numberOfLines={1} ellipsizeMode="middle" className="flex-1 text-foreground" style={{ fontSize: 15, lineHeight: 20 }}>{rule}</Text>
-                <Quiet label="Encrypt" onPress={() => dropPlainRule(rule)} />
+            {(s.plain ?? []).map((rule, i) => (
+              <View key={rule}>
+                {i > 0 ? line : null}
+                <View className="min-h-[52px] flex-row items-center gap-item">
+                  <Text numberOfLines={1} ellipsizeMode="middle" className="flex-1 text-foreground" style={{ fontSize: 15, lineHeight: 20 }}>{rule}</Text>
+                  <Quiet label="Encrypt" onPress={() => dropPlainRule(rule)} />
+                </View>
               </View>
-            </View>
-          ))}
-        </View>
-      ) : null}
+            ))}
+          </View>
+        ) : null}
+      </Section>
+
       {s.encrypt ? (
-        <View className="pt-inset">
+        <Section title="Recovery key" summary="Show it, or enter one from another phone">
           {key ? (
             <View className="rounded-card bg-card p-inset" style={{ borderWidth: hairline, borderColor: c.border }}>
               <Text selectable className="text-foreground" style={{ fontSize: 17, lineHeight: 26, fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }), fontVariant: ["tabular-nums"] }}>
@@ -261,11 +236,11 @@ export default function DrivesScreen() {
               <Quiet label="Show recovery key" onPress={showKey} />
             </View>
           )}
-          <Text className="pt-stack text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>
-            Write this key down and keep it somewhere safe, away from the drives. Without it, the encrypted copies cannot be opened by anyone. On a new phone, enter it below before adding your drives.
+          <Text className="text-muted-foreground" style={small}>
+            Write it down and keep it away from the drives. Without it nobody can open the encrypted copies. On a new phone, enter it before adding your drives.
           </Text>
           {entering ? (
-            <View className="gap-stack pt-inset">
+            <View className="gap-stack">
               <Input
                 value={typed}
                 onChangeText={setTyped}
@@ -275,7 +250,7 @@ export default function DrivesScreen() {
                 multiline
                 accessibilityLabel="Recovery key"
               />
-              <Text style={{ fontSize: 13, lineHeight: 18, color: c.waiting }}>
+              <Text style={{ ...small, color: c.waiting }}>
                 This replaces this phone's own key. Copies made with the key it has now can only be opened with that one, so write it down first.
               </Text>
               <View className="flex-row gap-stack">
@@ -284,12 +259,52 @@ export default function DrivesScreen() {
               </View>
             </View>
           ) : (
-            <View className="items-start pt-item">
+            <View className="items-start">
               <Quiet label="Enter a key from another phone" onPress={() => setEntering(true)} />
             </View>
           )}
-        </View>
+        </Section>
       ) : null}
+
+      {s.encrypt ? (
+        <Section title="Hide on the drives" summary={hidden.length ? hidden.join(", ") : "Nothing hidden"}>
+          <Text className="text-muted-foreground" style={small}>
+            Applies to files backed up from now on. Update the app on every phone and computer that uses your drives before switching one on.
+          </Text>
+          <Toggle
+            label="File names"
+            detail="Files sit under meaningless names in a folder called _data."
+            value={!!s.hide?.names}
+            onChange={(on) => setHide({ names: on })}
+          />
+          <Toggle
+            label="File sizes"
+            detail="Copies are filled out to a rounded size. Uses up to 12% more space."
+            value={!!s.hide?.sizes}
+            onChange={(on) => setHide({ sizes: on })}
+          />
+          <Toggle
+            label="Dates"
+            detail="Backup and trash dates are encrypted. The drive still shows when each file was written."
+            value={!!s.hide?.dates}
+            onChange={(on) => setHide({ dates: on })}
+          />
+          {hidden.length ? (
+            <Text className="text-muted-foreground" style={small}>
+              The drive's list of what it holds is now encrypted too, and stays encrypted on a drive even if you switch these off later.
+            </Text>
+          ) : null}
+        </Section>
+      ) : null}
+
+      <Section title="Messages" summary={toastSeconds === 0 ? "Stay until closed" : `Stay ${toastSeconds} seconds`}>
+        <Text className="text-muted-foreground" style={small}>How long a message stays at the bottom of the screen. The X always closes it.</Text>
+        <SegmentedControl
+          options={TOAST_SECONDS.map((n) => ({ label: n === 0 ? "Stay" : `${n} s`, value: String(n) }))}
+          value={String(toastSeconds)}
+          onChange={(v) => setToastSeconds(Number(v))}
+        />
+      </Section>
 
       {s.log.length > 0 ? (
         <>
