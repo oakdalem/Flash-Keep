@@ -1,0 +1,12 @@
+{
+  "name": "flashkeep-decrypt",
+  "productName": "Flash Keep Decrypt",
+  "version": "1.0.0",
+  "description": "Opens Flash Keep backup drives on a computer. Reads only; never writes to the drive.",
+  "main": "main.cjs",
+  "private": true,
+  "scripts": {
+    "start": "npx -y electron .",
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Flash Keep Decrypt</title>
+<style>
+  :root {
+    --bg: #16181b; --panel: #1f2226; --line: #33383f; --text: #eceef0; --muted: #9aa3ad;
+    --led: #3ddc84; --led-ink: #0b2a18; --warn: #f0b34a; --bad: #ff7a70; --field: #121416;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #eef0f2; --panel: #ffffff; --line: #d3d8de; --text: #171a1d; --muted: #5d6670; --led: #12804a; --led-ink: #ffffff; --warn: #8a5a00; --bad: #b3261e; --field: #f6f7f8; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; }
+  header { padding: 18px 24px 14px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+  .led { width: 10px; height: 10px; border-radius: 50%; background: var(--line); flex: none; }
+  .led.on { background: var(--led); box-shadow: 0 0 10px var(--led); }
+  h1 { font-size: 15px; letter-spacing: 3px; margin: 0; font-weight: 700; }
+  header p { margin: 0 0 0 auto; color: var(--muted); font-size: 13px; }
+  .steps { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 16px 24px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+  .card h2 { font-size: 13px; margin: 0 0 8px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 1px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  input[type=text], input[type=search] { flex: 1; min-width: 0; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; font: inherit; }
+  #key { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--led); outline-offset: 2px; }
+  button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text); padding: 9px 14px; cursor: pointer; white-space: nowrap; }
+  button:hover { border-color: var(--muted); }
+  button.main { background: var(--led); color: var(--led-ink); border-color: var(--led); font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  .note { margin: 8px 0 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .note.ok { color: var(--led); } .note.warn { color: var(--warn); } .note.bad { color: var(--bad); }
+  .bar { display: flex; gap: 12px; align-items: center; padding: 0 24px 10px; flex-wrap: wrap; }
+  .bar label { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; }
+  .bar .count { margin-left: auto; color: var(--muted); font-size: 13px; }
+  main { flex: 1; overflow: auto; margin: 0 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+  .empty { padding: 48px 24px; text-align: center; color: var(--muted); }
+  .file { display: flex; gap: 12px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--line); }
+  .file:last-child { border-bottom: 0; }
+  .file .name { flex: 1; min-width: 0; }
+  .file .name b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+  .file .name span { display: block; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .tag { font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; color: var(--muted); white-space: nowrap; }
+  .tag.trash { color: var(--warn); border-color: var(--warn); }
+  .size { width: 76px; text-align: right; color: var(--muted); font-size: 13px; flex: none; }
+  .more { padding: 12px; text-align: center; color: var(--muted); font-size: 13px; }
+  footer { padding: 12px 24px 16px; display: flex; gap: 14px; align-items: center; }
+  footer .status { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  footer .status.bad { color: var(--bad); } footer .status.ok { color: var(--led); }
+  input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--led); flex: none; }
+</style>
+</head>
+<body>
+  <header>
+    <span class="led" id="led"></span>
+    <h1>FLASH KEEP DECRYPT</h1>
+    <p>Reads the drive only. Nothing on it is changed, and nothing goes online.</p>
+  </header>
+  <section class="steps">
+    <div class="card">
+      <h2>1. Recovery key</h2>
+      <div class="row"><input id="key" type="text" spellcheck="false" autocomplete="off" aria-label="Recovery key" placeholder="A1B2 C3D4 … (64 letters and digits)"></div>
+      <p class="note" id="keyNote">The key you wrote down from the phone app. It is not saved on this computer.</p>
+    </div>
+    <div class="card">
+      <h2>2. Backup drive</h2>
+      <div class="row"><button id="choose" class="main">Choose the backup folder…</button></div>
+      <p class="note" id="driveNote">Plug the drive in and choose the folder the phone backs up to.</p>
+    </div>
+  </section>
+  <div class="bar">
+    <input id="search" type="search" placeholder="Search files and folders" aria-label="Search" style="flex:1 1 220px;max-width:340px">
+    <label><input type="checkbox" id="showOlder"> Older copies</label>
+    <label><input type="checkbox" id="showTrash" checked> Trash</label>
+    <button id="all">Select all</button>
+    <button id="none">Select none</button>
+    <span class="count" id="count"></span>
+  </div>
+  <main id="list"><div class="empty">Choose the backup folder to see what is on the drive.</div></main>
+  <footer>
+    <div class="status" id="status"></div>
+    <button id="showOut" hidden>Show the folder</button>
+    <button id="save" class="main" disabled>Save readable copies…</button>
+  </footer>
+  <script src="renderer.js"></script>
+</body>
+</html>

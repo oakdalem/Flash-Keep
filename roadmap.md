@@ -18,3 +18,9 @@
 - [x] Messages show their whole text, can be closed, and stay 30 seconds by default with a setting (Quick view only)
 - [x] "Remove here too" asks whether to delete the photo from Photos as well (not yet tried on the iPhone)
 - [x] Android: messages sit above the Back up button and have a close button; drives can be renamed on the drive page
+- [x] New encrypted files end in .flashkeep; old .baykeep files still open (tests only, not yet on a phone)
+- [x] iPhone and Android are one app again: important changes go to both
+- [x] Desktop decrypt-only app in desktop/ (tests, command line and one window run on Linux; Windows and macOS builds not run; never tried on a file from a real phone)
+- [ ] Owner: build the Flatpak on Linux with desktop/build-flatpak.sh (never run) and try the desktop app on a real drive
+- [x] Review the encryption: AES-256-GCM from the system libraries; findings in docs/HANDOFF.md
+- [ ] Waiting on the owner: bind each encrypted piece to its place (new BKP2 format) so a tampered drive is noticed

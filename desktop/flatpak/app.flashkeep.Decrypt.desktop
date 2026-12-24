@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Flash Keep Decrypt
+Comment=Open Flash Keep backup drives and save readable copies
+Exec=flashkeep-decrypt
+Terminal=false
+Categories=Utility;

@@ -6,9 +6,11 @@ Read this first, then `AGENTS.md` (architecture rules) and `roadmap.md` (what is
 
 A personal phone app (Expo, under `expo/`) that backs up files and the whole photo library to plain USB drives plugged into the phone by cable. No backend, no account, no network. The owner uses two phones on the same set of drives.
 
-**Platform, since December 23, 2026: Android, built on Linux.** The owner moved from iPhone and Mac to Android and Linux and asked that no more work go into the iOS version. The iOS code paths stay in place and unchanged (one codebase, the drives are shared), but new work is done and checked for Android only. Do not spend effort on iOS unless the owner asks.
+**Platforms, since December 24, 2026: iPhone and Android, one app.** Both are built from the same code under `expo/`, and the owner asked that every important change or feature reach both. (From December 23 to 24 the owner had paused iOS work after moving to Android and Linux; that pause is over.) Android is the one the owner can try on a real phone, with an APK he builds on Linux; iOS changes are checked by tests and Quick view unless he builds on a Mac. Keep platform differences inside `expo/lib/device.ts` and `expo/lib/words.ts`.
 
-**Name.** The app is called Flash Keep since December 24, 2026 (before that Baykeep). Only what people see changed: the app name, the store listing, the APK file (`~/FlashKeep.apk`). Everything already written to drives and phones keeps the old word and must not be renamed: the `.baykeep` file ending, `_baykeep.json`, the secure-storage name `baykeep.key`, the saved-state name `baykeep/v1`, the package id in `app.json`, and the signing key `~/.baykeep/baykeep.keystore` with its `baykeep` alias and password. Renaming any of them cuts the app off from existing backups, the stored key, or installing over the existing app.
+**Name.** The app is called Flash Keep since December 24, 2026 (before that Baykeep). What changed: the app name, the store listing, the APK file (`~/FlashKeep.apk`), and the ending of NEW encrypted files, `.flashkeep`. Files ending in `.baykeep` are never renamed and are always still read. Everything else keeps the old word and must not be renamed: `_baykeep.json`, the secure-storage name `baykeep.key`, the saved-state name `baykeep/v1`, the package id in `app.json`, and the signing key `~/.baykeep/baykeep.keystore` with its `baykeep` alias and password. Renaming any of them cuts the app off from existing backups, the stored key, or installing over the existing app.
+
+**Desktop.** `desktop/` holds Flash Keep Decrypt, a small computer app that only reads a drive and saves readable copies (no backup). See "The desktop decrypt app" below.
 
 ## What the owner requires
 
@@ -29,7 +31,9 @@ These came from the owner over the project and must keep holding:
 - In-app messages show their whole text, have an X to close them, and stay 30 seconds by default. The Drives screen has a Messages setting: 10, 20, 30 or 60 seconds, or Stay until closed (`lib/toast-hold.ts`, `toastSeconds` in the store). Undo after removing files works for as long as its message is up: the phone copies are only deleted at the next delete, the next backup, or after 10 minutes.
 - Keep `README.md` and this file current: after any major or important change (new feature, changed rule, new screen, new setting, anything about how drives are written), update both in the same change. The owner relies on GitHub and a local copy in case the Lovable account is lost.
 - Times are US 12-hour with AM/PM, month first. Drives show a short nickname; the long folder id is small print.
-- Android must have every capability the iOS version has, and read and write the same drives (same recovery key, trash, older copies).
+- iPhone and Android must have the same capabilities and read and write the same drives (same recovery key, trash, older copies). Any important change or feature goes to both.
+- A decrypt-only desktop app (no backup) for Linux as a Flatpak, Windows as a portable .exe and macOS as an .app, for reading a drive when no phone is at hand or the phone is lost.
+- Encryption must be standard, well known and current, never something home-made. See "Encryption, reviewed" below.
 - The owner builds the APK himself on Linux from GitHub with `expo/build-apk.sh`, and wants every command-line tool to come from Homebrew. No Play Store. (Earlier, on iPhone: no paid Apple Developer membership; built with Xcode and a free Apple Account, redone every 7 days. Never propose TestFlight or the App Store.)
 
 ## Where things live
@@ -43,10 +47,11 @@ These came from the owner over the project and must keep holding:
 | `expo/lib/format.ts`, `expo/lib/ask.ts` | Time and count wording; the "delete from where" prompts. |
 | `expo/lib/words.ts` | Words that differ by platform ("Photos" on iPhone, "the gallery" on Android). Use it instead of writing either name into a screen. |
 | `expo/build-apk.sh` | Builds and signs the Android APK on Linux or macOS. |
+| `desktop/` | Flash Keep Decrypt. `core.cjs` (reading a drive, decrypting; plain Node, tested by `core.test.cjs`), `main.cjs` + `preload.cjs` + `index.html` + `renderer.js` (the Electron window), `cli.cjs` (same job in a terminal), `build.sh`, `build-flatpak.sh`, `flatpak/`. |
 | `expo/lib/toast-hold.ts`, `expo/components/ui/Toast*.tsx` | How long in-app messages stay, and the message itself. |
 | `expo/app/` | Screens: `index` (main list), `drives`, `drive/[id]`, `file/[id]`, `restore/[id]`, `trash/[id]`, `incoming/[id]` (on the drive but not on this phone), `deleted/[id]` (deleted on another phone, still held here). |
 
-Checks, from `expo/`: `bun test`, `tsgo --noEmit`, `tsgo --noEmit -p tsconfig.web.json`, `bun run lint`.
+Checks, from `expo/`: `bun test`, `tsgo --noEmit`, `tsgo --noEmit -p tsconfig.web.json`, `bun run lint`. From `desktop/`: `node --test`.
 
 ## How to work on this app (procedures)
 
@@ -75,7 +80,7 @@ Checks, from `expo/`: `bun test`, `tsgo --noEmit`, `tsgo --noEmit -p tsconfig.we
 
 Requirements read from the installed packages on December 23, 2026: Gradle 9.4.1 (needs Java 17 or newer), compile SDK 37, build tools 37.0.0, NDK 27.1.12297006, minimum Android 8.0 (API 26). The script has not been run on a real Linux machine yet; `expo prebuild --platform android` was run and produced a valid project.
 
-**Installing or refreshing the app on an iPhone (no longer the owner's platform)**
+**Installing or refreshing the app on an iPhone (the owner now uses Android day to day)**
 
 1. On the Mac, pull the latest code (GitHub Desktop: Fetch origin, then Pull origin).
 2. In Terminal: `cd` into the `expo` folder, `bun install`, then `npx expo run:ios --device --configuration Release`, and pick the real phone by its name.
@@ -92,13 +97,37 @@ Requirements read from the installed packages on December 23, 2026: Gradle 9.4.1
 Anything that reads or writes a drive, on any platform, must match this exactly. Changing it breaks drives already in use, so only ever add optional fields.
 
 - **Root**: the folder the owner picked on the drive.
-- **Files**: stored at their own path, folders kept (`Photos/IMG_1.HEIC`, `Vault/Documents/a.pdf`). An encrypted copy has `.baykeep` added to the name; a readable one is the plain file.
+- **Files**: stored at their own path, folders kept (`Photos/IMG_1.HEIC`, `Vault/Documents/a.pdf`). An encrypted copy has `.flashkeep` added to the name (`.baykeep` when it was written before December 24, 2026); a readable one is the plain file. Readers must accept both endings; writers use `.flashkeep`. A file is never renamed from one ending to the other: an old file keeps `.baykeep` until its data changes, when it becomes an older copy (still `.baykeep`) and the new data is written as `.flashkeep`. A phone still running a build from before the change opens the latest copies fine (it follows `path` in the record) but does not recognise `.flashkeep` older copies or strays as encrypted, so update every phone before it writes to a shared drive again.
 - **Older copies**: `_versions/<file path as on disk>/<YYYY-MM-DD HH.MM.SS> <file name>`, in the phone's local time, 24-hour. The app parses these names to find copies its record lost (`adoptVersions`), so the stamp format must not change.
-- **Record**: `_baykeep.json` at the root, a JSON object of path (without `.baykeep`) to `Entry` (see `sync.ts`): `hash`, `size`, `syncedAt`, `versions[]` (`savedAt`, `hash`, `size`, `path`), and optional `sealed`, `path`, `missing`, `trashedAt`, `restoredAt`, `content`, `also`. Times are milliseconds since 1970.
+- **Record**: `_baykeep.json` at the root, a JSON object of path (without the `.flashkeep` or `.baykeep` ending) to `Entry` (see `sync.ts`): `hash`, `size`, `syncedAt`, `versions[]` (`savedAt`, `hash`, `size`, `path`), and optional `sealed`, `path`, `missing`, `trashedAt`, `restoredAt`, `content`, `also`. Times are milliseconds since 1970.
   - `hash` is the md5 of the file for picked files, and `<asset id>:<modification time>` for library photos. A library id means nothing on another phone, so `content` (md5 of the readable data) is what proves two photos are the same.
   - `trashedAt` is the trash. Nothing is moved on the drive. `restoredAt` stops another phone's queued deletion from trashing a file that was put back.
 - **Encrypted file**: the 4 bytes `BKP1`, then repeated pieces of `[4-byte big-endian length][sealed piece]`. Each piece is up to 4 MB of data sealed with AES-256-GCM in expo-crypto's "combined" form (nonce, ciphertext, tag). Check the nonce and tag sizes against the installed `expo-crypto` before writing any other reader.
 - **Key**: 32 random bytes, stored as 64 hex characters in the phone's secure storage under `baykeep.key`. The recovery key is that hex in groups of four. Only file contents are encrypted; names, sizes and dates are readable.
+
+## Encryption, reviewed (December 24, 2026)
+
+The owner asked that the encryption be standard and current, not something an agent invented. What the code does, read from the installed `expo-crypto` sources:
+
+- **Cipher: AES-256-GCM**, the standard authenticated cipher (NIST SP 800-38D), done by the operating system's own library: Apple CryptoKit on iPhone, `javax.crypto` `AES/GCM/NoPadding` on Android, OpenSSL through `node:crypto` on desktop. No cipher code is written in this project.
+- **Key:** 256 random bits from the system's key generator, kept in the iOS Keychain or Android Keystore. It is not derived from a password, so there is nothing to guess; the recovery key IS the key.
+- **Nonce:** a fresh random 96-bit nonce for every 4 MB piece, from the system's secure random source. **Tag:** 128 bits. Both are the standard sizes.
+- **What is home-made:** only the wrapping around the cipher, the `BKP1` layout that cuts a file into 4 MB pieces so a large video never sits in memory. It is simple, but it is this project's own, and it has known limits:
+  1. Pieces are sealed one by one and not tied to their position or file. Someone who can write to the drive could cut a file short, drop or reorder pieces, or swap in a piece from another file, and decrypting would not notice. They still cannot read anything or forge new data. The standard cure is the STREAM construction (piece number and a last-piece flag in the authenticated data), as used by age and libsodium's secretstream. Adopting it means a new format version (`BKP2`) written by new builds and read alongside `BKP1`; not done yet, offered to the owner.
+  2. Names, folder names, sizes and dates are not encrypted, and `_baykeep.json` holds an MD5 of each photo's readable data (`content`), so someone holding the drive can see what is there by name and can confirm whether a file they already have is on it. MD5 is used only to spot the same data, never for security.
+- Random nonces with one key are safe up to about 2^32 pieces (NIST's limit), which is 16 million terabytes at 4 MB a piece.
+
+## The desktop decrypt app (`desktop/`)
+
+Flash Keep Decrypt reads a backup folder on a drive and saves readable copies somewhere else. It does no backup, never writes inside the drive's folder (saving there is refused), refuses every network request, and holds the recovery key only in memory while open.
+
+- It lists what is really on the drive by walking the folder, so it works when `_baykeep.json` is damaged or gone; the record is only used to mark what is in the trash. Latest copies, older copies (`_versions`) and readable files are all listed; both endings are read.
+- Saving keeps the folders. An older copy is saved beside the latest as `<name> (older copy <date>)<ext>`. A file already in the output folder is never written over: the new one gets ` (2)`. A wrong key, a damaged file or a file cut short fails for that file only and leaves no half-written copy.
+- **Open** decrypts one file into the computer's temporary folder and opens it; those copies are deleted when the app closes.
+- Run from source: `cd desktop && npx -y electron .` (add `--no-sandbox` when it refuses to start on Linux). Without a window, needing only Node.js: `node desktop/cli.cjs <backup folder> <output folder> [--older] [--no-trash]`.
+- Build: `./desktop/build.sh` (needs only Node.js) makes `desktop/release/FlashKeepDecrypt-win32-x64/` (portable folder with `FlashKeepDecrypt.exe`), `-darwin-arm64/` and `-darwin-x64/` (`FlashKeepDecrypt.app`), and `-linux-x64/` (start it with `flashkeep-decrypt.sh`). All unsigned: Windows shows "unknown publisher" (More info, Run anyway); on macOS, if it says the app is damaged or will not open, run `xattr -cr FlashKeepDecrypt.app` and then `codesign --force --deep --sign - FlashKeepDecrypt.app` once (a build made on Linux carries no valid signature, which Apple-chip Macs insist on).
+- Flatpak: `./desktop/build-flatpak.sh` on Linux, with `flatpak` and `flatpak-builder` from the distribution (not in Homebrew) and the Flathub remote added. It installs the app and saves `desktop/release/FlashKeepDecrypt.flatpak`. The manifest is `desktop/flatpak/app.flashkeep.Decrypt.yml` (freedesktop runtime 25.08 with the Electron base app; no network permission).
+- Checked on December 24, 2026: `node --test` (listing, both endings, older copies, byte-for-byte decrypting, wrong key, damaged and cut files, refusing to write into the drive), the command-line tool, and the window opened once on Linux with a made-up drive. **Not checked: a file written by a real phone** (the test files were made on the computer in the documented format), the Windows and macOS builds actually running, and the Flatpak build, which was never run.
 
 ## How the Android side works
 

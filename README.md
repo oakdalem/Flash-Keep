@@ -10,6 +10,8 @@ Flash Keep: a phone app (Android, earlier iPhone) that backs up files and photos
 - Two phones can share the same drives: files the other phone added can be added here, and files it deleted wait for a Keep or Remove choice.
 - Open files and older copies in the app, restore one file or many at once, and put photos and videos back into the Photos app.
 - No account, no network, no server. Everything stays on the phone and the drives.
+- iPhone and Android are the same app and share the same drives.
+- Flash Keep Decrypt, a small computer app in `desktop/`, opens a drive without a phone (decrypt only, no backup).
 
 ## Build and install on Android (Linux)
 
@@ -29,7 +31,7 @@ Then, from the project folder:
 
 The first build takes 15 to 40 minutes and downloads several GB. Keep a copy of `~/.baykeep/baykeep.keystore`: newer builds only install over the app when signed with it. Do not uninstall the app from the phone: that erases the encryption key. Keep the recovery key on paper.
 
-## Install on an iPhone (free Apple Account, no longer developed)
+## Install on an iPhone (free Apple Account)
 
 From the `expo` folder on a Mac with Xcode, Node.js and Bun:
 
@@ -39,6 +41,22 @@ npx expo run:ios --device --configuration Release
 ```
 
 Repeat every 7 days.
+
+## Flash Keep Decrypt (computer)
+
+Reads a backup drive with your recovery key and saves readable copies to another folder. It never writes to the drive and never goes online.
+
+```sh
+cd desktop
+npx -y electron .          # run it from source (add --no-sandbox if Linux refuses)
+./build.sh                 # Windows portable folder, macOS .app (both chips), Linux folder, in desktop/release/
+./build-flatpak.sh         # Linux Flatpak; needs flatpak and flatpak-builder from your distribution
+node cli.cjs <backup folder> <output folder>   # no window, needs only Node.js
+```
+
+## Encryption
+
+AES-256-GCM from the operating system's own library, a random 256-bit key (your recovery key), a fresh random nonce for every 4 MB piece. File contents are encrypted; names, sizes and dates are not. Details and known limits: `docs/HANDOFF.md`, "Encryption, reviewed".
 
 ## Continuing development
 

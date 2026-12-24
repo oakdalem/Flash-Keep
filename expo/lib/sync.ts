@@ -125,14 +125,23 @@ export function goneFromPhone<T extends { path?: string; name: string; assetId?:
 }
 
 /** Encrypted copies carry this ending on the drive, so nobody mistakes them for the readable file. */
-export const SEALED_SUFFIX = ".baykeep";
+export const SEALED_SUFFIX = ".flashkeep";
+/** The ending used before the app was renamed. Never written any more, always still read. */
+export const OLD_SEALED_SUFFIX = ".baykeep";
+const SEALED_SUFFIXES = [SEALED_SUFFIX, OLD_SEALED_SUFFIX];
 
 export function diskName(file: Pick<VaultFile, "name" | "path" | "sealed">): string {
   return file.sealed ? `${filePath(file)}${SEALED_SUFFIX}` : filePath(file);
 }
 
 /** An older copy keeps the form it was written in, whatever the file's setting is now. */
-export const isSealedPath = (path: string) => path.endsWith(SEALED_SUFFIX);
+export const isSealedPath = (path: string) => SEALED_SUFFIXES.some((s) => path.endsWith(s));
+
+/** A path on the drive without its encrypted ending, old or new. */
+export function unsealedPath(path: string): string {
+  const ending = SEALED_SUFFIXES.find((s) => path.endsWith(s));
+  return ending ? path.slice(0, -ending.length) : path;
+}
 
 const dirOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
 
@@ -362,14 +371,21 @@ export async function syncToDrive(
       const path = diskName(file);
       const known = entry && !entry.missing ? (entry.path ?? key) : undefined;
       // A file already sitting where this one goes, that the record does not account for, is never written over.
-      const stray = known !== path && !!drive.exists && (await drive.exists(path));
+      let stray = known !== path && !!drive.exists && (await drive.exists(path));
+      // An encrypted copy written before the app was renamed sits under the old ending.
+      let strayAt = path;
+      const before = `${key}${OLD_SEALED_SUFFIX}`;
+      if (!stray && !known && file.sealed && !!drive.exists && (await drive.exists(before))) {
+        stray = true;
+        strayAt = before;
+      }
       if (stray && !known && drive.fingerprint && drive.contentOf) {
         options.onLook?.(file);
         const mine = content ?? (await drive.fingerprint(file.uri)) ?? undefined;
-        const there = mine ? await drive.contentOf(path, !!file.sealed).catch(() => null) : null;
+        const there = mine ? await drive.contentOf(strayAt, !!file.sealed).catch(() => null) : null;
         if (mine && there === mine) {
           // The same data: the record takes it up again and nothing is written.
-          manifest[key] = { hash: file.hash, size: file.size, syncedAt: now(), versions: entry?.versions ?? [], sealed: !!file.sealed, path, ...(content ? { content } : {}) };
+          manifest[key] = { hash: file.hash, size: file.size, syncedAt: now(), versions: entry?.versions ?? [], sealed: !!file.sealed, path: strayAt, ...(content ? { content } : {}) };
           if (content) byContent.set(content, key);
           steps[file.id] = "same";
           options.onFile?.(file, "same");
@@ -390,8 +406,8 @@ export async function syncToDrive(
       if (stray) {
         // Different data: what was there is kept as an older copy.
         const at = now();
-        const aside = versionPath(path, at);
-        await drive.move(path, aside);
+        const aside = versionPath(strayAt, at);
+        await drive.move(strayAt, aside);
         versions = [{ savedAt: at, hash: "", size: 0, path: aside }, ...versions];
       }
       for (const old of versions.slice(keep)) await drive.remove(old.path);
@@ -504,7 +520,7 @@ export function adoptVersions(manifest: Manifest, found: readonly { path: string
   let adopted = 0;
   for (const { path, size, at } of found) {
     if (path.startsWith(`${VERSIONS_DIR}/`) || !isSealedPath(path)) continue;
-    const key = path.slice(0, -SEALED_SUFFIX.length);
+    const key = unsealedPath(path);
     if (out[key]) continue;
     out[key] = { hash: "", size, syncedAt: at ?? 0, versions: [], sealed: true, path };
     adopted++;
@@ -516,7 +532,7 @@ export function adoptVersions(manifest: Manifest, found: readonly { path: string
     const stamp = cut > 0 ? STAMP.exec(rest.slice(cut + 1)) : null;
     if (!stamp) continue;
     const disk = rest.slice(0, cut);
-    const key = isSealedPath(disk) ? disk.slice(0, -SEALED_SUFFIX.length) : disk;
+    const key = unsealedPath(disk);
     const entry: Entry = out[key] ?? { hash: "", size: 0, syncedAt: 0, versions: [], sealed: isSealedPath(disk), path: disk, missing: true };
     if (entry.versions.some((v) => v.path === path)) continue;
     const [y, mo, d, h, mi, s] = stamp.slice(1).map(Number);

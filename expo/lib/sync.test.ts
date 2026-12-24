@@ -49,9 +49,9 @@ test("turning encryption on rewrites the file under its encrypted name and keeps
   const sealed = { ...file("a.pdf", "h1"), sealed: true };
   const result = await syncToDrive([sealed], drive, { now: () => 2000 });
   expect(result.steps["a.pdf"]).toBe("changed");
-  expect(result.manifest["a.pdf"]).toMatchObject({ sealed: true, path: "a.pdf.baykeep" });
+  expect(result.manifest["a.pdf"]).toMatchObject({ sealed: true, path: "a.pdf.flashkeep" });
   expect(drive.files.has("a.pdf")).toBe(false);
-  expect(drive.files.has("a.pdf.baykeep")).toBe(true);
+  expect(drive.files.has("a.pdf.flashkeep")).toBe(true);
   expect((await syncToDrive([sealed], drive)).steps["a.pdf"]).toBe("same");
 });
 
@@ -130,9 +130,9 @@ test("a file left out of encryption is written readable while the others stay en
   const rules = plainRules([], ["a.pdf", "b.jpg"], ["b.jpg"], true);
   const files = [file("a.pdf", "h1"), file("b.jpg", "h2")].map((f) => ({ ...f, sealed: !isPlain(f.name, rules) }));
   const result = await syncToDrive(files, drive);
-  expect(result.manifest["a.pdf"]).toMatchObject({ sealed: true, path: "a.pdf.baykeep" });
+  expect(result.manifest["a.pdf"]).toMatchObject({ sealed: true, path: "a.pdf.flashkeep" });
   expect(result.manifest["b.jpg"]).toMatchObject({ sealed: false, path: "b.jpg" });
-  expect(drive.files.has("b.jpg.baykeep")).toBe(false);
+  expect(drive.files.has("b.jpg.flashkeep")).toBe(false);
 });
 
 test("a folder left out of encryption covers files added to it later, and nothing outside it", () => {
@@ -326,7 +326,7 @@ test("an encrypted file the drive's record lost is listed again and never overwr
   // The record is gone, as after a damaged or deleted record file.
   const { manifest, adopted } = adoptVersions({}, await drive.listAll!());
   expect(adopted).toBe(1);
-  expect(newestCopy("doc.pdf", manifest["doc.pdf"])).toMatchObject({ path: "doc.pdf.baykeep", sealed: true });
+  expect(newestCopy("doc.pdf", manifest["doc.pdf"])).toMatchObject({ path: "doc.pdf.flashkeep", sealed: true });
   // A readable file that is not in the record may not be the app's, so it is left alone.
   expect(manifest["plain.txt"]).toBeUndefined();
 
@@ -444,4 +444,30 @@ test("a file one phone deleted is left in the trash on the phone that still has 
   // The first phone's old deletion does not send it back to the trash.
   const first = await syncToDrive([], drive, { now: () => 6000, deleted: { "a.pdf": 2000, "b.pdf": 2000 } });
   expect(first.manifest["a.pdf"].trashedAt).toBeUndefined();
+});
+
+test("encrypted files from before the rename keep their .baykeep ending and still count; new ones are written as .flashkeep", async () => {
+  const drive = memoryDrive({ "a.pdf": { hash: "h1", size: 100, syncedAt: 1000, versions: [], sealed: true, path: "a.pdf.baykeep" } });
+  drive.files.set("a.pdf.baykeep", "local:h1");
+  const sealed = (hash: string) => ({ ...file("a.pdf", hash), sealed: true });
+
+  // Unchanged: skipped, and the old file is left exactly where it is.
+  const same = await syncToDrive([sealed("h1")], drive, { now: () => 2000 });
+  expect(same.steps["a.pdf"]).toBe("same");
+  expect(same.manifest["a.pdf"].path).toBe("a.pdf.baykeep");
+
+  // Changed: the old file becomes an older copy that still reads as encrypted, the new data gets the new ending.
+  const changed = await syncToDrive([sealed("h2")], drive, { now: () => 3000 });
+  const entry = changed.manifest["a.pdf"];
+  expect(entry.path).toBe("a.pdf.flashkeep");
+  expect(drive.files.get("a.pdf.flashkeep")).toBe("local:h2");
+  expect(drive.files.has("a.pdf.baykeep")).toBe(false);
+  expect(entry.versions).toHaveLength(1);
+  expect(isSealedPath(entry.versions[0].path)).toBe(true);
+  expect(drive.files.get(entry.versions[0].path)).toBe("local:h1");
+
+  // A drive whose record is lost lists both endings under the file's own name.
+  const { manifest } = adoptVersions({}, [{ path: "old.doc.baykeep", size: 1 }, { path: "new.doc.flashkeep", size: 1 }]);
+  expect(manifest["old.doc"]).toMatchObject({ sealed: true, path: "old.doc.baykeep" });
+  expect(manifest["new.doc"]).toMatchObject({ sealed: true, path: "new.doc.flashkeep" });
 });
