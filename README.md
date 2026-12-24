@@ -1,6 +1,13 @@
 # Flash Keep
 
-Flash Keep: a phone app (Android, earlier iPhone) that backs up files and photos, encrypted, to USB drives plugged in by cable. Each drive keeps its own full copy, 10 older versions of every file, and a 90-day trash.
+Flash Keep: a phone app (iPhone and Android, one app) that backs up files and photos, encrypted, to USB drives plugged in by cable. Each drive keeps its own full copy, 10 older versions of every file, and a trash of 30, 60 or 90 days.
+
+**Documentation**
+
+- [docs/GUIDE.md](docs/GUIDE.md): the owner's guide. How to use every part of the app, what never to forget, new or lost phone, the computer app, building, and what to do when something goes wrong.
+- [docs/HISTORY.md](docs/HISTORY.md): what was decided, when and why, and the ideas turned down.
+- [docs/HANDOFF.md](docs/HANDOFF.md): for whoever changes the code next, person or AI agent. Rules, where things live, procedures, the exact on-drive format, the encryption review.
+- `AGENTS.md`: the architecture rules in short. `roadmap.md`: what is done and what was never tried on a real phone.
 
 ## What it does
 
@@ -61,7 +68,7 @@ AES-256-GCM from the operating system's own library, a random 256-bit key (your 
 
 ## Continuing development
 
-People or AI agents: start with [docs/HANDOFF.md](docs/HANDOFF.md), then `AGENTS.md` and `roadmap.md`.
+People or AI agents: start with [docs/HANDOFF.md](docs/HANDOFF.md), then `AGENTS.md` and `roadmap.md`. After any major or important change, update this file, `docs/GUIDE.md`, `docs/HISTORY.md` and `docs/HANDOFF.md` in the same change.
 
 This project was built with [Lovable](https://lovable.dev).
 
@@ -72,14 +79,3 @@ Continue developing this project in the [Lovable editor](https://lovable.dev/pro
 - **Ship faster**: describe what you want to build and Lovable handles the code.
 - **Stay in sync**: every change made in Lovable is committed straight to this repository.
 - **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
-
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
-
-```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
-```

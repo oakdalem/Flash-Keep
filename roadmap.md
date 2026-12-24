@@ -28,3 +28,4 @@
 - [x] Tamper fix: new BKP2 encrypted form that notices cut, reordered or swapped pieces (tests on the computer; not tried on a phone)
 - [x] Trash length setting: 30, 60 or 90 days, deleted automatically after that or by hand (tests and Quick view)
 - [ ] Owner: update every phone, then back up one small encrypted file and open it on the other phone and in the desktop app (the new encrypted form has never run on a real phone)
+- [x] Owner's guide (docs/GUIDE.md) and dated history of decisions (docs/HISTORY.md)

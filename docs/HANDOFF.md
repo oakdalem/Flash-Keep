@@ -1,6 +1,6 @@
 # Flash Keep handoff
 
-Read this first, then `AGENTS.md` (architecture rules) and `roadmap.md` (what is done and what was never tried on a real phone).
+Read this first, then `AGENTS.md` (architecture rules) and `roadmap.md` (what is done and what was never tried on a real phone). Two companion files: `docs/GUIDE.md` is the owner's guide (how to use everything, in his words) and `docs/HISTORY.md` is the dated record of decisions and turned-down ideas.
 
 ## What the app is
 
@@ -31,7 +31,7 @@ These came from the owner over the project and must keep holding:
 - Bulk restore onto a new phone by kind of file and folder; photos and videos can go back into the Photos app.
 - "Remove here too" on the Deleted elsewhere screen asks, when any of the files is a photo or video, whether to keep it in Photos or delete it from Photos too (`lib/ask.ts`).
 - In-app messages show their whole text, have an X to close them, and stay 30 seconds by default. The Drives screen has a Messages setting: 10, 20, 30 or 60 seconds, or Stay until closed (`lib/toast-hold.ts`, `toastSeconds` in the store). Undo after removing files works for as long as its message is up: the phone copies are only deleted at the next delete, the next backup, or after 10 minutes.
-- Keep `README.md` and this file current: after any major or important change (new feature, changed rule, new screen, new setting, anything about how drives are written), update both in the same change. The owner relies on GitHub and a local copy in case the Lovable account is lost.
+- Keep `README.md`, `docs/GUIDE.md`, `docs/HISTORY.md` and this file current: after any major or important change (new feature, changed rule, new screen, new setting, renamed button, anything about how drives are written), update them in the same change: the guide when what the owner sees or does changes, the history with a dated line saying what was decided and why. The owner relies on GitHub and a local copy in case the Lovable account is lost.
 - Times are US 12-hour with AM/PM, month first. Drives show a short nickname; the long folder id is small print.
 - iPhone and Android must have the same capabilities and read and write the same drives (same recovery key, trash, older copies). Any important change or feature goes to both.
 - A decrypt-only desktop app (no backup) for Linux as a Flatpak, Windows as a portable .exe and macOS as an .app, for reading a drive when no phone is at hand or the phone is lost.
@@ -64,7 +64,7 @@ Checks, from `expo/`: `bun test`, `tsgo --noEmit`, `tsgo --noEmit -p tsconfig.we
 2. A backup rule (what is skipped, versioned, trashed, matched) goes in `expo/lib/sync.ts` with a test in `sync.test.ts`, taken from the owner's own words. Anything that touches the phone goes through `expo/lib/device.ts`, with a matching export in `device.web.ts`.
 3. From `expo/`, run `bun test`, `tsgo --noEmit`, `tsgo --noEmit -p tsconfig.web.json` and `bun run lint`. The web typecheck has known "implicitly has an 'any' type" errors in `lib/device.web.ts`; nothing else should fail.
 4. Say plainly what was checked only by tests or in the browser preview and not on a real phone, and mark it in `roadmap.md`.
-5. Update `README.md` and this file when the change is major or important, then commit.
+5. Update `README.md`, `docs/GUIDE.md`, `docs/HISTORY.md` and this file when the change is major or important, then commit.
 
 **Changing what is written on a drive**
 
@@ -109,7 +109,7 @@ Anything that reads or writes a drive, on any platform, must match this exactly.
 - **Encrypted file, `BKP1`** (read only; written before that date): the 4 bytes `BKP1`, then repeated pieces of `[4-byte big-endian length][sealed piece]` with no additional data. Nothing ties a piece to its place, so a file cut short or reordered opens without complaint. Never written any more, always read.
 - **Hidden names**: with file names hidden, an encrypted copy is written to `_data/<first two characters of id>/<id>.flashkeep`, where the id is 32 random hex characters with no meaning. The record's `path` field says where each file is. Its older copies go to `_versions/_data/../<id>.flashkeep/<stamp> <id>.flashkeep`, or `/<another id>.flashkeep` with no stamp when dates are hidden too; such a copy's date is the `at` inside it.
 - **Encrypted record**: `_baykeep.sealed` at the root is the same JSON as `_baykeep.json`, sealed as `BKP2`. When it exists it is the record and `_baykeep.json` is ignored. It is written once any hide option is on, the readable record is then deleted, and a drive that has it keeps it even if the options are switched off later.
-- **Key**: 32 random bytes, stored as 64 hex characters in the phone's secure storage under `baykeep.key`. The recovery key is that hex in groups of four. Only file contents are encrypted; names, sizes and dates are readable.
+- **Key**: 32 random bytes, stored as 64 hex characters in the phone's secure storage under `baykeep.key`. The recovery key is that hex in groups of four. File contents are always encrypted; names, sizes and dates are readable unless the owner hides them (see "Hiding names, sizes and dates").
 
 ## Encryption, reviewed (December 24, 2026)
 

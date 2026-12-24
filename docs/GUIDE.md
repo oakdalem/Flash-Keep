@@ -1,0 +1,161 @@
+# Flash Keep owner's guide
+
+Everything about using Flash Keep, in one place, for when the details are forgotten. For changing the code, read [HANDOFF.md](HANDOFF.md) instead. For when and why each thing was decided, read [HISTORY.md](HISTORY.md).
+
+## Seven things never to forget
+
+1. **The recovery key on paper.** It is the only way into the encrypted files. Find it on the **Drives** screen under **Show recovery key**. Without it, and without a phone that still has the app, the encrypted backups cannot be opened by anyone.
+2. **Do not uninstall the app.** Uninstalling erases the key stored on the phone and the app's own copies of files. Installing a newer build over the app is safe.
+3. **Keep a copy of `~/.baykeep/baykeep.keystore`** somewhere other than the Linux computer. It is not the encryption key: it is the signing stamp that lets a new Android build install over the old one. Lose it and the next build needs an uninstall first (see 2), then typing the recovery key back in.
+4. **Every phone needs the same recovery key** to share a drive (**Drives** → **Enter a key from another phone**).
+5. **Update every phone and the computer app before switching on anything under "Hide on the drives"**, and before an updated phone writes to a shared drive. An old build cannot read the new encrypted form.
+6. **Format drives as exFAT.** Both iPhone and Android write it. FAT32 cannot hold a file over 4 GB; NTFS is read-only on phones.
+7. **The names with `baykeep` in them are on purpose** (`_baykeep.json`, `.baykeep` files, the keystore). The app was called Baykeep until December 24, 2026. Do not rename them by hand.
+
+## What the app does, in short
+
+- Backs up files, folders and the whole photo library to USB drives plugged into the phone by cable. No account, no internet, no server.
+- One drive per backup. Any number of drives; each holds its own full copy.
+- Unchanged files are skipped. A changed file is written again and the old one is kept as an older copy, 10 per file at most.
+- Encrypted with AES-256-GCM unless a file or folder is set to stay readable.
+- Deleted files go to a trash on the drive for 30, 60 or 90 days.
+- iPhone and Android are the same app and read the same drives.
+- Flash Keep Decrypt on a computer opens a drive without a phone.
+
+## Everyday use
+
+**Add things to back up** (first screen, **Add**): **All photos**, **Choose photos**, **A folder**, **Files**.
+
+**Back up:** plug in one drive, open the app, press the big button. If it says **Choose the drive again**, press it and pick the drive's folder: iPhone forgets folder access when the app restarts; Android normally remembers.
+
+**Find things:** the search field and folders on the first screen. Folders open in place.
+
+**Open a file:** tap it, then **Open**. On its page each drive has **Open this copy** and **Save a readable copy**, and older copies are listed underneath as rows that open the same way.
+
+**Restore:**
+- One file: its page, **Save a readable copy**.
+- Many, or a new phone: **Restore** on the first screen, or a drive's page → **Restore many at once**. Choose kinds of file and folders; photos and videos can go back into the photo library.
+
+**Select many:** **Select** on the first screen (or press and hold a row), then **Select all** if wanted. From there: remove them, or stop or start encrypting them.
+
+## Deleting and the trash
+
+- **Delete in the app:** the file leaves the phone and, at the next backup to each drive, moves to that drive's trash together with its older copies. For a photo or video the app asks: **From the app only**, **From Photos only** (the backup stays, good for freeing space) or **From both**.
+- **Delete in the phone's photo app:** noticed at the next backup, and the drive's copy goes to the trash.
+- **Delete from a folder in the Files app:** only noticed when that folder is added again with **Add → A folder**.
+- **Single picked files** must be deleted inside the app.
+- **Trash length:** **Drives** screen → **Trash**: 30, 60 or 90 days (90 unless changed), and **Delete automatically** on or off (off unless changed). The days are counted from a date written on the drive, so two phones agree. Each phone has its own setting for the length.
+- **Trash screen:** **Trash** on the first screen or on a drive's page. **Put back** takes the file out of the trash and returns it to the phone (a photo goes back into the photo library).
+- Nothing is moved on the drive when a file is trashed; the drive's record just carries the date. Files in the trash still take up space until deleted for good.
+- On Android, deleting from the gallery through Flash Keep is permanent on the phone (it skips the gallery app's own trash). The drive's trash still holds the backup.
+
+## Two phones, one drive
+
+- Both phones need the same recovery key.
+- **Not on this phone:** files the other phone backed up are listed and can be added here with **Add**. Files in the trash are never offered.
+- **Deleted elsewhere:** a file the other phone deleted, that this phone still has, waits for a choice: **Keep** (takes it out of the trash) or **Remove here too** (then asks whether to delete it from the photo library as well). Nothing happens to it until that choice is made.
+- The same photo is recognised by its data, wherever it came from, so a photo restored from one drive is not backed up twice to another.
+
+## Settings (Drives screen)
+
+| Section | What it does |
+| --- | --- |
+| Drive list | Each drive has a short name with its long id in small print. **Choose again**, **Remove**. Tap a drive for its page: **Restore many at once**, **Recheck the drive**, **Rename**, **Trash**. |
+| File history | **Older copies kept** per file (10). |
+| Trash | 30, 60 or 90 days; **Delete automatically**. |
+| Messages | How long in-app messages stay: 10, 20, 30 or 60 seconds, or until closed. 30 unless changed. Every message has an X. |
+| Encryption | **Encrypt backups**; **Show recovery key**; **Enter a key from another phone**. |
+| Hide on the drives | **File names**, **File sizes**, **Dates**: any mix, all off unless switched on. Only affects encrypted files written from then on. See thing 5 above. |
+| Left unencrypted | Files and folders set to stay readable, each with **Encrypt** to undo it. |
+| Recent backups | Each run with its time and which drive. |
+
+**Recheck the drive** compares the app's list with what is really on the drive. Files deleted by hand on the drive are marked so the next backup writes them again; copies the record lost are listed again. It changes nothing on the drive.
+
+**Leaving a file unencrypted:** its page → **Encrypt this file** off, or Select mode for many. Such a file sits on the drive under its own name and opens on any computer without the app or the key.
+
+## What a drive looks like in a file manager
+
+- Your files in their own folders. Encrypted ones end in `.flashkeep` (older ones in `.baykeep`; both are fine).
+- `_versions/`: older copies, named with the date and time they were replaced.
+- `_data/`: encrypted files under meaningless names, when **File names** is hidden.
+- `_baykeep.json` or `_baykeep.sealed`: the drive's record of what is on it, including trash dates.
+
+Deleting things by hand on the drive is allowed; run **Recheck the drive** afterwards. Do not rename or move things by hand.
+
+## New phone, or lost phone
+
+**New phone:** install the app, **Drives** → **Enter a key from another phone**, type the recovery key, plug in a drive and choose its folder, then **Restore**.
+
+**No phone at all:** use Flash Keep Decrypt on a computer (below) with the recovery key.
+
+**No recovery key and no phone with the app:** encrypted files cannot be recovered. Files left unencrypted are still plain files on the drive.
+
+## Flash Keep Decrypt (the computer app)
+
+Opens a drive and saves readable copies to another folder. It never writes to the drive and never goes online.
+
+1. Start it, type the recovery key, choose the drive's backup folder.
+2. Search, tick what is wanted (older copies and trashed files can be shown or hidden), choose an output folder that is not on the drive, save.
+3. **Open** on a row shows one file; that temporary copy is deleted when the app closes.
+4. **Remember the key on this computer** keeps the key in the computer's own key store; **Forget the key** removes it. Only tick it on a computer that is yours.
+
+Getting it: from this repository, `cd desktop`, then `./build.sh` (needs only Node.js) for the Windows folder with `FlashKeepDecrypt.exe`, the macOS `.app` and a Linux folder, or `./build-flatpak.sh` on Linux for the Flatpak. Without building anything: `npx -y electron .` in `desktop/`, or with no window at all `node desktop/cli.cjs <backup folder> <output folder>`.
+
+- Windows says "unknown publisher": More info, Run anyway.
+- macOS says the app is damaged: run `xattr -cr FlashKeepDecrypt.app`, then `codesign --force --deep --sign - FlashKeepDecrypt.app`, once.
+
+## Building the phone app
+
+**Android, on Linux** (no 7-day expiry):
+
+```sh
+brew install git node openjdk@17 oven-sh/bun/bun
+brew install --cask android-commandlinetools
+git clone <repository url>     # once; afterwards: git pull
+./expo/build-apk.sh            # saves ~/FlashKeep.apk
+./expo/build-apk.sh install    # also installs on a phone plugged in with USB debugging on
+```
+
+The first build takes 15 to 40 minutes.
+
+**iPhone, on a Mac with Xcode** (free Apple Account, so repeat every 7 days):
+
+```sh
+cd expo
+bun install
+npx expo run:ios --device --configuration Release
+```
+
+Pick the real phone by its name, not a model name (those are simulators). First time only: Xcode → Settings → Accounts, add the Apple Account; in Signing & Capabilities tick Automatically manage signing, choose the Personal Team and a unique Bundle Identifier; on the phone turn on Settings → Privacy & Security → Developer Mode. When the Mac asks for the login password many times in a row, answer each with **Always Allow**.
+
+## When something goes wrong
+
+| What you see | What to do |
+| --- | --- |
+| "Choose the drive again", or files say not backed up on a drive that has them | Plug the drive in and choose its folder again. The record on the drive is read back; nothing is lost. |
+| A backup stops with an error | The message names the file and the reason. Check the cable and that the drive has power (big spinning drives need a powered hub), then back up again: finished files are skipped. |
+| "That copy couldn't be opened. Check the drive and the recovery key." | The key on this phone is not the one the file was encrypted with, or the file is damaged. Enter the right key on the **Drives** screen. |
+| Deleted something on the drive by hand | **Recheck the drive**, then back up. |
+| A file over 4 GB will not copy | The drive is FAT32. Reformat as exFAT (this erases the drive). |
+| A new Android build will not install over the app | It was signed with a different keystore. Use the saved copy of `~/.baykeep/baykeep.keystore`. |
+| iPhone app stops opening after a week | Free signing expired. Build again; data stays. |
+
+## What has and has not been tried for real
+
+Confirmed by the owner on an iPhone with a real drive: backup, skipping unchanged files, older copies, a full photo backup, restoring photos, the trash showing on the drive.
+
+Everything else was checked by automatic tests, in the browser preview, or on an Android emulator, not on a real phone with a real drive. The full list is at the end of [HANDOFF.md](HANDOFF.md) and in `roadmap.md`. The most important untried things: Android on a real phone with a USB drive, an Android phone reading an iPhone-written drive, the new encrypted form (`BKP2`) and hidden names on any phone, the desktop app on a file written by a real phone, and the Flatpak build.
+
+A safe first test of anything new: one small file, back it up, open it on the other phone and in the computer app, before trusting it with everything.
+
+## Renaming the GitHub repository
+
+Safe to do: nothing in the app, the build scripts or the drives uses the repository's name.
+
+1. On GitHub, open the repository → **Settings** → **Repository name**, type the new name (for example `flash-keep`), **Rename**. Lovable's sync keeps running after a GitHub rename.
+2. On each computer with a copy, point it at the new address (GitHub forwards the old one, but this keeps things tidy): inside the project folder run `git remote set-url origin https://github.com/<your user>/<new name>.git`. In GitHub Desktop: Repository → Repository Settings → Remote.
+3. The folder on the computer can be renamed or left alone; it does not matter.
+
+Do **not** disconnect and reconnect GitHub in Lovable to rename: that creates a brand-new repository instead. Do not delete the old repository either. And do not create a new repository under the old name afterwards, because that stops GitHub forwarding the old address.
+
+This is separate from the names that must stay `baykeep` (thing 7 at the top): those are inside the app and on the drives, not on GitHub.
