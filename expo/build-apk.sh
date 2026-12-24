@@ -2,8 +2,8 @@
 # Builds Flash Keep's Android install file (APK) on Linux or macOS and saves it as ~/FlashKeep.apk.
 #   ./build-apk.sh           build only
 #   ./build-apk.sh install   build, then install on the phone plugged in by USB (USB debugging on)
-# Tools, all from Homebrew:  brew install node openjdk@17 oven-sh/bun/bun && brew install --cask android-commandlinetools
-# See docs/HANDOFF.md, "Building and installing on Android".
+# Tools (shown with Homebrew; any install works when JAVA_HOME and ANDROID_HOME are set):  brew install node openjdk@17 oven-sh/bun/bun && brew install --cask android-commandlinetools
+# See docs/DEVELOPMENT.md, "Building the Android app".
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -42,15 +42,15 @@ echo "== Building (the first time takes 15 to 40 minutes) =="
 
 # Signed with your own key, kept outside the project. A newer build only installs over an older one when the key is
 # the same, and uninstalling the app erases its encryption key, so keep a copy of this file somewhere safe.
-keystore="$HOME/.baykeep/baykeep.keystore"
+keystore="$HOME/.flashkeep/flashkeep.keystore"
 if [ ! -f "$keystore" ]; then
-  mkdir -p "$HOME/.baykeep"
-  keytool -genkeypair -keystore "$keystore" -storepass baykeep -keypass baykeep -alias baykeep \
-    -keyalg RSA -keysize 2048 -validity 20000 -dname "CN=Baykeep"
+  mkdir -p "$HOME/.flashkeep"
+  keytool -genkeypair -keystore "$keystore" -storepass flashkeep -keypass flashkeep -alias flashkeep \
+    -keyalg RSA -keysize 2048 -validity 20000 -dname "CN=Flash Keep"
   echo "Made your signing key: $keystore  (keep a copy of it)"
 fi
 apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
-"$apksigner" sign --ks "$keystore" --ks-pass pass:baykeep --ks-key-alias baykeep \
+"$apksigner" sign --ks "$keystore" --ks-pass pass:flashkeep --ks-key-alias flashkeep \
   --out "$HOME/FlashKeep.apk" android/app/build/outputs/apk/release/app-release.apk
 echo "Done: $HOME/FlashKeep.apk"
 

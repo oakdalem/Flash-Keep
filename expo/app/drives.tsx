@@ -13,7 +13,7 @@ import { encryptionAvailable, folderAccessKept, foldersAvailable, importKey, rec
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
 import { behind, chooseDrive, clearExamples, driveOnline, dropPlainRule, removeDrive, runDrive, runSummary, setEncrypt, setHide, setKeep, setToastSeconds, setTrashAuto, setTrashDays, trashDaysOf, useStore } from "@/lib/store";
-import { TRASH_CHOICES } from "@/lib/sync";
+import { MAX_KEEP, TRASH_CHOICES, keepOf } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, space, useThemeColors } from "@/lib/theme";
 import { wrongPlace } from "@/lib/words";
@@ -106,7 +106,7 @@ export default function DrivesScreen() {
                     {drive.folder && drive.folder !== drive.name ? (
                       <Text numberOfLines={1} ellipsizeMode="middle" className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>{drive.folder}</Text>
                     ) : null}
-                    <Text style={{ fontSize: 15, lineHeight: 20, color: status === "Up to date" ? c.accent : online ? c.waiting : c.mutedForeground }}>{status}</Text>
+                    <Text style={{ fontSize: 15, lineHeight: 20, color: status === "Up to date" ? c.ok : online ? c.waiting : c.mutedForeground }}>{status}</Text>
                   </View>
                   <SymbolView {...symbolProps("chevron.right")} size={16} tintColor={c.mutedForeground} />
                 </Pressable>
@@ -143,11 +143,11 @@ export default function DrivesScreen() {
 
       <Heading>File history</Heading>
       <Stepper
-        label="Older copies kept"
-        detail="When a file changes, its earlier copy stays on the drive."
-        value={s.keep}
+        label="Older versions kept"
+        detail={`When a file changes, its earlier version stays on the drive. Choose 0 to ${MAX_KEEP} per file. A lower number takes effect for a file the next time it changes.`}
+        value={keepOf(s.keep)}
         min={0}
-        max={50}
+        max={MAX_KEEP}
         onChange={setKeep}
       />
 

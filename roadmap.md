@@ -13,19 +13,22 @@
 - [x] Leave chosen files or folders unencrypted
 - [x] Trash: delete from phone, trash on drives, delete for good after 90 days
 - [x] Android version with everything the iPhone app has, sharing the same drives; APK built on Linux with expo/build-apk.sh (checked on an Android emulator with phone storage as the drive; not yet built on Linux, and not yet run on a real phone with a USB drive or with photos)
-- [ ] Owner: first build on Linux and first run on the Android phone; report what fails (order to try things is in docs/HANDOFF.md)
+- [ ] On real hardware: first build on Linux and first run on the Android phone; report what fails (order to try things is in docs/DEVELOPMENT.md)
 - [x] Two iPhones on one drive: files from the other phone are listed and can be added to this phone; files the other phone deleted wait for a choice here (tests and Quick view only, not yet tried with two iPhones)
 - [x] Messages show their whole text, can be closed, and stay 30 seconds by default with a setting (Quick view only)
 - [x] "Remove here too" asks whether to delete the photo from Photos as well (not yet tried on the iPhone)
 - [x] Android: messages sit above the Back up button and have a close button; drives can be renamed on the drive page
-- [x] New encrypted files end in .flashkeep; old .baykeep files still open (tests only, not yet on a phone)
+- [x] Every name is Flash Keep (files, drive record, saved key, signing key); the old working name is read nowhere, so drives and the app start fresh
 - [x] iPhone and Android are one app again: important changes go to both
 - [x] Desktop decrypt-only app in desktop/ (tests, command line and one window run on Linux; Windows and macOS builds not run; never tried on a file from a real phone)
-- [ ] Owner: build the Flatpak on Linux with desktop/build-flatpak.sh (never run) and try the desktop app on a real drive
-- [x] Review the encryption: AES-256-GCM from the system libraries; findings in docs/HANDOFF.md
+- [ ] On real hardware: build the Flatpak on Linux with desktop/build-flatpak.sh (never run) and try the desktop app on a real drive
+- [x] Review the encryption: AES-256-GCM from the system libraries; findings in docs/DEVELOPMENT.md
 - [x] Desktop app: remember the recovery key on the computer (opt-in, in the system's key store; not tried, the build machine has no key store)
 - [x] Choose what a drive hides: file names, sizes, dates (tests and Quick view; not tried on a phone)
 - [x] Tamper fix: new BKP2 encrypted form that notices cut, reordered or swapped pieces (tests on the computer; not tried on a phone)
 - [x] Trash length setting: 30, 60 or 90 days, deleted automatically after that or by hand (tests and Quick view)
-- [ ] Owner: update every phone, then back up one small encrypted file and open it on the other phone and in the desktop app (the new encrypted form has never run on a real phone)
-- [x] Owner's guide (docs/GUIDE.md) and dated history of decisions (docs/HISTORY.md)
+- [ ] On real hardware: update every phone, then back up one small encrypted file and open it on the other phone and in the desktop app (the new encrypted form has never run on a real phone)
+- [x] Public documentation: user guide (docs/GUIDE.md), development guide (docs/DEVELOPMENT.md), design decisions (docs/DECISIONS.md)
+- [x] Tower-drive icon on the phone app, computer app and README; both apps themed to its amber and graphite (Quick view checked; the computer window and the iPhone button text not seen)
+- [x] Setting for how many older versions to keep per file, 0 to 10 (tests and Quick view)
+- [ ] Before a public release: choose a licence and add a LICENSE file; decide the app's public package id

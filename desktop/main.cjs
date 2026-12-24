@@ -134,7 +134,8 @@ function createWindow() {
     minWidth: 720,
     minHeight: 520,
     title: "Flash Keep Decrypt",
-    backgroundColor: "#16181b",
+    backgroundColor: "#16171a",
+    icon: path.join(__dirname, "icon.png"),
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });

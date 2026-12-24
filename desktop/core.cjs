@@ -10,14 +10,14 @@ const crypto = require("node:crypto");
 const MAGIC = Buffer.from("BKP1");
 const MAGIC2 = Buffer.from("BKP2");
 const ID_BYTES = 16;
-const SEALED_RECORD = "_baykeep.sealed";
+const SEALED_RECORD = "_flashkeep.sealed";
 const HIDDEN = "_data";
 const NONCE = 12;
 const TAG = 16;
 const LARGEST_PIECE = 64 * 1024 * 1024; // pieces are 4 MB; anything far beyond that is a damaged length
-const RECORD = "_baykeep.json";
+const RECORD = "_flashkeep.json";
 const VERSIONS = "_versions";
-const ENDINGS = [".flashkeep", ".baykeep"];
+const ENDING = ".flashkeep";
 const STAMP = /^(\d{4})-(\d\d)-(\d\d) (\d\d)\.(\d\d)\.(\d\d) /;
 // Folders and files computers add to a drive by themselves.
 const SKIP = new Set(["System Volume Information", "$RECYCLE.BIN", ".Trashes", ".Spotlight-V100", ".fseventsd", ".TemporaryItems", ".DS_Store", "Thumbs.db", "desktop.ini"]);
@@ -29,11 +29,8 @@ class Problem extends Error {
   }
 }
 
-const isSealed = (p) => ENDINGS.some((e) => p.endsWith(e));
-function unsealed(p) {
-  const e = ENDINGS.find((x) => p.endsWith(x));
-  return e ? p.slice(0, -e.length) : p;
-}
+const isSealed = (p) => p.endsWith(ENDING);
+const unsealed = (p) => (isSealed(p) ? p.slice(0, -ENDING.length) : p);
 
 /** The 32-byte key from the recovery key as written down (spaces, dashes and case don't matter). Null when it is not a whole key. */
 function parseKey(text) {

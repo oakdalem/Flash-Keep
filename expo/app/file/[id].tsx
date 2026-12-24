@@ -144,7 +144,7 @@ export default function FileScreen() {
             <Text accessibilityRole="header" className="text-foreground" style={{ fontSize: 17, fontWeight: "600" }}>
               {drive.name}
             </Text>
-            <Text style={{ fontSize: 15, lineHeight: 20, paddingTop: space.inline, color: step === "same" ? c.accent : c.waiting }}>{status}</Text>
+            <Text style={{ fontSize: 15, lineHeight: 20, paddingTop: space.inline, color: step === "same" ? c.ok : c.waiting }}>{status}</Text>
             {entry?.sealed ? (
               <Text className="text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>Encrypted</Text>
             ) : null}

@@ -40,13 +40,13 @@ test("the recovery key is read with or without spaces, and a short one is refuse
   assert.equal(core.parseKey("0011 2233"), null);
 });
 
-test("a drive is listed: both endings, older copies, readable files and the trash", async () => {
+test("a drive is listed: encrypted files, older copies, readable files and the trash", async () => {
   const d = drive();
-  d.put("Photos/a.jpg.baykeep", seal(Buffer.from("old ending"), key, 4));
-  d.put("Photos/b.jpg.flashkeep", seal(Buffer.from("new ending"), key, 4));
+  d.put("Photos/a.jpg.flashkeep", seal(Buffer.from("first"), key, 4));
+  d.put("Photos/b.jpg.flashkeep", seal(Buffer.from("second"), key, 4));
   d.put("keys.kdbx", "readable");
-  d.put("_versions/Photos/a.jpg.baykeep/2026-12-18 16.40.12 a.jpg.baykeep", seal(Buffer.from("older"), key, 4));
-  d.put("_baykeep.json", JSON.stringify({ "Photos/b.jpg": { trashedAt: 5 } }));
+  d.put("_versions/Photos/a.jpg.flashkeep/2026-12-18 16.40.12 a.jpg.flashkeep", seal(Buffer.from("older"), key, 4));
+  d.put("_flashkeep.json", JSON.stringify({ "Photos/b.jpg": { trashedAt: 5 } }));
   d.put(".DS_Store", "junk");
   const { items, record } = await core.scan(d.root);
   assert.equal(record, true);
@@ -65,7 +65,7 @@ test("files come back byte for byte, in their folders, and nothing is written ov
   const d = drive();
   const big = crypto.randomBytes(300_000);
   d.put("Vault/big.bin.flashkeep", seal(big, key, 65536));
-  d.put("Vault/empty.txt.baykeep", seal(Buffer.alloc(0), key, 4));
+  d.put("Vault/empty.txt.flashkeep", seal(Buffer.alloc(0), key, 4));
   d.put("notes.txt", "plain");
   d.put("_versions/notes.txt/2026-01-05 09.30.00 notes.txt", "older plain");
   const { items } = await core.scan(d.root);
@@ -153,7 +153,7 @@ test("a drive written by the phone with names, sizes and dates hidden opens here
     "Vault/Tax return.pdf": { hash: "h", size: 20000, syncedAt: 2000, sealed: true, path: `_data/a0/${id("a")}.flashkeep`, trashedAt: 77, versions: [{ savedAt: Date.UTC(2026, 0, 5), hash: "", size: 0, path: `_versions/_data/b0/${id("b")}.flashkeep/${id("c")}.flashkeep` }] },
     "Photos/IMG_1.HEIC": { hash: "p", size: 5000, syncedAt: 1, sealed: true, path: "Photos/IMG_1.HEIC.flashkeep", versions: [] },
   };
-  d.put("_baykeep.sealed", await phoneSeal(Buffer.from(JSON.stringify(record)), {}));
+  d.put("_flashkeep.sealed", await phoneSeal(Buffer.from(JSON.stringify(record)), {}));
 
   // Without the key: the files are counted but the hidden ones have no names, and nothing about them shows on the drive.
   const locked = await core.scan(d.root);

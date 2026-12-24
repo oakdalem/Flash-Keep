@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { aboutsFor, canPurge, deletedElsewhere, onDriveOnly, goneFromPhone, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
+import { keepOf, aboutsFor, canPurge, deletedElsewhere, onDriveOnly, goneFromPhone, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
 
 const file = (name: string, hash: string): VaultFile => ({
   id: name, name, kind: "file", size: 100, hash, uri: `local:${hash}`, addedAt: 0, updatedAt: 0,
@@ -27,6 +27,20 @@ test("changed data is written and the old copy is kept as a version", async () =
   expect(entry.versions).toHaveLength(1);
   expect(drive.files.get("a.pdf")).toBe("local:h2");
   expect(drive.files.get(entry.versions[0].path)).toBe("local:h1");
+});
+
+test("the number of older versions is the person's choice, from 0 up to 10 and never more", async () => {
+  expect(keepOf(3)).toBe(3);
+  expect(keepOf(0)).toBe(0);
+  expect(keepOf(50)).toBe(10);
+  expect(keepOf(-2)).toBe(0);
+  expect(keepOf(undefined)).toBe(10);
+  const drive = memoryDrive();
+  for (let i = 1; i <= 6; i++) await syncToDrive([file("a.pdf", `h${i}`)], drive, { keep: 3, now: () => i * 1000 });
+  expect(parseManifest(drive.files.get(MANIFEST_PATH)!)["a.pdf"].versions).toHaveLength(3);
+  const many = memoryDrive();
+  for (let i = 1; i <= 14; i++) await syncToDrive([file("a.pdf", `h${i}`)], many, { keep: 50, now: () => i * 1000 });
+  expect(parseManifest(many.files.get(MANIFEST_PATH)!)["a.pdf"].versions).toHaveLength(10);
 });
 
 test("keeps 10 older versions and drops the oldest beyond that", async () => {
@@ -157,7 +171,7 @@ test("encrypting one file of a left-out folder again keeps the others readable",
 });
 
 test("an older copy is opened the way it was written, not the way the file is set now", () => {
-  expect(isSealedPath("_versions/a.pdf.baykeep/2026-12-18 16.40.12 a.pdf.baykeep")).toBe(true);
+  expect(isSealedPath("_versions/a.pdf.flashkeep/2026-12-18 16.40.12 a.pdf.flashkeep")).toBe(true);
   expect(isSealedPath("_versions/a.pdf/2026-12-18 16.40.12 a.pdf")).toBe(false);
 });
 
@@ -298,7 +312,7 @@ test("an older copy that is on the drive but missing from its record is listed a
   await syncToDrive([file("Photos/a.jpg", "h2")], drive, { now: () => 2000 });
   const record = parseManifest(drive.files.get(MANIFEST_PATH)!);
   const lost = { ...record, "Photos/a.jpg": { ...record["Photos/a.jpg"], versions: [] } };
-  const sealed = versionPath("Photos/a.jpg.baykeep", new Date(2026, 0, 5, 9, 30, 0).getTime());
+  const sealed = versionPath("Photos/a.jpg.flashkeep", new Date(2026, 0, 5, 9, 30, 0).getTime());
   const found = [...(await drive.listVersions!()), { path: sealed, size: 7 }, { path: "_versions/gone.pdf/2026-01-01 10.00.00 gone.pdf", size: 1 }];
 
   const { manifest, adopted } = adoptVersions(lost, found);
@@ -446,30 +460,10 @@ test("a file one phone deleted is left in the trash on the phone that still has 
   expect(first.manifest["a.pdf"].trashedAt).toBeUndefined();
 });
 
-test("encrypted files from before the rename keep their .baykeep ending and still count; new ones are written as .flashkeep", async () => {
-  const drive = memoryDrive({ "a.pdf": { hash: "h1", size: 100, syncedAt: 1000, versions: [], sealed: true, path: "a.pdf.baykeep" } });
-  drive.files.set("a.pdf.baykeep", "local:h1");
-  const sealed = (hash: string) => ({ ...file("a.pdf", hash), sealed: true });
-
-  // Unchanged: skipped, and the old file is left exactly where it is.
-  const same = await syncToDrive([sealed("h1")], drive, { now: () => 2000 });
-  expect(same.steps["a.pdf"]).toBe("same");
-  expect(same.manifest["a.pdf"].path).toBe("a.pdf.baykeep");
-
-  // Changed: the old file becomes an older copy that still reads as encrypted, the new data gets the new ending.
-  const changed = await syncToDrive([sealed("h2")], drive, { now: () => 3000 });
-  const entry = changed.manifest["a.pdf"];
-  expect(entry.path).toBe("a.pdf.flashkeep");
-  expect(drive.files.get("a.pdf.flashkeep")).toBe("local:h2");
-  expect(drive.files.has("a.pdf.baykeep")).toBe(false);
-  expect(entry.versions).toHaveLength(1);
-  expect(isSealedPath(entry.versions[0].path)).toBe(true);
-  expect(drive.files.get(entry.versions[0].path)).toBe("local:h1");
-
-  // A drive whose record is lost lists both endings under the file's own name.
-  const { manifest } = adoptVersions({}, [{ path: "old.doc.baykeep", size: 1 }, { path: "new.doc.flashkeep", size: 1 }]);
-  expect(manifest["old.doc"]).toMatchObject({ sealed: true, path: "old.doc.baykeep" });
+test("an encrypted file found on a drive whose record is lost is listed under the file's own name", () => {
+  const { manifest } = adoptVersions({}, [{ path: "new.doc.flashkeep", size: 1 }, { path: "plain.doc", size: 1 }]);
   expect(manifest["new.doc"]).toMatchObject({ sealed: true, path: "new.doc.flashkeep" });
+  expect(manifest["plain.doc"]).toBeUndefined();
 });
 
 test("with names hidden an encrypted file sits on the drive under a name that says nothing, and is still skipped, versioned and found", async () => {

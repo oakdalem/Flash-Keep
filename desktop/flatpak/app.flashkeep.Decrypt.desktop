@@ -3,5 +3,6 @@ Type=Application
 Name=Flash Keep Decrypt
 Comment=Open Flash Keep backup drives and save readable copies
 Exec=flashkeep-decrypt
+Icon=app.flashkeep.Decrypt
 Terminal=false
 Categories=Utility;

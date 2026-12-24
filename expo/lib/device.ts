@@ -28,11 +28,11 @@ export const encryptionAvailable = Crypto !== null && SecureStore !== null;
 
 export type Key = CryptoModule.AESEncryptionKey;
 
-const KEY_NAME = "baykeep.key";
+const KEY_NAME = "flashkeep.key";
 const CHUNK = 4 * 1024 * 1024;
-const RECORD = "_baykeep.json";
+const RECORD = "_flashkeep.json";
 // The drive's record, encrypted, once the person hides anything about their files. It then replaces the readable one.
-const SEALED_RECORD = "_baykeep.sealed";
+const SEALED_RECORD = "_flashkeep.sealed";
 
 let sealRecord = false;
 /** Whether the record written to a drive is encrypted from now on. A drive whose record is already encrypted keeps it so. */

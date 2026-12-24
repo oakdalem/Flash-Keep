@@ -2,15 +2,17 @@ import { useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { Text } from "@/components/ui/Text";
+import { useThemeColors } from "@/lib/theme";
 
 import type { MenuButtonProps } from "./types";
 
 export function MenuButton({ label, actions }: MenuButtonProps) {
   const [open, setOpen] = useState(false);
+  const c = useThemeColors();
   return (
     <View className="relative">
       <View className="group px-1 py-1">
-        <Text aria-hidden className="font-medium text-primary group-active:opacity-60">
+        <Text aria-hidden className="font-medium group-active:opacity-60" style={{ color: c.accent }}>
           {label}
         </Text>
         <Pressable

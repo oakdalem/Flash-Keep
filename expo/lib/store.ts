@@ -21,6 +21,7 @@ import {
   isPlain,
   plainRules,
   DEFAULT_KEEP,
+  keepOf,
   MANIFEST_PATH,
   baseName,
   filePath,
@@ -83,7 +84,7 @@ export type State = {
   lastRun: Run | null;
 };
 
-const KEY = "baykeep/v1";
+const KEY = "flashkeep/v1";
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 function examples(): Pick<State, "files" | "drives" | "log"> {
@@ -124,7 +125,7 @@ function examples(): Pick<State, "files" | "drives" | "log"> {
   manifest["Car insurance 2026.pdf"] = { hash: "p2", size: 330_000, syncedAt: now - 3 * D, versions: [] };
   for (const [name, entry] of Object.entries(manifest)) {
     entry.sealed = true;
-    entry.path = `${name}.baykeep`;
+    entry.path = `${name}.flashkeep`;
   }
   // The hard drive was last plugged in a week ago, so it is a few files behind.
   const { "IMG_4822.HEIC": _a, "IMG_4821.HEIC": _b, ...older } = manifest;
@@ -602,7 +603,7 @@ export function setToastSeconds(toastSeconds: number) {
 }
 
 export function setKeep(keep: number) {
-  set({ keep });
+  set({ keep: keepOf(keep) });
 }
 
 export function setEncrypt(encrypt: boolean) {
@@ -674,7 +675,7 @@ export async function runSync(): Promise<Run | null> {
     try {
       const drive: Drive = target.kind === "folder" ? device.openDrive(target.uri, key) : memoryDrive(target.manifest, 450);
       const result = await syncToDrive(files, drive, {
-        keep: state.keep,
+        keep: keepOf(state.keep),
         deleted: state.deleted,
         untrash,
         hide: encrypt ? state.hide : undefined,

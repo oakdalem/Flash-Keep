@@ -1,22 +1,21 @@
-# Flash Keep owner's guide
+# Flash Keep user guide
 
-Everything about using Flash Keep, in one place, for when the details are forgotten. For changing the code, read [HANDOFF.md](HANDOFF.md) instead. For when and why each thing was decided, read [HISTORY.md](HISTORY.md).
+How to use every part of Flash Keep. For changing the code, read [DEVELOPMENT.md](DEVELOPMENT.md). For why things work the way they do, read [DECISIONS.md](DECISIONS.md).
 
-## Seven things never to forget
+## Six things never to forget
 
-1. **The recovery key on paper.** It is the only way into the encrypted files. Find it on the **Drives** screen under **Show recovery key**. Without it, and without a phone that still has the app, the encrypted backups cannot be opened by anyone.
-2. **Do not uninstall the app.** Uninstalling erases the key stored on the phone and the app's own copies of files. Installing a newer build over the app is safe.
-3. **Keep a copy of `~/.baykeep/baykeep.keystore`** somewhere other than the Linux computer. It is not the encryption key: it is the signing stamp that lets a new Android build install over the old one. Lose it and the next build needs an uninstall first (see 2), then typing the recovery key back in.
+1. **Write the recovery key on paper.** It is the only way into the encrypted files. Find it on the **Drives** screen under **Show recovery key**. Without it, and without a phone that still has the app, the encrypted backups cannot be opened by anyone.
+2. **Do not uninstall the app** before the recovery key is written down. Uninstalling erases the key stored on the phone and the app's own copies of files. Installing a newer version over the app is safe.
+3. **If you build the Android app yourself, keep a copy of `~/.flashkeep/flashkeep.keystore`** somewhere other than the computer that built it. It is not the encryption key: it is the signing stamp that lets a new build install over the old one. Without it the next build needs an uninstall first (see 2), then typing the recovery key back in.
 4. **Every phone needs the same recovery key** to share a drive (**Drives** → **Enter a key from another phone**).
-5. **Update every phone and the computer app before switching on anything under "Hide on the drives"**, and before an updated phone writes to a shared drive. An old build cannot read the new encrypted form.
+5. **Update every phone and the computer app before switching on anything under "Hide on the drives"**, and keep them on the same version when they share a drive.
 6. **Format drives as exFAT.** Both iPhone and Android write it. FAT32 cannot hold a file over 4 GB; NTFS is read-only on phones.
-7. **The names with `baykeep` in them are on purpose** (`_baykeep.json`, `.baykeep` files, the keystore). The app was called Baykeep until December 24, 2026. Do not rename them by hand.
 
 ## What the app does, in short
 
 - Backs up files, folders and the whole photo library to USB drives plugged into the phone by cable. No account, no internet, no server.
 - One drive per backup. Any number of drives; each holds its own full copy.
-- Unchanged files are skipped. A changed file is written again and the old one is kept as an older copy, 10 per file at most.
+- Unchanged files are skipped. A changed file is written again and the old one is kept as an older version: as many per file as you choose, from 0 to 10.
 - Encrypted with AES-256-GCM unless a file or folder is set to stay readable.
 - Deleted files go to a trash on the drive for 30, 60 or 90 days.
 - iPhone and Android are the same app and read the same drives.
@@ -61,7 +60,7 @@ Everything about using Flash Keep, in one place, for when the details are forgot
 | Section | What it does |
 | --- | --- |
 | Drive list | Each drive has a short name with its long id in small print. **Choose again**, **Remove**. Tap a drive for its page: **Restore many at once**, **Recheck the drive**, **Rename**, **Trash**. |
-| File history | **Older copies kept** per file (10). |
+| File history | **Older versions kept** per file: any number from 0 to 10 (10 unless changed). A lower number takes effect for a file the next time it changes. |
 | Trash | 30, 60 or 90 days; **Delete automatically**. |
 | Messages | How long in-app messages stay: 10, 20, 30 or 60 seconds, or until closed. 30 unless changed. Every message has an X. |
 | Encryption | **Encrypt backups**; **Show recovery key**; **Enter a key from another phone**. |
@@ -75,10 +74,10 @@ Everything about using Flash Keep, in one place, for when the details are forgot
 
 ## What a drive looks like in a file manager
 
-- Your files in their own folders. Encrypted ones end in `.flashkeep` (older ones in `.baykeep`; both are fine).
+- Your files in their own folders. Encrypted ones end in `.flashkeep`.
 - `_versions/`: older copies, named with the date and time they were replaced.
 - `_data/`: encrypted files under meaningless names, when **File names** is hidden.
-- `_baykeep.json` or `_baykeep.sealed`: the drive's record of what is on it, including trash dates.
+- `_flashkeep.json` or `_flashkeep.sealed`: the drive's record of what is on it, including trash dates.
 
 Deleting things by hand on the drive is allowed; run **Recheck the drive** afterwards. Do not rename or move things by hand.
 
@@ -106,7 +105,7 @@ Getting it: from this repository, `cd desktop`, then `./build.sh` (needs only No
 
 ## Building the phone app
 
-**Android, on Linux** (no 7-day expiry):
+**Android, on Linux or macOS** (tools shown with Homebrew; any install of Git, Node.js, Bun, Java 17 and the Android command-line tools works):
 
 ```sh
 brew install git node openjdk@17 oven-sh/bun/bun
@@ -137,25 +136,13 @@ Pick the real phone by its name, not a model name (those are simulators). First 
 | "That copy couldn't be opened. Check the drive and the recovery key." | The key on this phone is not the one the file was encrypted with, or the file is damaged. Enter the right key on the **Drives** screen. |
 | Deleted something on the drive by hand | **Recheck the drive**, then back up. |
 | A file over 4 GB will not copy | The drive is FAT32. Reformat as exFAT (this erases the drive). |
-| A new Android build will not install over the app | It was signed with a different keystore. Use the saved copy of `~/.baykeep/baykeep.keystore`. |
+| A new Android build will not install over the app | It was signed with a different keystore. Use the saved copy of `~/.flashkeep/flashkeep.keystore`. |
 | iPhone app stops opening after a week | Free signing expired. Build again; data stays. |
 
 ## What has and has not been tried for real
 
-Confirmed by the owner on an iPhone with a real drive: backup, skipping unchanged files, older copies, a full photo backup, restoring photos, the trash showing on the drive.
+Confirmed on a real iPhone with a real drive: backup, skipping unchanged files, older versions, a full photo backup, restoring photos, the trash showing on the drive.
 
-Everything else was checked by automatic tests, in the browser preview, or on an Android emulator, not on a real phone with a real drive. The full list is at the end of [HANDOFF.md](HANDOFF.md) and in `roadmap.md`. The most important untried things: Android on a real phone with a USB drive, an Android phone reading an iPhone-written drive, the new encrypted form (`BKP2`) and hidden names on any phone, the desktop app on a file written by a real phone, and the Flatpak build.
+Everything else was checked by automatic tests, in the browser preview, or on an Android emulator, not on a real phone with a real drive. The full list is at the end of [DEVELOPMENT.md](DEVELOPMENT.md) and in `roadmap.md`. The most important untried things: Android on a real phone with a USB drive, an Android phone reading an iPhone-written drive, the new encrypted form (`BKP2`) and hidden names on any phone, the desktop app on a file written by a real phone, and the Flatpak build.
 
 A safe first test of anything new: one small file, back it up, open it on the other phone and in the computer app, before trusting it with everything.
-
-## Renaming the GitHub repository
-
-Safe to do: nothing in the app, the build scripts or the drives uses the repository's name.
-
-1. On GitHub, open the repository → **Settings** → **Repository name**, type the new name (for example `flash-keep`), **Rename**. Lovable's sync keeps running after a GitHub rename.
-2. On each computer with a copy, point it at the new address (GitHub forwards the old one, but this keeps things tidy): inside the project folder run `git remote set-url origin https://github.com/<your user>/<new name>.git`. In GitHub Desktop: Repository → Repository Settings → Remote.
-3. The folder on the computer can be renamed or left alone; it does not matter.
-
-Do **not** disconnect and reconnect GitHub in Lovable to rename: that creates a brand-new repository instead. Do not delete the old repository either. And do not create a new repository under the old name afterwards, because that stops GitHub forwarding the old address.
-
-This is separate from the names that must stay `baykeep` (thing 7 at the top): those are inside the app and on the drives, not on GitHub.

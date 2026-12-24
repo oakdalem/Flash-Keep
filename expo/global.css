@@ -2,41 +2,41 @@
 @tailwind components;
 @tailwind utilities;
 
-/* RGB channels so tailwind.config.ts can add alpha; lib/theme.ts mirrors them as hex. The look comes from a drive
-   enclosure: graphite metal, white label lettering, and the green of a status LED. */
+/* RGB channels so tailwind.config.ts can add alpha; lib/theme.ts mirrors them as hex. The look comes from the app icon:
+   graphite, the amber of the keep tower, cream lettering. Green is kept for the "safe" status light only. */
 @layer base {
   :root {
-    --background: 243 244 245;
-    --foreground: 20 23 26;
-    --card: 255 255 255;
-    --card-foreground: 20 23 26;
-    --primary: 23 128 63;
-    --primary-foreground: 255 255 255;
-    --secondary: 228 230 232;
-    --secondary-foreground: 20 23 26;
-    --muted: 228 230 232;
-    --muted-foreground: 89 96 103;
+    --background: 250 245 234;
+    --foreground: 28 29 32;
+    --card: 255 253 248;
+    --card-foreground: 28 29 32;
+    --primary: 247 175 49;
+    --primary-foreground: 28 29 32;
+    --secondary: 239 231 214;
+    --secondary-foreground: 28 29 32;
+    --muted: 239 231 214;
+    --muted-foreground: 98 92 80;
     --destructive: 200 16 36;
     --destructive-foreground: 255 255 255;
-    --border: 220 223 226;
-    --input: 228 230 232;
+    --border: 227 218 198;
+    --input: 239 231 214;
   }
 
   .dark:root {
-    --background: 14 16 17;
-    --foreground: 241 243 244;
-    --card: 26 29 31;
-    --card-foreground: 241 243 244;
-    --primary: 26 135 72;
-    --primary-foreground: 255 255 255;
-    --secondary: 37 41 44;
-    --secondary-foreground: 241 243 244;
-    --muted: 37 41 44;
-    --muted-foreground: 160 166 172;
+    --background: 22 23 26;
+    --foreground: 246 239 224;
+    --card: 36 37 40;
+    --card-foreground: 246 239 224;
+    --primary: 247 175 49;
+    --primary-foreground: 28 29 32;
+    --secondary: 46 48 53;
+    --secondary-foreground: 246 239 224;
+    --muted: 46 48 53;
+    --muted-foreground: 166 164 156;
     --destructive: 255 99 89;
     --destructive-foreground: 20 0 0;
-    --border: 46 51 54;
-    --input: 37 41 44;
+    --border: 56 58 64;
+    --input: 46 48 53;
   }
 }
 

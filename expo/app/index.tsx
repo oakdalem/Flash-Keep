@@ -60,7 +60,7 @@ function Row({ file, step, inFolder, plain, older, picked, onPress, onLongPress 
       {picked !== undefined ? (
         <SymbolView {...symbolProps(picked ? "checkmark.circle.fill" : "circle")} size={24} tintColor={picked ? c.destructive : c.mutedForeground} />
       ) : step === "same" ? (
-        <SymbolView {...symbolProps("checkmark.circle.fill")} size={22} tintColor={c.accent} />
+        <SymbolView {...symbolProps("checkmark.circle.fill")} size={22} tintColor={c.ok} />
       ) : (
         <Text style={{ fontSize: 15, fontWeight: "500", color: c.waiting }}>{step === "changed" ? "Changed" : "Waiting"}</Text>
       )}

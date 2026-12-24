@@ -87,9 +87,12 @@ export interface Drive {
   contentOf?(path: string, sealed: boolean): Promise<string | null>;
 }
 
-export const MANIFEST_PATH = "_baykeep.json";
+export const MANIFEST_PATH = "_flashkeep.json";
 export const VERSIONS_DIR = "_versions";
 export const DEFAULT_KEEP = 10;
+/** The most older versions a file can have. The person chooses any number from 0 up to this. */
+export const MAX_KEEP = 10;
+export const keepOf = (n: number | undefined) => (Number.isFinite(n) ? Math.min(MAX_KEEP, Math.max(0, Math.floor(n!))) : DEFAULT_KEEP);
 
 export type Step = "new" | "changed" | "same";
 
@@ -142,9 +145,6 @@ export function goneFromPhone<T extends { path?: string; name: string; assetId?:
 
 /** Encrypted copies carry this ending on the drive, so nobody mistakes them for the readable file. */
 export const SEALED_SUFFIX = ".flashkeep";
-/** The ending used before the app was renamed. Never written any more, always still read. */
-export const OLD_SEALED_SUFFIX = ".baykeep";
-const SEALED_SUFFIXES = [SEALED_SUFFIX, OLD_SEALED_SUFFIX];
 
 export const hiddenPath = (id: string) => `${HIDDEN_DIR}/${id.slice(0, 2)}/${id}${SEALED_SUFFIX}`;
 
@@ -153,12 +153,11 @@ export function diskName(file: Pick<VaultFile, "name" | "path" | "sealed">): str
 }
 
 /** An older copy keeps the form it was written in, whatever the file's setting is now. */
-export const isSealedPath = (path: string) => SEALED_SUFFIXES.some((s) => path.endsWith(s));
+export const isSealedPath = (path: string) => path.endsWith(SEALED_SUFFIX);
 
-/** A path on the drive without its encrypted ending, old or new. */
+/** A path on the drive without its encrypted ending. */
 export function unsealedPath(path: string): string {
-  const ending = SEALED_SUFFIXES.find((s) => path.endsWith(s));
-  return ending ? path.slice(0, -ending.length) : path;
+  return isSealedPath(path) ? path.slice(0, -SEALED_SUFFIX.length) : path;
 }
 
 const dirOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
@@ -276,7 +275,7 @@ export async function syncToDrive(
   drive: Drive,
   options: { keep?: number; now?: () => number; onFile?: (file: VaultFile, step: Step) => void; onLook?: (file: VaultFile) => void; deleted?: Readonly<Record<string, number>>; untrash?: ReadonlySet<string> | "all"; hide?: Hide; newId?: () => string; purgeAfterDays?: number } = {},
 ): Promise<SyncResult> {
-  const keep = options.keep ?? DEFAULT_KEEP;
+  const keep = keepOf(options.keep);
   const now = options.now ?? Date.now;
   const hide = options.hide ?? {};
   const newId = options.newId ?? randomId;
@@ -395,11 +394,10 @@ export async function syncToDrive(
       const path = file.sealed && hide.names ? hiddenPath(newId()) : diskName(file);
       const known = entry && !entry.missing ? (entry.path ?? key) : undefined;
       // A file already sitting where this one goes, that the record does not account for, is never written over.
-      // An encrypted copy may sit under its own name, or under the ending used before the app was renamed.
       let stray = false;
       let strayAt = path;
       if (drive.exists) {
-        const spots = known ? (known !== path ? [path] : []) : [...new Set([path, ...(file.sealed ? [diskName(file), `${key}${OLD_SEALED_SUFFIX}`] : [])])];
+        const spots = known ? (known !== path ? [path] : []) : [...new Set([path, ...(file.sealed ? [diskName(file)] : [])])];
         for (const spot of spots) {
           if (await drive.exists(spot)) {
             stray = true;

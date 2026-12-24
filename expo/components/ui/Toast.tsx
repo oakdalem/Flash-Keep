@@ -353,7 +353,7 @@ function ToastView({ item, superseded, leaving, bottomOffset, onGone }: ToastVie
               <Text style={[styles.message, { color: c.foreground }]}>{item.message}</Text>
               {item.action ? (
                 <Pressable onPress={act} hitSlop={8} style={styles.action}>
-                  <Text style={[styles.actionLabel, { color: c.primary }]}>{item.action.label}</Text>
+                  <Text style={[styles.actionLabel, { color: c.accent }]}>{item.action.label}</Text>
                 </Pressable>
               ) : null}
               <Pressable

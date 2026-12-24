@@ -2,15 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self' 'unsafe-inline'">
 <title>Flash Keep Decrypt</title>
 <style>
   :root {
-    --bg: #16181b; --panel: #1f2226; --line: #33383f; --text: #eceef0; --muted: #9aa3ad;
-    --led: #3ddc84; --led-ink: #0b2a18; --warn: #f0b34a; --bad: #ff7a70; --field: #121416;
+    --bg: #16171a; --panel: #242528; --line: #383a40; --text: #f6efe0; --muted: #a6a49c;
+    --led: #f7af31; --led-ink: #1c1d20; --ok: #4ade80; --warn: #f7af31; --bad: #ff7a70; --field: #111214;
   }
   @media (prefers-color-scheme: light) {
-    :root { --bg: #eef0f2; --panel: #ffffff; --line: #d3d8de; --text: #171a1d; --muted: #5d6670; --led: #12804a; --led-ink: #ffffff; --warn: #8a5a00; --bad: #b3261e; --field: #f6f7f8; }
+    :root { --bg: #faf5ea; --panel: #fffdf8; --line: #e3dac6; --text: #1c1d20; --muted: #625c50; --led: #f7af31; --led-ink: #1c1d20; --ok: #17803f; --warn: #8a5200; --bad: #b3261e; --field: #fffaf0; }
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
@@ -32,7 +32,7 @@
   button.main { background: var(--led); color: var(--led-ink); border-color: var(--led); font-weight: 600; }
   button:disabled { opacity: .45; cursor: default; }
   .note { margin: 8px 0 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-  .note.ok { color: var(--led); } .note.warn { color: var(--warn); } .note.bad { color: var(--bad); }
+  .note.ok { color: var(--ok); } .note.warn { color: var(--warn); } .note.bad { color: var(--bad); }
   .bar { display: flex; gap: 12px; align-items: center; padding: 0 24px 10px; flex-wrap: wrap; }
   .check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
   .bar label { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; }
@@ -50,12 +50,13 @@
   .more { padding: 12px; text-align: center; color: var(--muted); font-size: 13px; }
   footer { padding: 12px 24px 16px; display: flex; gap: 14px; align-items: center; }
   footer .status { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-  footer .status.bad { color: var(--bad); } footer .status.ok { color: var(--led); }
+  footer .status.bad { color: var(--bad); } footer .status.ok { color: var(--ok); }
   input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--led); flex: none; }
 </style>
 </head>
 <body>
   <header>
+    <img src="icon.png" alt="" width="28" height="28" style="border-radius:7px">
     <span class="led" id="led"></span>
     <h1>FLASH KEEP DECRYPT</h1>
     <p>Reads the drive only. Nothing on it is changed, and nothing goes online.</p>

@@ -44,7 +44,7 @@ export const scanLibrary = async () => ({ status: "unavailable", items: [] });
 export const importKey = async (text) => {
   const hex = text.replace(/[^0-9a-fA-F]/g, "").toLowerCase();
   if (hex.length !== 64) return false;
-  localStorage.setItem("baykeep.key", hex);
+  localStorage.setItem("flashkeep.key", hex);
   return true;
 };
 export const keepLocal = async (picked) => picked.sourceUri;
@@ -61,10 +61,10 @@ export const openDrive = () => {
 export const encryptionAvailable = true;
 export const encryptionKey = async () => "practice";
 export const recoveryKey = async () => {
-  let saved = localStorage.getItem("baykeep.key");
+  let saved = localStorage.getItem("flashkeep.key");
   if (!saved) {
     saved = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
-    localStorage.setItem("baykeep.key", saved);
+    localStorage.setItem("flashkeep.key", saved);
   }
   return saved.toUpperCase().replace(/(.{4})(?=.)/g, "$1 ");
 };
