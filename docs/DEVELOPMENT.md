@@ -126,7 +126,7 @@ Three switches on the Drives screen, under Encryption, each on its own, all off 
 - **Dates**: older copies of hidden-name files carry no date in their name. The dates of visible-name files stay in their older copies' names, and the drive's own file system still shows when each file was written to it; the app cannot change that.
 - With any of the three on, the record is encrypted (`_flashkeep.sealed`), which is what really hides names, sizes, backup dates and trash dates of everything, since the readable record listed them all.
 - **Every phone and the desktop app must be updated before a switch is turned on.** A build that does not know `BKP2`, `_data/` or `_flashkeep.sealed` would see the drive as empty or unreadable and could write a second, readable record beside the encrypted one.
-- Checked by tests (`sync.test.ts`, `seal.test.ts`, `desktop/core.test.cjs`) and the switches in Quick view. Not tried on a phone.
+- Checked by tests (`sync.test.ts`, `seal.test.ts`, `desktop/core.test.cjs`) and the switches in Quick view. Reported working on a real iPhone with only **File names** hidden; the sizes and dates switches are not tried on a phone.
 
 ## The desktop decrypt app (`desktop/`)
 
@@ -155,10 +155,10 @@ Everything Android-specific is in `expo/lib/device.ts`, switched by `SAF` (`Plat
 
 ## Not yet tried on real hardware
 
-Confirmed on a real iPhone with a real drive (with an earlier development build): backup, skipping unchanged files, older versions, a full photo backup, restoring photos, and the trash showing on the drive.
+Confirmed on a real iPhone with a real drive (with an earlier development build): backup, skipping unchanged files, older versions, a full photo backup, restoring photos, and the trash showing on the drive. Reported working in December 2026 with the current build on a real iPhone and freshly wiped drives: the `BKP2` encrypted form with file names hidden, and the macOS desktop app opening that drive.
 
 **Android: checked on an emulator only**, with a folder of the phone's own storage standing in for the drive (same storage provider as a USB drive). These worked there: choosing the folder, access kept after the app restarted, adding a picked file with its real name, adding a whole folder, an encrypted backup, a second backup that skipped the unchanged file, a file written into a new subfolder, saving a readable copy into another folder, delete then trash, put back from the trash, recheck, renaming the drive, and the message close button. Not tried anywhere on Android: a real USB drive (including choosing the top of the drive, exFAT, unplugging), a changed file becoming an older copy (the copy-then-delete move), the photo library (scan, backup, restore into the gallery, delete from the gallery), bulk restore, a drive written by the iPhone app, large files, and `expo/build-apk.sh` itself on a real machine.
 
-**Checked by tests and the browser preview only, on either platform:** the `BKP2` encrypted form and the hide options, the multi-phone screens (Not on this phone, Deleted elsewhere), the photo-library question on "Remove here too", the message setting, the phone viewer for drive copies, bulk restore, the drive needing to be chosen again after a restart, put back, deletions noticed in the photo app, and adoption of copies the record lost.
+**Checked by tests and the browser preview only, on either platform:** hiding sizes and dates, the multi-phone screens (Not on this phone, Deleted elsewhere), the photo-library question on "Remove here too", the message setting, the phone viewer for drive copies, bulk restore, the drive needing to be chosen again after a restart, put back, deletions noticed in the photo app, and adoption of copies the record lost.
 
-**Desktop:** see the end of "The desktop decrypt app". Not tried: a file written by a real phone, remembering the key, the Windows and macOS builds running, the Flatpak build.
+**Desktop:** see the end of "The desktop decrypt app". The macOS build is reported working on a drive written by a real iPhone. Not tried: remembering the key, the Windows build running, the Flatpak build.

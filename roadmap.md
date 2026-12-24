@@ -20,14 +20,15 @@
 - [x] Android: messages sit above the Back up button and have a close button; drives can be renamed on the drive page
 - [x] Every name is Flash Keep (files, drive record, saved key, signing key); the old working name is read nowhere, so drives and the app start fresh
 - [x] iPhone and Android are one app again: important changes go to both
-- [x] Desktop decrypt-only app in desktop/ (tests, command line and one window run on Linux; Windows and macOS builds not run; never tried on a file from a real phone)
+- [x] Desktop decrypt-only app in desktop/ (tests, command line and one window run on Linux; macOS build reported working on a drive written by the iPhone; Windows build not run)
 - [ ] On real hardware: build the Flatpak on Linux with desktop/build-flatpak.sh (never run) and try the desktop app on a real drive
 - [x] Review the encryption: AES-256-GCM from the system libraries; findings in docs/DEVELOPMENT.md
 - [x] Desktop app: remember the recovery key on the computer (opt-in, in the system's key store; not tried, the build machine has no key store)
-- [x] Choose what a drive hides: file names, sizes, dates (tests and Quick view; not tried on a phone)
-- [x] Tamper fix: new BKP2 encrypted form that notices cut, reordered or swapped pieces (tests on the computer; not tried on a phone)
+- [x] Choose what a drive hides: file names, sizes, dates (File names reported working on the iPhone; sizes and dates not tried on a phone)
+- [x] Tamper fix: new BKP2 encrypted form that notices cut, reordered or swapped pieces (reported working on the iPhone and read by the macOS desktop app)
 - [x] Trash length setting: 30, 60 or 90 days, deleted automatically after that or by hand (tests and Quick view)
-- [ ] On real hardware: update every phone, then back up one small encrypted file and open it on the other phone and in the desktop app (the new encrypted form has never run on a real phone)
+- [x] On real hardware: new encrypted form backed up from the iPhone and opened in the macOS desktop app
+- [ ] On real hardware: open a drive written by the iPhone on a second phone (Android or iPhone)
 - [x] Public documentation: user guide (docs/GUIDE.md), development guide (docs/DEVELOPMENT.md), design decisions (docs/DECISIONS.md)
 - [x] Tower-drive icon on the phone app, computer app and README; both apps themed to its amber and graphite (Quick view checked; the computer window and the iPhone button text not seen)
 - [x] Setting for how many older versions to keep per file, 0 to 10 (tests and Quick view)
