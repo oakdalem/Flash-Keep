@@ -12,6 +12,7 @@ import { readable } from "@/lib/layout";
 import { driveOnline, driveOnly, recheckDrive, renameDrive, useStore } from "@/lib/store";
 import { baseName, isSealedPath } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
+import { useDriveWatch } from "@/lib/drive-watch";
 import { hairline, space, useThemeColors } from "@/lib/theme";
 import { Input } from "@/components/ui/Input";
 
@@ -22,6 +23,7 @@ type Row = { key: string; path: string; diskPath: string; sealed: boolean; older
 export default function DriveScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const s = useStore();
+  useDriveWatch();
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
   const toast = useToast();

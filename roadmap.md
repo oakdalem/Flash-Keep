@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Open
+- [ ] iPhone report: an unplugged drive still shows as plugged in (and waiting for a backup) while another drive is connected; cause not confirmed, asked whether the drives share a name
 - [ ] Try an Android phone and an iPhone sharing one drive (same recovery key; the app should offer the drive's settings on the second phone)
 - [ ] Long trial on both Android and iPhone before considering a public release; fix whatever is reported
 - [ ] Before a public release: choose a licence and add a LICENSE file; decide the app's public package id

@@ -47,8 +47,6 @@ export type DriveLink = {
   uri: string;
   manifest: Manifest;
   lastSyncAt?: number;
-  /** The settings this phone and this drive last agreed on; see lib/drive-settings.ts. */
-  agreed?: Partial<DriveSettings>;
 };
 
 export type Run = { purged?: number; asked?: number; at: number; written: number; updated: number; skipped: number; trashed?: number; failed?: "drive" | "encryption"; missing?: number; drive?: string; driveId?: string; stoppedAt?: string; reason?: string };
@@ -138,6 +136,9 @@ AsyncStorage.getItem(KEY)
     hydrated = true;
     listeners.forEach((l) => l());
   });
+
+/** The state right now, for code that is not a screen. */
+export const getState = (): State => state;
 
 export function useStore(): State {
   return useSyncExternalStore(
@@ -622,13 +623,12 @@ const settingsNow = (s: State): DriveSettings => ({
   hideSizes: !!s.hide?.sizes,
   hideDates: !!s.hide?.dates,
 });
-const agree = (id: string, agreed: DriveSettings) => set({ drives: state.drives.map((d) => (d.id === id ? { ...d, agreed } : d)) });
 
 export type SettingsQuestion = { driveId: string; drive: string; ask: SettingName[]; theirs: Partial<DriveSettings>; lines: string[] };
 
 /**
- * Before a backup: compares this phone's settings with the ones the drive carries. Settings this phone changed are
- * written to the drive; settings another phone changed come back as a question for the person. Null when nothing is asked.
+ * Before a backup: compares this phone's settings with the ones the drive carries. Any setting that differs, whichever
+ * side changed it, comes back as a question for the person. Null when nothing is asked.
  */
 export async function checkDriveSettings(): Promise<SettingsQuestion | null> {
   const target = targetDrive(state);
@@ -637,10 +637,9 @@ export async function checkDriveSettings(): Promise<SettingsQuestion | null> {
     const drive = device.openDrive(target.uri, null);
     const theirs = parseSettings(await drive.readText(SETTINGS_PATH));
     const mine = settingsNow(state);
-    const { ask, write } = settle(mine, theirs, target.agreed);
+    const { ask, write } = settle(mine, theirs);
     if (ask.length > 0 && theirs) return { driveId: target.id, drive: target.name, ask, theirs, lines: settingLines(ask, mine, theirs) };
     if (write) await drive.writeText(SETTINGS_PATH, JSON.stringify(mine));
-    agree(target.id, mine);
   } catch {
     // A drive that can't be read is reported by the backup itself.
   }
@@ -662,7 +661,6 @@ export async function answerDriveSettings(q: SettingsQuestion, useDrive: boolean
     set({ encrypt: mine.encrypt, plain: mine.plain, keep: mine.keep, trashDays: mine.trashDays, trashAuto: mine.trashAuto, hide });
     device.setRecordSealed(mine.encrypt && hidesAny(hide));
   }
-  agree(link.id, mine);
   return true;
 }
 

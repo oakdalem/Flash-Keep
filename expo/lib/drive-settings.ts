@@ -2,8 +2,7 @@ import { keepOf, TRASH_CHOICES } from "./sync";
 
 /**
  * The settings that change what a backup does to a drive. Each drive carries its own copy in SETTINGS_PATH,
- * so any number of phones sharing the drive can be set alike. A phone remembers, per drive, what it last agreed
- * with that drive: that tells a change made on this phone from a change another phone made.
+ * so any number of phones sharing the drive can be set alike. Any difference is put to the person, whichever side changed.
  */
 export const SETTINGS_PATH = "_flashkeep.settings.json";
 
@@ -46,20 +45,17 @@ export function parseSettings(text: string | null): Partial<DriveSettings> | nul
 
 /**
  * Compares this phone's settings with the drive's, setting by setting.
- * `ask`: settings the drive holds differently and this phone did not change itself, so the person decides.
- * `write`: the drive's copy has to be written (it has none, lacks a setting, or this phone changed one on purpose).
+ * `ask`: settings the drive holds differently, whether this phone or another one changed them, so the person decides.
+ * `write`: the drive's copy has to be written (it has none, or lacks a setting).
  * A setting that is the same on both is left alone.
  */
-export function settle(mine: DriveSettings, theirs: Partial<DriveSettings> | null, agreed?: Partial<DriveSettings> | null): { ask: SettingName[]; write: boolean } {
+export function settle(mine: DriveSettings, theirs: Partial<DriveSettings> | null): { ask: SettingName[]; write: boolean } {
   if (!theirs) return { ask: [], write: true };
   const ask: SettingName[] = [];
   let write = false;
   for (const k of SETTING_NAMES) {
     if (theirs[k] === undefined) write = true;
-    else if (same(mine[k], theirs[k])) continue;
-    // The drive still says what this phone last agreed with it, so the difference is this phone's own change.
-    else if (agreed && agreed[k] !== undefined && same(agreed[k], theirs[k])) write = true;
-    else ask.push(k);
+    else if (!same(mine[k], theirs[k])) ask.push(k);
   }
   return { ask, write };
 }

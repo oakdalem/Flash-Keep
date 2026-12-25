@@ -16,6 +16,7 @@ import { readable } from "@/lib/layout";
 import { behind, chooseDrive, driveOnline, dropPlainRule, removeDrive, runDrive, runSummary, setEncrypt, setHide, setKeep, setToastSeconds, setTrashAuto, setTrashDays, trashDaysOf, useStore } from "@/lib/store";
 import { MAX_KEEP, TRASH_CHOICES, keepOf } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
+import { useDriveWatch } from "@/lib/drive-watch";
 import { hairline, space, useThemeColors } from "@/lib/theme";
 import { wrongPlace } from "@/lib/words";
 
@@ -54,6 +55,7 @@ function Section({ title, summary, first, children }: { title: string; summary: 
 
 export default function DrivesScreen() {
   const s = useStore();
+  useDriveWatch();
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
   const toast = useToast();

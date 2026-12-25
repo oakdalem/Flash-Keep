@@ -21,6 +21,7 @@ import { askWhere, deletedMessage, settleDriveSettings } from "@/lib/ask";
 import { addFolder, addLibrary, addPicked, behind, chooseDrive, driveOnline, refreshLibrary, deleteFiles, photosAmong, runSummary, runSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, driveOnly, deletedElsewhere, useStore } from "@/lib/store";
 import { filePath, formatBytes, isPlain, type Step, type VaultFile } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
+import { useDriveWatch } from "@/lib/drive-watch";
 import { hairline, radius, space, useThemeColors } from "@/lib/theme";
 import { gallery, wrongPlace } from "@/lib/words";
 
@@ -102,6 +103,7 @@ function FolderRow({ name, count, waiting, open, plain, picked, onPress, onLongP
 
 export default function VaultScreen() {
   const s = useStore();
+  useDriveWatch();
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();

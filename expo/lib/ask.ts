@@ -55,7 +55,7 @@ export function askPhotosToo(count: number, photos: number): Promise<boolean | n
 }
 
 /**
- * Asked before a backup when the drive carries settings another phone changed.
+ * Asked before a backup when the drive carries settings that differ from this phone's.
  * True to use the drive's settings on this phone, false to put this phone's on the drive, null when the person backs out.
  */
 export function askSettings(drive: string, lines: readonly string[]): Promise<boolean | null> {
@@ -63,7 +63,7 @@ export function askSettings(drive: string, lines: readonly string[]): Promise<bo
   return new Promise((resolve) => {
     Alert.alert(
       `${drive} has different settings`,
-      `Another phone set this drive up differently:\n\n${lines.join("\n")}\n\nPhones that share a drive should use the same settings. Your choice is saved on the drive and on this phone; settings that already match are left alone.`,
+      `This drive and this phone are set differently:\n\n${lines.join("\n")}\n\nPhones that share a drive should use the same settings. Your choice is saved on the drive and on this phone; settings that already match are left alone.`,
       [
         { text: "Use the drive's settings", onPress: () => resolve(true) },
         { text: "Keep this phone's settings", onPress: () => resolve(false) },
