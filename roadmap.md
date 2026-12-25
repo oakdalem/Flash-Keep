@@ -22,9 +22,10 @@
 - [x] iPhone and Android are one app again: important changes go to both
 - [x] Desktop decrypt-only app in desktop/ (tests, command line and one window run on Linux; macOS build reported working on a drive written by the iPhone; Windows build not run)
 - [x] One download per system from desktop/build.sh: a single Windows .exe, a single Linux .AppImage, a macOS .app for Apple chips; Flatpak and Intel Mac builds dropped (AppImage window opened on Linux; the .exe only checked as an archive)
-- [ ] On real hardware: run the Windows .exe and the Linux AppImage on a real drive
+- [x] Linux AppImage reported working on a real Linux computer without fuse2, including remembering the key
+- [ ] On real hardware: run the Windows .exe
 - [x] Review the encryption: AES-256-GCM from the system libraries; findings in docs/DEVELOPMENT.md
-- [x] Desktop app: remember the recovery key on the computer (opt-in, in the system's key store; not tried, the build machine has no key store)
+- [x] Desktop app: remember the recovery key on the computer (opt-in, in the system's key store; reported working on Linux; not tried on Windows or macOS)
 - [x] Choose what a drive hides: file names, sizes, dates (File names reported working on the iPhone; sizes and dates not tried on a phone)
 - [x] Tamper fix: new BKP2 encrypted form that notices cut, reordered or swapped pieces (reported working on the iPhone and read by the macOS desktop app)
 - [x] Trash length setting: 30, 60 or 90 days, deleted automatically after that or by hand (tests and Quick view)
