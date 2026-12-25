@@ -138,6 +138,7 @@ Pick the real phone by its name, not a model name (those are simulators). First 
 | Deleted something on the drive by hand | **Recheck the drive**, then back up. |
 | A file over 4 GB will not copy | The drive is FAT32. Reformat as exFAT (this erases the drive). |
 | A new Android build will not install over the app | It was signed with a different keystore. Use the saved copy of `~/.flashkeep/flashkeep.keystore`. |
+| A build stops with `npm error EACCES: permission denied` under `~/.npm` | Something was once installed with `sudo npm`, which left files there that your user cannot change. Run `sudo chown -R $(id -u):$(id -g) ~/.npm` once, then build again. |
 | iPhone app stops opening after a week | Free signing expired. Build again; data stays. |
 
 ## What has and has not been tried for real
