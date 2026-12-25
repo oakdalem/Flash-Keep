@@ -1,7 +1,6 @@
 # Roadmap
 
 ## Open
-- [ ] Reported on iPhone: after choosing a drive from the main screen it showed every file as waiting. Likely the files went to the other drive during the mix-up; waiting to hear whether the drive really holds them
 - [ ] Try an Android phone and an iPhone sharing one drive (same recovery key; the app should offer the drive's settings on the second phone)
 - [ ] Long trial on both Android and iPhone before considering a public release; fix whatever is reported
 - [ ] Before a public release: choose a licence and add a LICENSE file; decide the app's public package id
