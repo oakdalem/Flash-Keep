@@ -39,6 +39,7 @@ Why Flash Keep works the way it does, and the ideas that were turned down. The r
 - **iOS and Android are one app from one codebase** and write the same drives.
 - **A separate decrypt-only computer app**, for when no phone is at hand. It never writes to the drive and never goes online, so it is safe to point at the only copy of a backup.
 - **No account, no server, no app store needed.** The app can be built from source and installed directly.
+- **One download per system.** The computer app is a single `.exe` on Windows, a single `.AppImage` on Linux and a `.app` for Apple-chip Macs, all made by one script from this repository. Simple to get and to run matters most for a tool used in an emergency.
 - **Documentation changes with the code**, in the same change.
 
 ## The name
@@ -52,3 +53,4 @@ The project's working name was Baykeep until December 24, 2026, when it became F
 - **A password-derived key:** weaker than a random key, and one more thing to forget.
 - **A cipher or container format of the project's own beyond the thin piece layout:** see Encryption.
 - **Automatically resolving another phone's deletions:** see Several phones.
+- **A Flatpak and an Intel Mac build of the computer app.** Dropped to keep one download per system; the AppImage needs no install and no large runtime to build.

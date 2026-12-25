@@ -61,10 +61,12 @@ Reads a backup drive with your recovery key and saves readable copies to another
 ```sh
 cd desktop
 npx -y electron .          # run it from source (add --no-sandbox if Linux refuses)
-./build.sh                 # Windows portable folder, macOS .app (both chips), Linux folder, in desktop/release/
-./build-flatpak.sh         # Linux Flatpak; needs flatpak and flatpak-builder from your distribution
+./build.sh                 # all three, in desktop/release/: FlashKeepDecrypt.exe, .AppImage and .app
+./build.sh windows         # or just one: windows | linux | mac
 node cli.cjs <backup folder> <output folder>   # no window, needs only Node.js
 ```
+
+One download per system: a single `.exe` for Windows, a single `.AppImage` for Linux, and a `.app` for Macs with an Apple chip. `build.sh` runs on Linux or macOS and needs Node.js and curl, plus 7-Zip for the Windows file (`brew install sevenzip`) and `mksquashfs` for the Linux file (`brew install squashfs`); it skips the one whose tool is missing.
 
 ## Encryption
 

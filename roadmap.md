@@ -21,7 +21,8 @@
 - [x] Every name is Flash Keep (files, drive record, saved key, signing key); the old working name is read nowhere, so drives and the app start fresh
 - [x] iPhone and Android are one app again: important changes go to both
 - [x] Desktop decrypt-only app in desktop/ (tests, command line and one window run on Linux; macOS build reported working on a drive written by the iPhone; Windows build not run)
-- [ ] On real hardware: build the Flatpak on Linux with desktop/build-flatpak.sh (never run) and try the desktop app on a real drive
+- [x] One download per system from desktop/build.sh: a single Windows .exe, a single Linux .AppImage, a macOS .app for Apple chips; Flatpak and Intel Mac builds dropped (AppImage window opened on Linux; the .exe only checked as an archive)
+- [ ] On real hardware: run the Windows .exe and the Linux AppImage on a real drive
 - [x] Review the encryption: AES-256-GCM from the system libraries; findings in docs/DEVELOPMENT.md
 - [x] Desktop app: remember the recovery key on the computer (opt-in, in the system's key store; not tried, the build machine has no key store)
 - [x] Choose what a drive hides: file names, sizes, dates (File names reported working on the iPhone; sizes and dates not tried on a phone)
