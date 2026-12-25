@@ -19,7 +19,7 @@ For anyone changing the code, person or AI agent. Read this first, then `AGENTS.
 - A backup never writes over a file it finds on the drive: same data is skipped, different data is kept as an older copy. Every copy on a drive stays reachable from the app.
 - Trash: a file deleted in the app, a photo deleted in the phone's photo app, or a file gone from a re-added folder is moved to the drive's trash at the next backup. The Drives screen sets how long it stays, 30, 60 or 90 days (90 when not set), counted from the date recorded ON THE DRIVE, and whether it is then deleted for good by hand only (the default) or automatically at the next backup to that drive (`trashDays`, `trashAuto` in the store; `purgeAfterDays` in `syncToDrive`). Automatic deleting never takes a file this phone still holds. The setting is per phone; the date is the drive's.
 - The Drives screen sets what a drive hides for encrypted files, any mix or none (`hide` in the store): file names, file sizes, dates. See "Hiding names, sizes and dates".
-- Several phones, one drive: files a drive holds that this phone does not (`onDriveOnly`) are listed and can be added to the phone; trashed files are never offered. A file another phone deleted that this phone still holds (`deletedElsewhere`) is left untouched in the trash until the person chooses Keep or Remove on this phone (`untrash` option of `syncToDrive`, `kept` in the store). All phones need the same recovery key.
+- Several phones, one drive: files a drive holds that this phone does not (`onDriveOnly`) are listed and can be added to the phone; trashed files are never offered. A file another phone deleted that this phone still holds (`deletedElsewhere`) is left untouched in the trash until the person chooses Keep or Remove on this phone (`untrash` option of `syncToDrive`, `kept` in the store). All phones need the same recovery key. Settings (`encrypt`, `plain`, `keep`, `trashDays`, `trashAuto`, `hide`) are per phone and nothing on the drive records them, so phones sharing a drive should be set alike: `planFile` treats a different encrypted state as a change, so two phones that disagree rewrite each other's copies; the lower `keep` prunes; the shorter automatic trash purges first. The user guide tells people this.
 - `also` on an entry lists other `hash` values for the same data (the same photo has a different library id on each phone). A different photo with the same name from another phone is stored beside it as `Photos/<name> (<id8>).<ext>`, never as a version.
 - Deleting a photo asks where: from the app only, from the photo library only (backup stays), or both. Put back from the trash also returns the file to the phone.
 - Bulk restore onto a new phone by kind of file and folder; photos and videos can go back into the photo library.
@@ -74,7 +74,7 @@ Checks, from `expo/`: `bun test`, `tsgo --noEmit`, `tsgo --noEmit -p tsconfig.we
 4. The APK is signed with `~/.flashkeep/flashkeep.keystore`, made on the first run (password `flashkeep`; it only stops a different app being installed over this one). A build signed with another key will not install over the app, and uninstalling the app erases the encryption key and the app's own copies of files, so keep a copy of the keystore.
 5. `expo/android/` is generated and not in git; delete it to start clean.
 
-Read from the installed packages in December 2026: Gradle 9.4.1, compile SDK 37, build tools 37.0.0, NDK 27.1.12297006, minimum Android 8.0 (API 26).
+Minimum Android 8.0 (API 26).
 
 **Building the iOS app (macOS with Xcode)**
 
@@ -103,8 +103,6 @@ Anything that reads or writes a drive, on any platform, must match this exactly.
 - **Encrypted record**: `_flashkeep.sealed` at the root is the same JSON as `_flashkeep.json`, sealed as `BKP2`. When it exists it is the record and `_flashkeep.json` is ignored. It is written once any hide option is on, the readable record is then deleted, and a drive that has it keeps it even if the options are switched off later.
 - **Key**: 32 random bytes, stored as 64 hex characters in the phone's secure storage under `flashkeep.key`. The recovery key is that hex in groups of four. File contents are always encrypted; names, sizes and dates are readable unless hidden.
 - **On the phone, not the drive**: app state is saved under `flashkeep/v1`.
-
-Development builds from before December 24, 2026 used the working name Baykeep in these names (`_baykeep.json`, `.baykeep`, `baykeep.key`). No released version did, and the app does not read them.
 
 ## Encryption, reviewed
 
@@ -143,7 +141,7 @@ Flash Keep Decrypt reads a backup folder on a drive and saves readable copies so
   - `FlashKeepDecrypt.AppImage` (Linux x64, one file): an AppDir (`AppRun`, a `.desktop` file, the icon, the packaged app under `app/`) squashed with `mksquashfs` (zstd) and joined behind the AppImage project's static `runtime-x86_64`. `AppRun` passes `--no-sandbox`, since Chromium's own sandbox cannot start from inside an AppImage on many systems and the app only ever loads its own files. Needs `mksquashfs` (`brew install squashfs`, or the `squashfs-tools` package). On a system without FUSE, run it with `--appimage-extract-and-run`.
   - `FlashKeepDecrypt.app` (macOS, Apple chips only): straight from `@electron/packager`.
   - All unsigned: Windows shows "unknown publisher" (More info, Run anyway), and antivirus tools are sometimes wary of self-extracting files; on macOS, if it says the app is damaged or will not open, run `xattr -cr FlashKeepDecrypt.app` and then `codesign --force --deep --sign - FlashKeepDecrypt.app` once (a build made on Linux carries no valid signature, which Apple-chip Macs insist on).
-- Checked in December 2026: `node --test` (listing, older copies, byte-for-byte decrypting, wrong key, damaged and cut files, refusing to write into the drive), the command-line tool, and the window opened once on Linux with a made-up drive. Also checked: files laid out by the phone's own code (`expo/lib/seal.ts`, run on the computer with Node's AES-256-GCM in place of the phone's) open here, hidden names and encrypted record included, and tampered ones are refused. **Not checked: a file written by a real phone**, remembering the key (the build machine has no key store), and the Windows `.exe` actually running (it was only checked to be a valid self-extracting archive holding the app; the build machine has no Windows). The AppImage was built and its window opened on Linux with `--appimage-extract-and-run`; starting it through FUSE by double-click was not tried.
+- Checked by `node --test` (listing, older copies, byte-for-byte decrypting, wrong key, damaged and cut files, refusing to write into the drive) and by opening files laid out by the phone's own code (`expo/lib/seal.ts` run on the computer), hidden names and encrypted record included; tampered ones are refused. What is reported from real computers is in the last section.
 
 ## How the Android side works
 
@@ -158,14 +156,19 @@ Everything Android-specific is in `expo/lib/device.ts`, switched by `SAF` (`Plat
 - `android.allowBackup` is false so Android never uploads the app's data to a Google account. The encryption key is in the Android Keystore through `expo-secure-store`.
 - Sharing drives with an iPhone: same on-drive format, same recovery key typed in on the Drives screen. Photo `hash` values differ per phone by design; `content` settles it. exFAT is the format both write; some Android phones cannot read exFAT or cannot write NTFS.
 
-## Not yet tried on real hardware
+## Tried and not yet tried on real hardware
 
-Confirmed on a real iPhone with a real drive (with an earlier development build): backup, skipping unchanged files, older versions, a full photo backup, restoring photos, and the trash showing on the drive. Reported working in December 2026 with the current build on a real iPhone and freshly wiped drives: the `BKP2` encrypted form with file names hidden, and the macOS desktop app opening that drive.
+**Reported working (December 2026):**
 
-**Android on a real phone (reported December 2026):** `expo/build-apk.sh` ran on a Mac (it has not been run on a real Linux machine) and its APK installs and runs on a real Android phone with a real USB drive. Reported there: adding a drive and Recheck the drive work, each with a pause while the drive is read, which is why the reading and checking spinners were added afterwards; those spinners and the one-pass recheck have not been reported on a phone yet. Early use was reported as trouble-free, without a list of which features were used, so the lists below still stand until each item is reported. Not tried: an Android phone and an iPhone sharing one drive.
+- iPhone with a real drive: backup, skipping unchanged files, older versions, a full photo backup, restoring photos, the trash, and the `BKP2` form with file names hidden.
+- Android phone with a USB drive, from an APK made by `expo/build-apk.sh` on a Mac: installing, adding a drive, Recheck the drive. Early use was reported trouble-free without a list of what was used.
+- Desktop: the macOS app on a drive written by an iPhone; the Linux AppImage with no fuse2 installed and the Windows `.exe`, both including remembering the key.
 
-**Android on an emulator**, with a folder of the phone's own storage standing in for the drive (same storage provider as a USB drive). These worked there: choosing the folder, access kept after the app restarted, adding a picked file with its real name, adding a whole folder, an encrypted backup, a second backup that skipped the unchanged file, a file written into a new subfolder, saving a readable copy into another folder, delete then trash, put back from the trash, recheck, renaming the drive, and the message close button. Not tried anywhere on Android: a real USB drive (including choosing the top of the drive, exFAT, unplugging), a changed file becoming an older copy (the copy-then-delete move), the photo library (scan, backup, restore into the gallery, delete from the gallery), bulk restore, a drive written by the iPhone app, and large files.
+**Not yet tried:**
 
-**Checked by tests and the browser preview only, on either platform:** hiding sizes and dates, the multi-phone screens (Not on this phone, Deleted elsewhere), the photo-library question on "Remove here too", the message setting, the phone viewer for drive copies, bulk restore, the drive needing to be chosen again after a restart, put back, deletions noticed in the photo app, and adoption of copies the record lost.
-
-**Desktop:** see the end of "The desktop decrypt app". The macOS build is reported working on a drive written by a real iPhone. The Linux AppImage is reported working on a real Linux computer with no fuse2 installed, including remembering the key. The Windows `.exe` is reported working on a real Windows computer too, including remembering the key; it takes a few seconds longer to open because it unpacks itself. Not tried: remembering the key on macOS.
+- An Android phone and an iPhone sharing one drive.
+- Hiding sizes and dates, on a phone.
+- The spinners while a drive is read or rechecked, and the one-pass recheck (added after the last reported build).
+- `expo/build-apk.sh` on Linux; remembering the key in the macOS desktop app.
+- Checked by tests and the browser preview only, on either platform: the multi-phone screens (Not on this phone, Deleted elsewhere), the photo-library question on "Remove here too", the message setting, bulk restore, deletions noticed in the photo app, and adoption of copies the record lost.
+- On Android, checked on an emulator only (phone storage standing in for the drive): backup, skipping, saving a readable copy, trash and put back, renaming a drive. Not tried on Android at all: a changed file becoming an older copy, the photo library, bulk restore, large files.

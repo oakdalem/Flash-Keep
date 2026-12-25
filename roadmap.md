@@ -1,42 +1,20 @@
 # Roadmap
-- [x] Phone backup app: skip unchanged, keep 10 older versions, encrypted
-- [x] One drive per backup; each drive keeps its own full copy
-- [x] Whole photo library, folders, recovery key entry, browse and save copies from a drive
-- [x] First run on a real iPhone with a real drive (user confirmed backup, versions and full photo backup work)
-- [x] Main list: folders that open in place, and search
-- [x] Open files and older copies inside the app (phone viewer); not yet tried on the iPhone
-- [x] Bulk restore from a drive by kind of file and folder (not yet tried on the iPhone)
-- [x] Recheck a drive: files deleted by hand on the drive get written again, nothing else is rewritten
-- [x] Select many files or a folder and remove them from the app; restore photos and videos into the Photos app (not yet tried on the iPhone)
-- [x] Drive needs choosing again after the app restarts; the record of what is on a drive is never wiped when the drive can't be read (not yet tried on the iPhone)
-- [x] Restore button on the first screen so restoring files and older copies is easy to find
-- [x] Leave chosen files or folders unencrypted
-- [x] Trash: delete from phone, trash on drives, delete for good after 90 days
-- [x] Android version with everything the iPhone app has, sharing the same drives; APK built on Linux with expo/build-apk.sh (checked on an Android emulator with phone storage as the drive; not yet built on Linux, and not yet run on a real phone with a USB drive or with photos)
-- [x] On real hardware: APK built on a Mac with expo/build-apk.sh (not yet run on Linux) and run on a real Android phone with a USB drive (adding a drive and Recheck reported working; early use reported trouble-free; the reading and checking spinners not yet reported)
-- [ ] Next: an Android phone and an iPhone sharing one drive
+
+## Open
+- [ ] Try an Android phone and an iPhone sharing one drive (same recovery key and same settings on both)
+- [ ] Decide whether a shared drive should carry its settings so phones cannot disagree (waiting for an answer)
 - [ ] Long trial on both Android and iPhone before considering a public release; fix whatever is reported
-- [x] Two iPhones on one drive: files from the other phone are listed and can be added to this phone; files the other phone deleted wait for a choice here (tests and Quick view only, not yet tried with two iPhones)
-- [x] Messages show their whole text, can be closed, and stay 30 seconds by default with a setting (Quick view only)
-- [x] "Remove here too" asks whether to delete the photo from Photos as well (not yet tried on the iPhone)
-- [x] Android: messages sit above the Back up button and have a close button; drives can be renamed on the drive page
-- [x] Every name is Flash Keep (files, drive record, saved key, signing key); the old working name is read nowhere, so drives and the app start fresh
-- [x] iPhone and Android are one app again: important changes go to both
-- [x] Desktop decrypt-only app in desktop/ (tests, command line and one window run on Linux; macOS build reported working on a drive written by the iPhone; Windows build not run)
-- [x] One download per system from desktop/build.sh: a single Windows .exe, a single Linux .AppImage, a macOS .app for Apple chips; Flatpak and Intel Mac builds dropped (AppImage window opened on Linux; the .exe only checked as an archive)
-- [x] Linux AppImage reported working on a real Linux computer without fuse2, including remembering the key
-- [x] Windows .exe reported working on a real Windows computer, including remembering the key (it takes a few seconds longer to open)
-- [x] Review the encryption: AES-256-GCM from the system libraries; findings in docs/DEVELOPMENT.md
-- [x] Desktop app: remember the recovery key on the computer (opt-in, in the system's key store; reported working on Linux and Windows; not tried on macOS)
-- [x] Choose what a drive hides: file names, sizes, dates (File names reported working on the iPhone; sizes and dates not tried on a phone)
-- [x] Tamper fix: new BKP2 encrypted form that notices cut, reordered or swapped pieces (reported working on the iPhone and read by the macOS desktop app)
-- [x] Trash length setting: 30, 60 or 90 days, deleted automatically after that or by hand (tests and Quick view)
-- [x] On real hardware: new encrypted form backed up from the iPhone and opened in the macOS desktop app
-- [ ] On real hardware: open a drive written by the iPhone on a second phone (Android or iPhone)
-- [x] Public documentation: user guide (docs/GUIDE.md), development guide (docs/DEVELOPMENT.md), design decisions (docs/DECISIONS.md)
-- [x] Tower-drive icon on the phone app, computer app and README; both apps themed to its amber and graphite (Quick view checked; the computer window and the iPhone button text not seen)
-- [x] Setting for how many older versions to keep per file, 0 to 10 (tests and Quick view)
 - [ ] Before a public release: choose a licence and add a LICENSE file; decide the app's public package id
-- [x] Drives screen tidied: settings are rows that show their current value and open in place (Quick view only)
-- [x] The app opens empty: no example files or drives
-- [x] Recheck the drive shows that it is working and reads the drive in one pass instead of file by file (tests only; not yet tried on a phone)
+- [ ] Not yet reported from real hardware: hiding sizes and dates; the reading and checking spinners and the one-pass recheck; expo/build-apk.sh on Linux; remembering the key in the macOS computer app (full list at the end of docs/DEVELOPMENT.md)
+
+## Done
+- [x] Phone app for iPhone and Android from one codebase: encrypted backup to one drive per run, unchanged data skipped, 0 to 10 older versions per file
+- [x] Photos, folders and files; browse, search, open, restore one or many; select and remove
+- [x] Trash on the drive for 30, 60 or 90 days, by hand or automatic; deletions in the photo app noticed
+- [x] Several phones on one drive: Not on this phone, Deleted elsewhere
+- [x] BKP2 encrypted form; optional hiding of names, sizes and dates; files left unencrypted on purpose
+- [x] Drive record never wiped when a drive can't be read; Recheck the drive; copies the record lost are found again
+- [x] Flash Keep Decrypt for computers: one .exe, one .AppImage, one .app for Apple chips, built by desktop/build.sh
+- [x] Flash Keep name, icon and colours everywhere; public documentation in README.md and docs/
+- [x] The app opens empty; Drives screen settings as rows that open in place; spinners while a drive is read or rechecked
+- [x] Reported working on real hardware: iPhone with a real drive, Android phone with a USB drive (APK built on a Mac), the computer app on macOS, Linux and Windows

@@ -53,6 +53,12 @@ How to use every part of Flash Keep. For changing the code, read [DEVELOPMENT.md
 ## Two phones, one drive
 
 - Both phones need the same recovery key.
+- **Give both phones the same settings.** Settings are kept on each phone, not on the drive, and each phone applies its own when it backs up:
+  - **Encryption** and the files left unencrypted: if they differ, a file both phones hold is rewritten in the other form at each phone's backup, using up an older version every time.
+  - **Older versions kept:** the phone with the lower number removes the extra versions of any file it backs up a change to.
+  - **Trash:** a phone set to a shorter time with **Delete automatically** on empties the trash sooner than the other phone expects.
+  - **Hide on the drives:** if they differ, the drive ends up with some names hidden and some not. Both phones still read all of it.
+  - **Messages** is the only setting that does not matter here.
 - **Not on this phone:** files the other phone backed up are listed and can be added here with **Add**. Files in the trash are never offered.
 - **Deleted elsewhere:** a file the other phone deleted, that this phone still has, waits for a choice: **Keep** (takes it out of the trash) or **Remove here too** (then asks whether to delete it from the photo library as well). Nothing happens to it until that choice is made.
 - The same photo is recognised by its data, wherever it came from, so a photo restored from one drive is not backed up twice to another.
@@ -140,7 +146,6 @@ Pick the real phone by its name, not a model name (those are simulators). First 
 | A backup stops with an error | The message names the file and the reason. Check the cable and that the drive has power (big spinning drives need a powered hub), then back up again: finished files are skipped. |
 | "That copy couldn't be opened. Check the drive and the recovery key." | The key on this phone is not the one the file was encrypted with, or the file is damaged. Enter the right key on the **Drives** screen. |
 | The app seems stuck after choosing a drive or pressing **Recheck the drive** | It is reading the drive, which takes longer the fuller the drive is. Leave the drive plugged in and wait for the spinner to finish. |
-| A `FlashKeep.apk.idsig` file beside the APK | Left by an older build script. It only speeds up installing over a cable; the phone does not need it, and it can be deleted. |
 | Deleted something on the drive by hand | **Recheck the drive**, then back up. |
 | A file over 4 GB will not copy | The drive is FAT32. Reformat as exFAT (this erases the drive). |
 | A new Android build will not install over the app | It was signed with a different keystore. Use the saved copy of `~/.flashkeep/flashkeep.keystore`. |
@@ -149,10 +154,8 @@ Pick the real phone by its name, not a model name (those are simulators). First 
 
 ## What has and has not been tried for real
 
-Confirmed on a real iPhone with a real drive: backup, skipping unchanged files, older versions, a full photo backup, restoring photos, the trash showing on the drive.
+Reported working on real hardware: on an iPhone with a real drive, backup, skipping unchanged files, older versions, a full photo backup, restoring photos, the trash, and the encrypted form with file names hidden; on an Android phone with a USB drive, adding a drive and rechecking it; the computer app on macOS, Linux and Windows.
 
-Reported on a real Android phone with a real USB drive, from an APK built on a Mac with `expo/build-apk.sh` (the script has not been run on Linux yet): the app installs and runs, a drive can be added and rechecked, and nothing has been reported broken in early use. Which other parts were used there is not recorded.
-
-Everything else was checked by automatic tests, in the browser preview, or on an Android emulator. The full list is at the end of [DEVELOPMENT.md](DEVELOPMENT.md) and in `roadmap.md`. Also reported working: the current encrypted form with hidden file names on an iPhone, the computer app on macOS reading that drive, the Linux AppImage (no fuse2 needed, remembering the key included), and the Windows `.exe` (remembering the key included; it takes a few seconds longer to open). The most important untried things: an Android phone and an iPhone sharing one drive, the spinners shown while a drive is read or rechecked (added after the last reported build), and hiding sizes and dates.
+Not yet tried: an Android phone and an iPhone sharing one drive, and hiding sizes and dates. The full list is at the end of [DEVELOPMENT.md](DEVELOPMENT.md).
 
 A safe first test of anything new: one small file, back it up, open it on the other phone and in the computer app, before trusting it with everything.
