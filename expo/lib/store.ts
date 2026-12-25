@@ -81,6 +81,8 @@ export type State = {
   example: boolean;
   sync: { name: string; done: number; total: number; checking?: boolean } | null;
   lastRun: Run | null;
+  /** The name of a drive just chosen while the app reads what is already on it; never saved. */
+  reading?: string | null;
 };
 
 const KEY = "flashkeep/v1";
@@ -105,17 +107,17 @@ function set(patch: Partial<State>) {
   state = { ...state, ...patch };
   listeners.forEach((l) => l());
   // Progress ticks are not worth saving, and a big library is not written out on every one of them.
-  if (!hydrated || Object.keys(patch).every((k) => k === "sync")) return;
+  if (!hydrated || Object.keys(patch).every((k) => k === "sync" || k === "reading")) return;
   clearTimeout(saving);
   saving = setTimeout(() => {
-    const { sync: _sync, lastRun: _lastRun, ...saved } = state;
+    const { sync: _sync, lastRun: _lastRun, reading: _reading, ...saved } = state;
     AsyncStorage.setItem(KEY, JSON.stringify(saved)).catch(() => {});
   }, 300);
 }
 
 AsyncStorage.getItem(KEY)
   .then((raw) => {
-    if (raw) state = { ...state, ...JSON.parse(raw), sync: null, lastRun: null };
+    if (raw) state = { ...state, ...JSON.parse(raw), sync: null, lastRun: null, reading: null };
     // The app starts empty: examples saved by an early build are dropped.
     if (state.example) state = { ...state, ...dropExamples() };
     setToastHold(state.toastSeconds);
@@ -506,10 +508,19 @@ export async function chooseDrive(replace?: string): Promise<boolean> {
     const picked = await device.pickDrive();
     if (!picked) return false;
     // A drive that already holds a backup keeps its record of what is on it.
-    const drive = device.openDrive(picked.uri, null);
-    const found = await withVersions(drive, parseManifest(await drive.readText(MANIFEST_PATH)));
-    if (found.adopted > 0) await drive.writeText(MANIFEST_PATH, JSON.stringify(found.manifest)).catch(() => {});
-    const manifest = found.manifest;
+    // Reading a full drive takes a moment: the screens say so meanwhile.
+    set({ reading: picked.name });
+    let manifest: Manifest;
+    try {
+      // Lets the screen show that before the drive is read.
+      await new Promise<void>((r) => setTimeout(() => r(), 50));
+      const drive = device.openDrive(picked.uri, null);
+      const found = await withVersions(drive, parseManifest(await drive.readText(MANIFEST_PATH)));
+      if (found.adopted > 0) await drive.writeText(MANIFEST_PATH, JSON.stringify(found.manifest)).catch(() => {});
+      manifest = found.manifest;
+    } finally {
+      set({ reading: null });
+    }
     const others = (state.example ? [] : state.drives).map((d) => d.name);
     link = { id: uid(), name: driveNickname(picked.name, others), folder: picked.name, kind: "folder", uri: picked.uri, manifest };
   } else {

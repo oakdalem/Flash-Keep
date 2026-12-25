@@ -3,7 +3,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useEffect, useMemo, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Enclosure, type Bay } from "@/components/Enclosure";
@@ -194,6 +194,7 @@ export default function VaultScreen() {
   const incoming = restoreFrom && !picked ? driveOnly(s, restoreFrom).length : 0;
   const elsewhere = restoreFrom && !picked ? deletedElsewhere(s, restoreFrom).length : 0;
   async function reconnect() {
+    if (s.reading) return;
     try {
       await chooseDrive(again?.id);
     } catch (e) {
@@ -201,7 +202,9 @@ export default function VaultScreen() {
     }
   }
 
-  const headline = s.sync
+  const headline = s.reading
+    ? `Reading ${s.reading}`
+    : s.sync
     ? `Backing up to ${target?.name ?? "the drive"}`
     : s.drives.length === 0
       ? "Add a drive to back up to"
@@ -283,7 +286,7 @@ export default function VaultScreen() {
 
   const barHeight = 50 + space.item;
   // A message rises above the button at the bottom instead of covering it.
-  const barShown = Boolean(picked || s.sync || !target || waiting > 0 || toTrash > 0);
+  const barShown = Boolean(picked || s.sync || s.reading || !target || waiting > 0 || toTrash > 0);
   useToastClearance(barShown ? barHeight + space.item + (picked && s.encrypt ? 56 : 0) : 0);
 
   return (
@@ -313,7 +316,7 @@ export default function VaultScreen() {
         contentContainerStyle={{ ...readable, flexGrow: 1, paddingBottom: insets.bottom + barHeight + space.pause + (picked && s.encrypt ? 56 : 0) }}
         ListHeaderComponent={
           <View className="px-margin pt-stack" style={{ paddingBottom: space.item }}>
-            <Enclosure bays={bays} busy={!!s.sync} headline={headline} detail={detail} onSelect={selectDrive} />
+            <Enclosure bays={bays} busy={!!s.sync || !!s.reading} headline={headline} detail={detail} onSelect={selectDrive} />
             {s.files.length > 0 ? (
               <Input
                 className="mt-inset"
@@ -439,6 +442,11 @@ export default function VaultScreen() {
                   Tap files or folders, or Select all, to delete them{s.encrypt ? " or leave them unencrypted" : ""}. Deleted files go to the trash on your drives; for photos you choose whether {gallery} keeps them.
                 </Text>
               )
+            ) : s.reading ? (
+              <View accessibilityRole="progressbar" accessibilityLabel={`Reading ${s.reading}`} className="min-h-[44px] flex-row items-center gap-stack rounded-card bg-card p-inset" style={{ borderWidth: hairline, borderColor: c.border }}>
+                <ActivityIndicator color={c.primary} />
+                <Text className="flex-1 text-foreground" style={{ fontSize: 15, lineHeight: 20 }}>Reading what is already on the drive. This can take a moment on a full drive.</Text>
+              </View>
             ) : s.sync ? (
               <View className="gap-stack rounded-card bg-card p-inset" style={{ borderWidth: hairline, borderColor: c.border }}>
                 <Text numberOfLines={1} ellipsizeMode="middle" className="text-foreground" style={{ fontSize: 15 }}>

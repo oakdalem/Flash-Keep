@@ -50,7 +50,8 @@ if [ ! -f "$keystore" ]; then
   echo "Made your signing key: $keystore  (keep a copy of it)"
 fi
 apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
-"$apksigner" sign --ks "$keystore" --ks-pass pass:flashkeep --ks-key-alias flashkeep \
+# --v4-signing-enabled false: no extra FlashKeep.apk.idsig file beside the APK; that file only speeds up adb installs.
+"$apksigner" sign --v4-signing-enabled false --ks "$keystore" --ks-pass pass:flashkeep --ks-key-alias flashkeep \
   --out "$HOME/FlashKeep.apk" android/app/build/outputs/apk/release/app-release.apk
 echo "Done: $HOME/FlashKeep.apk"
 

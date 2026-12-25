@@ -1,7 +1,7 @@
 import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useState, type ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Quiet } from "@/components/Quiet";
@@ -75,6 +75,7 @@ export default function DrivesScreen() {
   }
 
   async function add(replace?: string) {
+    if (s.reading) return;
     try {
       await chooseDrive(replace);
     } catch (e) {
@@ -156,7 +157,14 @@ export default function DrivesScreen() {
           );
         })}
         <View className="items-start pt-item">
-          <Quiet label={foldersAvailable ? "Add a drive" : "Add a practice drive"} onPress={() => add()} />
+          {s.reading ? (
+            <View accessibilityRole="progressbar" accessibilityLabel={`Reading ${s.reading}`} className="min-h-[44px] flex-row items-center gap-stack">
+              <ActivityIndicator color={c.primary} />
+              <Text className="flex-1 text-foreground" style={small}>Reading {s.reading}. This can take a moment on a full drive.</Text>
+            </View>
+          ) : (
+            <Quiet label={foldersAvailable ? "Add a drive" : "Add a practice drive"} onPress={() => add()} />
+          )}
           {!foldersAvailable ? (
             <Text className="pt-stack text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>
               Real drives can only be chosen on your phone. A practice drive writes nothing.
