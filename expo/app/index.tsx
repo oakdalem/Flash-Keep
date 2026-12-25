@@ -454,7 +454,7 @@ export default function VaultScreen() {
                 />
               </View>
             ) : !target ? (
-              <GlassButton prominent fullWidth tint={c.primary} label={s.drives.length === 0 ? "Add a drive" : again ? "Choose the drive again" : "Check drives"} onPress={again ? reconnect : () => router.push("/drives")} />
+              <GlassButton prominent fullWidth tint={c.primary} label={s.drives.length === 0 ? "Add a drive" : again ? "Choose the drive again" : "Check drives"} onPress={again || s.drives.length === 0 ? reconnect : () => router.push("/drives")} />
             ) : (
               <GlassButton prominent fullWidth tint={c.primary} systemImage="arrow.triangle.2.circlepath" label={waiting > 0 ? `Back up ${plural(waiting, "file")}` : `Move ${plural(toTrash, "file")} to the trash`} onPress={sync} />
             )}
