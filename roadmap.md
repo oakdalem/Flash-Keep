@@ -13,7 +13,8 @@
 - [x] Leave chosen files or folders unencrypted
 - [x] Trash: delete from phone, trash on drives, delete for good after 90 days
 - [x] Android version with everything the iPhone app has, sharing the same drives; APK built on Linux with expo/build-apk.sh (checked on an Android emulator with phone storage as the drive; not yet built on Linux, and not yet run on a real phone with a USB drive or with photos)
-- [ ] On real hardware: first build on Linux and first run on the Android phone; report what fails (order to try things is in docs/DEVELOPMENT.md)
+- [x] On real hardware: APK built on Linux with expo/build-apk.sh and run on a real Android phone with a USB drive (adding a drive and Recheck reported working; early use reported trouble-free; the reading and checking spinners not yet reported)
+- [ ] Long trial on both Android and iPhone before considering a public release; fix whatever is reported
 - [x] Two iPhones on one drive: files from the other phone are listed and can be added to this phone; files the other phone deleted wait for a choice here (tests and Quick view only, not yet tried with two iPhones)
 - [x] Messages show their whole text, can be closed, and stay 30 seconds by default with a setting (Quick view only)
 - [x] "Remove here too" asks whether to delete the photo from Photos as well (not yet tried on the iPhone)

@@ -4,10 +4,10 @@ How to use every part of Flash Keep. For changing the code, read [DEVELOPMENT.md
 
 ## Six things never to forget
 
-1. **Write the recovery key on paper.** It is the only way into the encrypted files. Find it on the **Drives** screen under **Show recovery key**. Without it, and without a phone that still has the app, the encrypted backups cannot be opened by anyone.
+1. **Write the recovery key on paper.** It is the only way into the encrypted files. Find it on the **Drives** screen: **Recovery key** → **Show recovery key**. Without it, and without a phone that still has the app, the encrypted backups cannot be opened by anyone.
 2. **Do not uninstall the app** before the recovery key is written down. Uninstalling erases the key stored on the phone and the app's own copies of files. Installing a newer version over the app is safe.
 3. **If you build the Android app yourself, keep a copy of `~/.flashkeep/flashkeep.keystore`** somewhere other than the computer that built it. It is not the encryption key: it is the signing stamp that lets a new build install over the old one. Without it the next build needs an uninstall first (see 2), then typing the recovery key back in.
-4. **Every phone needs the same recovery key** to share a drive (**Drives** → **Enter a key from another phone**).
+4. **Every phone needs the same recovery key** to share a drive (**Drives** → **Recovery key** → **Enter a key from another phone**).
 5. **Update every phone and the computer app before switching on anything under "Hide on the drives"**, and keep them on the same version when they share a drive.
 6. **Format drives as exFAT.** Both iPhone and Android write it. FAT32 cannot hold a file over 4 GB; NTFS is read-only on phones.
 
@@ -15,13 +15,15 @@ How to use every part of Flash Keep. For changing the code, read [DEVELOPMENT.md
 
 - Backs up files, folders and the whole photo library to USB drives plugged into the phone by cable. No account, no internet, no server.
 - One drive per backup. Any number of drives; each holds its own full copy.
-- Unchanged files are skipped. A changed file is written again and the old one is kept as an older version: as many per file as you choose, from 0 to 10.
+- Unchanged files are skipped. A changed file is written again and the old one is kept as an older version: as many per file as you choose, from 0 to 10. When a file has more older versions than that, the oldest is deleted from the drive for good at once; it does not go to the trash.
 - Encrypted with AES-256-GCM unless a file or folder is set to stay readable.
 - Deleted files go to a trash on the drive for 30, 60 or 90 days.
 - iPhone and Android are the same app and read the same drives.
 - Flash Keep Decrypt on a computer opens a drive without a phone.
 
 ## Everyday use
+
+**First time:** the app opens empty, with no files and no drives. Plug in a drive and press **Add a drive** on the first screen (or on the **Drives** screen); the folder picker opens, and you choose the drive or a folder on it. While the app reads what is already there it shows a spinner and "Reading (drive name)". A full drive can take a moment.
 
 **Add things to back up** (first screen, **Add**): **All photos**, **Choose photos**, **A folder**, **Files**.
 
@@ -59,16 +61,18 @@ How to use every part of Flash Keep. For changing the code, read [DEVELOPMENT.md
 
 | Section | What it does |
 | --- | --- |
-| Drive list | Each drive has a short name with its long id in small print. **Choose again**, **Remove**. Tap a drive for its page: **Restore many at once**, **Recheck the drive**, **Rename**, **Trash**. |
-| File history | **Older versions kept** per file: any number from 0 to 10 (10 unless changed). A lower number takes effect for a file the next time it changes. |
+| Drive list | Each drive has a short name with its long id in small print, and **Choose again** and **Remove** under it. **Add a drive** is below the list. Tap a drive for its page: **Restore many at once**, **Recheck the drive**, **Rename**, **Trash**. |
+| Older versions | **Older versions kept** per file: any number from 0 to 10 (10 unless changed). A lower number takes effect for a file the next time it changes. |
 | Trash | 30, 60 or 90 days; **Delete automatically**. |
-| Messages | How long in-app messages stay: 10, 20, 30 or 60 seconds, or until closed. 30 unless changed. Every message has an X. |
-| Encryption | **Encrypt backups**; **Show recovery key**; **Enter a key from another phone**. |
+| Encryption | **Encrypt backups**, and the list of files and folders left unencrypted, each with **Encrypt** to undo it. |
+| Recovery key | **Show recovery key**; **Enter a key from another phone**. |
 | Hide on the drives | **File names**, **File sizes**, **Dates**: any mix, all off unless switched on. Only affects encrypted files written from then on. See thing 5 above. |
-| Left unencrypted | Files and folders set to stay readable, each with **Encrypt** to undo it. |
+| Messages | How long in-app messages stay: 10, 20, 30 or 60 seconds, or until closed. 30 unless changed. Every message has an X. |
 | Recent backups | Each run with its time and which drive. |
 
-**Recheck the drive** compares the app's list with what is really on the drive. Files deleted by hand on the drive are marked so the next backup writes them again; copies the record lost are listed again. It changes nothing on the drive.
+Under **Settings**, each section is one row showing its current value (for example "90 days, then deleted by hand"); tap it to open it in place.
+
+**Recheck the drive** compares the app's list with what is really on the drive. Files deleted by hand on the drive are marked so the next backup writes them again; copies the record lost are listed again. It changes nothing on the drive. While it runs, the drive's page shows a spinner and "Checking (drive name)"; a full drive can take a moment.
 
 **Leaving a file unencrypted:** its page → **Encrypt this file** off, or Select mode for many. Such a file sits on the drive under its own name and opens on any computer without the app or the key.
 
@@ -83,7 +87,7 @@ Deleting things by hand on the drive is allowed; run **Recheck the drive** after
 
 ## New phone, or lost phone
 
-**New phone:** install the app, **Drives** → **Enter a key from another phone**, type the recovery key, plug in a drive and choose its folder, then **Restore**.
+**New phone:** install the app, **Drives** → **Recovery key** → **Enter a key from another phone**, type the recovery key, plug in a drive and choose its folder, then **Restore**.
 
 **No phone at all:** use Flash Keep Decrypt on a computer (below) with the recovery key.
 
@@ -135,6 +139,8 @@ Pick the real phone by its name, not a model name (those are simulators). First 
 | The iPhone build stops with "Personal development teams ... do not support the Push Notifications capability" or "No profiles for ... were found" | The `ios` folder was made again (after a rename or a fresh copy), so the signing choices are gone. From `expo`, run `open ios/*.xcworkspace`. In Xcode click the blue project icon at the top of the left list, the app under Targets, then **Signing & Capabilities**: tick **Automatically manage signing**, choose the Personal Team, type a Bundle Identifier nobody else uses, and remove the **Push Notifications** row with its trash icon. Then run the build command again. |
 | A backup stops with an error | The message names the file and the reason. Check the cable and that the drive has power (big spinning drives need a powered hub), then back up again: finished files are skipped. |
 | "That copy couldn't be opened. Check the drive and the recovery key." | The key on this phone is not the one the file was encrypted with, or the file is damaged. Enter the right key on the **Drives** screen. |
+| The app seems stuck after choosing a drive or pressing **Recheck the drive** | It is reading the drive, which takes longer the fuller the drive is. Leave the drive plugged in and wait for the spinner to finish. |
+| A `FlashKeep.apk.idsig` file beside the APK | Left by an older build script. It only speeds up installing over a cable; the phone does not need it, and it can be deleted. |
 | Deleted something on the drive by hand | **Recheck the drive**, then back up. |
 | A file over 4 GB will not copy | The drive is FAT32. Reformat as exFAT (this erases the drive). |
 | A new Android build will not install over the app | It was signed with a different keystore. Use the saved copy of `~/.flashkeep/flashkeep.keystore`. |
@@ -145,6 +151,8 @@ Pick the real phone by its name, not a model name (those are simulators). First 
 
 Confirmed on a real iPhone with a real drive: backup, skipping unchanged files, older versions, a full photo backup, restoring photos, the trash showing on the drive.
 
-Everything else was checked by automatic tests, in the browser preview, or on an Android emulator, not on a real phone with a real drive. The full list is at the end of [DEVELOPMENT.md](DEVELOPMENT.md) and in `roadmap.md`. Also reported working: the current encrypted form with hidden file names on an iPhone, the computer app on macOS reading that drive, the Linux AppImage (no fuse2 needed, remembering the key included), and the Windows `.exe` (remembering the key included; it takes a few seconds longer to open). The most important untried things: Android on a real phone with a USB drive, an Android phone reading an iPhone-written drive, and hiding sizes and dates.
+Reported on a real Android phone with a real USB drive, from an APK built on Linux with `expo/build-apk.sh`: the app installs and runs, a drive can be added and rechecked, and nothing has been reported broken in early use. Which other parts were used there is not recorded.
+
+Everything else was checked by automatic tests, in the browser preview, or on an Android emulator. The full list is at the end of [DEVELOPMENT.md](DEVELOPMENT.md) and in `roadmap.md`. Also reported working: the current encrypted form with hidden file names on an iPhone, the computer app on macOS reading that drive, the Linux AppImage (no fuse2 needed, remembering the key included), and the Windows `.exe` (remembering the key included; it takes a few seconds longer to open). The most important untried things: an Android phone and an iPhone sharing one drive, the spinners shown while a drive is read or rechecked (added after the last reported build), and hiding sizes and dates.
 
 A safe first test of anything new: one small file, back it up, open it on the other phone and in the computer app, before trusting it with everything.

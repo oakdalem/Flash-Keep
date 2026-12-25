@@ -41,6 +41,9 @@ Why Flash Keep works the way it does, and the ideas that were turned down. The r
 - **No account, no server, no app store needed.** The app can be built from source and installed directly.
 - **One download per system.** The computer app is a single `.exe` on Windows, a single `.AppImage` on Linux and a `.app` for Apple-chip Macs, all made by one script from this repository. Simple to get and to run matters most for a tool used in an emergency.
 - **Documentation changes with the code**, in the same change.
+- **The app opens empty.** Early builds showed example files and drives; they were removed so nothing on screen is ever something the person did not add.
+- **A spinner, not a bar, while a drive is read.** How much is on a drive is only known once it has been read, so a filling bar would be made up. A backup knows its total and shows a bar.
+- **An older version beyond the chosen number is deleted at once, not trashed.** The trash is for things a person deleted; the number of versions is a limit the person set, and keeping the extras for another 30 to 90 days would break it.
 
 ## The name
 

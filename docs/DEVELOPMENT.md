@@ -11,7 +11,9 @@ For anyone changing the code, person or AI agent. Read this first, then `AGENTS.
 
 - Cable only. No RAID. Any number of drives, each holding its own full copy.
 - A backup goes to ONE drive per run. New data is added, changed data rewritten, unchanged data skipped.
-- A set number of older versions per file (10), never more.
+- The person chooses how many older versions are kept per file, 0 to 10 (10 when not set; `keep` in the store, `keepOf` and `MAX_KEEP` in `sync.ts`), never more. A version beyond that number is deleted from the drive for good when the file next changes; it does not go to the trash.
+- The app opens empty: no example files or drives, ever.
+- Anything that reads a whole drive (adding a drive, Choose again, Recheck the drive) says so on screen while it runs (`reading` in the store, set to the drive's name and never saved). The total is not known beforehand, so it is a spinner, not a bar.
 - Encrypted by default, with a recovery key that can be written down and typed into another phone. Chosen files or folders can be left readable (a folder rule also covers files added later).
 - The same photo is recognised as already backed up wherever it came from (restored from any drive, new library id, new name).
 - A backup never writes over a file it finds on the drive: same data is skipped, different data is kept as an older copy. Every copy on a drive stays reachable from the app.
@@ -37,7 +39,7 @@ For anyone changing the code, person or AI agent. Read this first, then `AGENTS.
 | `expo/lib/sync.ts` | Every backup rule and the on-drive layout. No phone APIs. Tested by `sync.test.ts`. |
 | `expo/lib/seal.ts` | The layout of an encrypted file (`BKP2` read and written, `BKP1` read), padding, and what a file says about itself. No phone APIs and no cipher code: the platform's AES-256-GCM is handed in. Tested by `seal.test.ts`; `desktop/core.cjs` is its twin and `desktop/core.test.cjs` checks them against each other. |
 | `expo/lib/device.ts` | Every phone capability: pickers, photo library, drive folders, encryption, secure key. `device.web.ts` is its Quick view twin. |
-| `expo/lib/store.ts` | App state (files, drives, runs, deleted records, plain rules), saved with AsyncStorage. |
+| `expo/lib/store.ts` | App state (files, drives, runs, deleted records, plain rules), saved with AsyncStorage. `sync`, `lastRun` and `reading` are live state and are not saved. `recheckDrive` lists the drive once (`listAll`) and asks about a single file only when the listing does not show it, because asking a drive about each file in turn is slow on Android. |
 | `expo/lib/browse.ts` | Folder listing, search, restore selection. Tested. |
 | `expo/lib/format.ts`, `expo/lib/ask.ts` | Time and count wording; the "delete from where" prompts. |
 | `expo/lib/words.ts` | Words that differ by platform ("Photos" on iPhone, "the gallery" on Android). Use it instead of writing either name into a screen. |
@@ -67,7 +69,7 @@ Checks, from `expo/`: `bun test`, `tsgo --noEmit`, `tsgo --noEmit -p tsconfig.we
 **Building the Android app (Linux or macOS)**
 
 1. Tools: Git, Node.js, Bun, Java 17 or newer, and the Android command-line tools. With Homebrew: `brew install git node openjdk@17 oven-sh/bun/bun` and `brew install --cask android-commandlinetools`. Any other way of installing them works when `JAVA_HOME` and `ANDROID_HOME` are set. The script accepts the Android licences, and the build downloads the Android platform, build tools and NDK it needs (several GB the first time).
-2. Run `./expo/build-apk.sh`. It runs `bun install`, `npx expo prebuild --platform android`, `./gradlew assembleRelease` for arm64 phones, signs the result and saves `~/FlashKeep.apk`. The first build takes 15 to 40 minutes.
+2. Run `./expo/build-apk.sh`. It runs `bun install`, `npx expo prebuild --platform android`, `./gradlew assembleRelease` for arm64 phones, signs the result and saves `~/FlashKeep.apk` (one file; the signing step is told not to write a `.idsig` file beside it). The first build takes 15 to 40 minutes.
 3. Install: copy `~/FlashKeep.apk` to the phone and open it, or plug the phone in with USB debugging on and run `./expo/build-apk.sh install`.
 4. The APK is signed with `~/.flashkeep/flashkeep.keystore`, made on the first run (password `flashkeep`; it only stops a different app being installed over this one). A build signed with another key will not install over the app, and uninstalling the app erases the encryption key and the app's own copies of files, so keep a copy of the keystore.
 5. `expo/android/` is generated and not in git; delete it to start clean.
@@ -160,7 +162,9 @@ Everything Android-specific is in `expo/lib/device.ts`, switched by `SAF` (`Plat
 
 Confirmed on a real iPhone with a real drive (with an earlier development build): backup, skipping unchanged files, older versions, a full photo backup, restoring photos, and the trash showing on the drive. Reported working in December 2026 with the current build on a real iPhone and freshly wiped drives: the `BKP2` encrypted form with file names hidden, and the macOS desktop app opening that drive.
 
-**Android: checked on an emulator only**, with a folder of the phone's own storage standing in for the drive (same storage provider as a USB drive). These worked there: choosing the folder, access kept after the app restarted, adding a picked file with its real name, adding a whole folder, an encrypted backup, a second backup that skipped the unchanged file, a file written into a new subfolder, saving a readable copy into another folder, delete then trash, put back from the trash, recheck, renaming the drive, and the message close button. Not tried anywhere on Android: a real USB drive (including choosing the top of the drive, exFAT, unplugging), a changed file becoming an older copy (the copy-then-delete move), the photo library (scan, backup, restore into the gallery, delete from the gallery), bulk restore, a drive written by the iPhone app, large files, and `expo/build-apk.sh` itself on a real machine.
+**Android on a real phone (reported December 2026):** `expo/build-apk.sh` ran on a real Linux machine and its APK installs and runs on a real Android phone with a real USB drive. Reported there: adding a drive and Recheck the drive work, each with a pause while the drive is read, which is why the reading and checking spinners were added afterwards; those spinners and the one-pass recheck have not been reported on a phone yet. Early use was reported as trouble-free, without a list of which features were used, so the lists below still stand until each item is reported. Not tried: an Android phone and an iPhone sharing one drive.
+
+**Android on an emulator**, with a folder of the phone's own storage standing in for the drive (same storage provider as a USB drive). These worked there: choosing the folder, access kept after the app restarted, adding a picked file with its real name, adding a whole folder, an encrypted backup, a second backup that skipped the unchanged file, a file written into a new subfolder, saving a readable copy into another folder, delete then trash, put back from the trash, recheck, renaming the drive, and the message close button. Not tried anywhere on Android: a real USB drive (including choosing the top of the drive, exFAT, unplugging), a changed file becoming an older copy (the copy-then-delete move), the photo library (scan, backup, restore into the gallery, delete from the gallery), bulk restore, a drive written by the iPhone app, and large files.
 
 **Checked by tests and the browser preview only, on either platform:** hiding sizes and dates, the multi-phone screens (Not on this phone, Deleted elsewhere), the photo-library question on "Remove here too", the message setting, the phone viewer for drive copies, bulk restore, the drive needing to be chosen again after a restart, put back, deletions noticed in the photo app, and adoption of copies the record lost.
 

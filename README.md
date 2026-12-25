@@ -11,7 +11,7 @@ A phone app for iOS and Android that backs up files and photos, encrypted, to US
 - [docs/DECISIONS.md](docs/DECISIONS.md): why it works the way it does, and ideas turned down.
 - `AGENTS.md`: the architecture rules in short. `roadmap.md`: what is done and what has not been tried on real hardware.
 
-**Status:** early. Much of it has been checked only by automatic tests, a browser preview and an Android emulator; see the end of the development guide before trusting it with your only copy of anything.
+**Status:** early. It has run on a real iPhone, a real Android phone and the three computer systems, but several parts have only been checked by automatic tests and a browser preview; see the end of the development guide before trusting it with your only copy of anything.
 
 ## What it does
 
@@ -21,7 +21,7 @@ A phone app for iOS and Android that backs up files and photos, encrypted, to US
 - You choose what a drive hides besides file contents: file names, sizes, dates, any mix or none.
 - Several phones can share the same drives: files another phone added can be added here, and files it deleted wait for a Keep or Remove choice.
 - Open files and older copies in the app, restore one file or many at once, and put photos and videos back into the Photos app.
-- No account, no network, no server. Everything stays on the phone and the drives.
+- No account, no network, no server. Everything stays on the phone and the drives. The app opens empty: nothing is listed until you add files and a drive.
 - iPhone and Android are the same app and share the same drives.
 - Flash Keep Decrypt, a small computer app in `desktop/`, opens a drive without a phone (decrypt only, no backup).
 
@@ -70,7 +70,7 @@ One download per system: a single `.exe` for Windows, a single `.AppImage` for L
 
 ## Encryption
 
-AES-256-GCM from the operating system's own library, a random 256-bit key (your recovery key), a fresh random nonce for every 4 MB piece, and every piece tied to its file and place so a tampered copy is refused. File contents are always encrypted; names, sizes and dates are hidden when you switch that on. Keep every phone and the computer app on the same version before switching it on. Details and known limits: `docs/HANDOFF.md`, "Encryption, reviewed".
+AES-256-GCM from the operating system's own library, a random 256-bit key (your recovery key), a fresh random nonce for every 4 MB piece, and every piece tied to its file and place so a tampered copy is refused. File contents are always encrypted; names, sizes and dates are hidden when you switch that on. Keep every phone and the computer app on the same version before switching it on. Details and known limits: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Encryption, reviewed".
 
 ## Contributing
 
