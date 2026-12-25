@@ -151,7 +151,7 @@ Pick the real phone by its name, not a model name (those are simulators). First 
 
 Confirmed on a real iPhone with a real drive: backup, skipping unchanged files, older versions, a full photo backup, restoring photos, the trash showing on the drive.
 
-Reported on a real Android phone with a real USB drive, from an APK built on Linux with `expo/build-apk.sh`: the app installs and runs, a drive can be added and rechecked, and nothing has been reported broken in early use. Which other parts were used there is not recorded.
+Reported on a real Android phone with a real USB drive, from an APK built on a Mac with `expo/build-apk.sh` (the script has not been run on Linux yet): the app installs and runs, a drive can be added and rechecked, and nothing has been reported broken in early use. Which other parts were used there is not recorded.
 
 Everything else was checked by automatic tests, in the browser preview, or on an Android emulator. The full list is at the end of [DEVELOPMENT.md](DEVELOPMENT.md) and in `roadmap.md`. Also reported working: the current encrypted form with hidden file names on an iPhone, the computer app on macOS reading that drive, the Linux AppImage (no fuse2 needed, remembering the key included), and the Windows `.exe` (remembering the key included; it takes a few seconds longer to open). The most important untried things: an Android phone and an iPhone sharing one drive, the spinners shown while a drive is read or rechecked (added after the last reported build), and hiding sizes and dates.
 
