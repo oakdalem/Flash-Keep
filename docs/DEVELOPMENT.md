@@ -163,7 +163,7 @@ Everything Android-specific is in `expo/lib/device.ts`, switched by `SAF` (`Plat
 
 **Reported working (December 2026):**
 
-- iPhone with a real drive: backup, skipping unchanged files, older versions, a full photo backup, restoring photos, the trash, the `BKP2` form with file names hidden, and the settings question when a drive holds a different value (answered once, saved on the drive and on the phone).
+- iPhone with a real drive: backup, skipping unchanged files, older versions, a full photo backup, restoring photos, the trash, the `BKP2` form with file names hidden, and the settings question when a drive holds a different value (answered once, saved on the drive and on the phone), and each drive showing its own short ID, including two drives that had ended up with one ID being separated.
 - Android phone with a USB drive, from an APK made by `expo/build-apk.sh` on a Mac: installing, adding a drive, Recheck the drive. Early use was reported trouble-free without a list of what was used.
 - Desktop: the macOS app on a drive written by an iPhone; the Linux AppImage with no fuse2 installed and the Windows `.exe`, both including remembering the key.
 
@@ -171,7 +171,6 @@ Everything Android-specific is in `expo/lib/device.ts`, switched by `SAF` (`Plat
 
 - An Android phone and an iPhone sharing one drive.
 - Hiding sizes and dates, on a phone.
-- The short drive ID, a drive without an ID not passing for another at the same address, and the question that separates two drives carrying one ID (tests only).
 - The spinners while a drive is read or rechecked, and the one-pass recheck (added after the last reported build).
 - `expo/build-apk.sh` on Linux; remembering the key in the macOS desktop app.
 - Checked by tests and the browser preview only, on either platform: the multi-phone screens (Not on this phone, Deleted elsewhere), the photo-library question on "Remove here too", the message setting, bulk restore, deletions noticed in the photo app, and adoption of copies the record lost.
