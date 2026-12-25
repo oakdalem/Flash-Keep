@@ -658,7 +658,7 @@ export function memoryDrive(seed?: Manifest, delayMs = 0): Drive & { files: Map<
     remove: async (path) => void files.delete(path),
     exists: async (path) => files.has(path),
     listVersions: async () => [...files.keys()].filter((p) => p.startsWith(`${VERSIONS_DIR}/`)).map((path) => ({ path, size: 0 })),
-    listAll: async () => [...files.keys()].filter((p) => p !== MANIFEST_PATH).map((path) => ({ path, size: 0 })),
+    listAll: async () => [...files.keys()].filter((p) => p !== MANIFEST_PATH && p !== "_flashkeep.settings.json").map((path) => ({ path, size: 0 })),
     fingerprint: async (localUri) => localUri,
     contentOf: async (path) => files.get(path) ?? null,
   };

@@ -53,12 +53,11 @@ How to use every part of Flash Keep. For changing the code, read [DEVELOPMENT.md
 ## Two phones, one drive
 
 - Both phones need the same recovery key.
-- **Give both phones the same settings.** Settings are kept on each phone, not on the drive, and each phone applies its own when it backs up:
-  - **Encryption** and the files left unencrypted: if they differ, a file both phones hold is rewritten in the other form at each phone's backup, using up an older version every time.
-  - **Older versions kept:** the phone with the lower number removes the extra versions of any file it backs up a change to.
-  - **Trash:** a phone set to a shorter time with **Delete automatically** on empties the trash sooner than the other phone expects.
-  - **Hide on the drives:** if they differ, the drive ends up with some names hidden and some not. Both phones still read all of it.
-  - **Messages** is the only setting that does not matter here.
+- **The drive carries the settings, so every phone sharing it ends up set the same**, however many phones there are. The settings that matter are Older versions, Trash, Encryption (with the list left unencrypted) and Hide on the drives; Messages stays per phone.
+  - When you choose a drive, and before every backup, the app compares its settings with the drive's. Settings that match are left alone.
+  - If another phone changed something, the app lists each difference and asks: **Use the drive's settings** (this phone changes to match) or **Keep this phone's settings** (the drive changes, and the other phones are asked at their next backup). Either way the result is saved on the drive and on this phone.
+  - A setting you change on this phone goes to the drive at the next backup without a question.
+  - With several drives, each drive carries its own copy, updated when you back up to it.
 - **Not on this phone:** files the other phone backed up are listed and can be added here with **Add**. Files in the trash are never offered.
 - **Deleted elsewhere:** a file the other phone deleted, that this phone still has, waits for a choice: **Keep** (takes it out of the trash) or **Remove here too** (then asks whether to delete it from the photo library as well). Nothing happens to it until that choice is made.
 - The same photo is recognised by its data, wherever it came from, so a photo restored from one drive is not backed up twice to another.
@@ -88,12 +87,13 @@ Under **Settings**, each section is one row showing its current value (for examp
 - `_versions/`: older copies, named with the date and time they were replaced.
 - `_data/`: encrypted files under meaningless names, when **File names** is hidden.
 - `_flashkeep.json` or `_flashkeep.sealed`: the drive's record of what is on it, including trash dates.
+- `_flashkeep.settings.json`: the settings the phones sharing this drive use.
 
 Deleting things by hand on the drive is allowed; run **Recheck the drive** afterwards. Do not rename or move things by hand.
 
 ## New phone, or lost phone
 
-**New phone:** install the app, **Drives** → **Recovery key** → **Enter a key from another phone**, type the recovery key, plug in a drive and choose its folder, then **Restore**.
+**New phone:** install the app, **Drives** → **Recovery key** → **Enter a key from another phone**, type the recovery key, plug in a drive and choose its folder, then **Restore**. If the drive's settings differ from the new phone's, the app offers them: choose **Use the drive's settings** to get back the settings the old phone had, without having to remember them.
 
 **No phone at all:** use Flash Keep Decrypt on a computer (below) with the recovery key.
 

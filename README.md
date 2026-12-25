@@ -19,7 +19,7 @@ A phone app for iOS and Android that backs up files and photos, encrypted, to US
 - Encrypted with AES-256-GCM and a recovery key you can write down; chosen files or folders can be left readable.
 - Trash on the drive: deleted files stay there for 30, 60 or 90 days (your choice, counted from the date recorded on the drive), then are deleted for good by hand or automatically, as you choose.
 - You choose what a drive hides besides file contents: file names, sizes, dates, any mix or none.
-- Several phones can share the same drives: files another phone added can be added here, and files it deleted wait for a Keep or Remove choice. Give the phones the same recovery key and the same settings.
+- Several phones can share the same drives: files another phone added can be added here, and files it deleted wait for a Keep or Remove choice. Each drive carries the backup settings, so every phone that uses it (and a new phone replacing a lost one) can take them from the drive; the phones only need the same recovery key.
 - Open files and older copies in the app, restore one file or many at once, and put photos and videos back into the Photos app.
 - No account, no network, no server. Everything stays on the phone and the drives. The app opens empty: nothing is listed until you add files and a drive.
 - iPhone and Android are the same app and share the same drives.

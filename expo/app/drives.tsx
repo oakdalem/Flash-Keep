@@ -1,4 +1,5 @@
 import { useRouter } from "expo-router";
+import { settleDriveSettings } from "@/lib/ask";
 import { SymbolView } from "expo-symbols";
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
@@ -77,7 +78,8 @@ export default function DrivesScreen() {
   async function add(replace?: string) {
     if (s.reading) return;
     try {
-      await chooseDrive(replace);
+      // A new or replacement phone is offered the drive's settings straight away; backing out leaves it for the next backup.
+      if (await chooseDrive(replace)) await settleDriveSettings();
     } catch (e) {
       toast.show({ message: e instanceof WrongPlace ? wrongPlace : "That folder couldn't be opened. Try again." });
     }

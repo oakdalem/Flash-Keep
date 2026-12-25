@@ -25,6 +25,7 @@ Why Flash Keep works the way it does, and the ideas that were turned down. The r
 - **The same photo is recognised by its data**, not its name or library id, which differ on every phone and change when a photo is restored.
 - **A file another phone deleted waits for a choice** (Keep or Remove here too) on a phone that still has it. Neither automatic answer is safe.
 - **Files another phone added are offered, not pushed** onto this phone.
+- **The drive carries the settings, and a phone asks before following them.** Phones with different settings undo each other's work on a shared drive, and someone setting up a new phone will not remember what the lost one used. The drive is the one thing every phone sees, so it holds them. A phone still asks before adopting a change, because a drive can be altered by anyone who holds it.
 
 ## Encryption
 

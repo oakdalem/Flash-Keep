@@ -16,6 +16,8 @@ const NONCE = 12;
 const TAG = 16;
 const LARGEST_PIECE = 64 * 1024 * 1024; // pieces are 4 MB; anything far beyond that is a damaged length
 const RECORD = "_flashkeep.json";
+// The settings phones sharing the drive agree on; not a backed-up file.
+const SETTINGS = "_flashkeep.settings.json";
 const VERSIONS = "_versions";
 const ENDING = ".flashkeep";
 const STAMP = /^(\d{4})-(\d\d)-(\d\d) (\d\d)\.(\d\d)\.(\d\d) /;
@@ -104,7 +106,7 @@ async function scan(root, key = null) {
       if (SKIP.has(e.name) || e.name.startsWith("._")) continue;
       const r = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) await walk(r);
-      else if (e.isFile() && r !== RECORD && r !== SEALED_RECORD) {
+      else if (e.isFile() && r !== RECORD && r !== SEALED_RECORD && r !== SETTINGS) {
         try {
           items.push(describe(r, (await fsp.stat(path.join(root, r))).size));
         } catch {

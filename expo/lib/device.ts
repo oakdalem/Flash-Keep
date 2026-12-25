@@ -33,6 +33,8 @@ const CHUNK = 4 * 1024 * 1024;
 const RECORD = "_flashkeep.json";
 // The drive's record, encrypted, once the person hides anything about their files. It then replaces the readable one.
 const SEALED_RECORD = "_flashkeep.sealed";
+/** The drive's copy of the settings phones share; see lib/drive-settings.ts. */
+const SETTINGS = "_flashkeep.settings.json";
 
 let sealRecord = false;
 /** Whether the record written to a drive is encrypted from now on. A drive whose record is already encrypted keeps it so. */
@@ -621,7 +623,7 @@ export function openDrive(uri: string, key: Key | null): Drive {
       const top = dirIn(uri, "_versions");
       return top.exists ? walkDrive(top, "_versions/") : [];
     },
-    listAll: async () => walkDrive(root, "").filter((f) => f.path !== RECORD && f.path !== SEALED_RECORD),
+    listAll: async () => walkDrive(root, "").filter((f) => f.path !== RECORD && f.path !== SEALED_RECORD && f.path !== SETTINGS),
     aboutOf: async (path) => {
       const k = key ?? (await encryptionKey(false));
       if (!k) return null;

@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { adopt, parseSettings, settingLines, settle, SETTINGS_PATH, type DriveSettings, type SettingName } from "./drive-settings";
 import { useSyncExternalStore } from "react";
 
 import * as device from "./device";
@@ -46,6 +47,8 @@ export type DriveLink = {
   uri: string;
   manifest: Manifest;
   lastSyncAt?: number;
+  /** The settings this phone and this drive last agreed on; see lib/drive-settings.ts. */
+  agreed?: Partial<DriveSettings>;
 };
 
 export type Run = { purged?: number; asked?: number; at: number; written: number; updated: number; skipped: number; trashed?: number; failed?: "drive" | "encryption"; missing?: number; drive?: string; driveId?: string; stoppedAt?: string; reason?: string };
@@ -608,6 +611,60 @@ export function setTrashAuto(trashAuto: boolean) {
 
 /** Backs up to one drive: the chosen one. Only new and changed files are written. */
 let starting = false;
+
+const settingsNow = (s: State): DriveSettings => ({
+  encrypt: s.encrypt,
+  plain: [...(s.plain ?? [])].sort(),
+  keep: keepOf(s.keep),
+  trashDays: trashDaysOf(s),
+  trashAuto: !!s.trashAuto,
+  hideNames: !!s.hide?.names,
+  hideSizes: !!s.hide?.sizes,
+  hideDates: !!s.hide?.dates,
+});
+const agree = (id: string, agreed: DriveSettings) => set({ drives: state.drives.map((d) => (d.id === id ? { ...d, agreed } : d)) });
+
+export type SettingsQuestion = { driveId: string; drive: string; ask: SettingName[]; theirs: Partial<DriveSettings>; lines: string[] };
+
+/**
+ * Before a backup: compares this phone's settings with the ones the drive carries. Settings this phone changed are
+ * written to the drive; settings another phone changed come back as a question for the person. Null when nothing is asked.
+ */
+export async function checkDriveSettings(): Promise<SettingsQuestion | null> {
+  const target = targetDrive(state);
+  if (!target || target.kind !== "folder" || state.sync) return null;
+  try {
+    const drive = device.openDrive(target.uri, null);
+    const theirs = parseSettings(await drive.readText(SETTINGS_PATH));
+    const mine = settingsNow(state);
+    const { ask, write } = settle(mine, theirs, target.agreed);
+    if (ask.length > 0 && theirs) return { driveId: target.id, drive: target.name, ask, theirs, lines: settingLines(ask, mine, theirs) };
+    if (write) await drive.writeText(SETTINGS_PATH, JSON.stringify(mine));
+    agree(target.id, mine);
+  } catch {
+    // A drive that can't be read is reported by the backup itself.
+  }
+  return null;
+}
+
+/** The person's answer: take the drive's settings onto this phone, or put this phone's onto the drive. False when the drive couldn't be written. */
+export async function answerDriveSettings(q: SettingsQuestion, useDrive: boolean): Promise<boolean> {
+  const link = state.drives.find((d) => d.id === q.driveId);
+  if (!link) return false;
+  const mine = useDrive ? adopt(settingsNow(state), q.theirs, q.ask) : settingsNow(state);
+  try {
+    await device.openDrive(link.uri, null).writeText(SETTINGS_PATH, JSON.stringify(mine));
+  } catch {
+    return false;
+  }
+  if (useDrive) {
+    const hide = { names: mine.hideNames, sizes: mine.hideSizes, dates: mine.hideDates };
+    set({ encrypt: mine.encrypt, plain: mine.plain, keep: mine.keep, trashDays: mine.trashDays, trashAuto: mine.trashAuto, hide });
+    device.setRecordSealed(mine.encrypt && hidesAny(hide));
+  }
+  agree(link.id, mine);
+  return true;
+}
 
 export async function runSync(): Promise<Run | null> {
   if (state.sync || starting) return null;

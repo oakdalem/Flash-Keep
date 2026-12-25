@@ -1,6 +1,6 @@
 import { Alert, Platform } from "react-native";
 
-import type { Where } from "./store";
+import { answerDriveSettings, checkDriveSettings, type Where } from "./store";
 import { Gallery, gallery, galleryDeleteNote } from "./words";
 
 /**
@@ -52,6 +52,38 @@ export function askPhotosToo(count: number, photos: number): Promise<boolean | n
       { cancelable: true, onDismiss: () => resolve(null) },
     );
   });
+}
+
+/**
+ * Asked before a backup when the drive carries settings another phone changed.
+ * True to use the drive's settings on this phone, false to put this phone's on the drive, null when the person backs out.
+ */
+export function askSettings(drive: string, lines: readonly string[]): Promise<boolean | null> {
+  if (Platform.OS === "web") return Promise.resolve(false);
+  return new Promise((resolve) => {
+    Alert.alert(
+      `${drive} has different settings`,
+      `Another phone set this drive up differently:\n\n${lines.join("\n")}\n\nPhones that share a drive should use the same settings. Your choice is saved on the drive and on this phone; settings that already match are left alone.`,
+      [
+        { text: "Use the drive's settings", onPress: () => resolve(true) },
+        { text: "Keep this phone's settings", onPress: () => resolve(false) },
+        ...(Platform.OS === "ios" ? [{ text: "Cancel", style: "cancel" as const, onPress: () => resolve(null) }] : []),
+      ],
+      { cancelable: true, onDismiss: () => resolve(null) },
+    );
+  });
+}
+
+/**
+ * Run when a drive is chosen and before every backup: asks about any setting the drive holds differently, then saves the
+ * answer on the drive and on this phone. "cancel" when the person backed out, "failed" when the drive couldn't be written.
+ */
+export async function settleDriveSettings(): Promise<"ok" | "cancel" | "failed"> {
+  const question = await checkDriveSettings();
+  if (!question) return "ok";
+  const useDrive = await askSettings(question.drive, question.lines);
+  if (useDrive === null) return "cancel";
+  return (await answerDriveSettings(question, useDrive)) ? "ok" : "failed";
 }
 
 /** What to tell the person once it is done. */

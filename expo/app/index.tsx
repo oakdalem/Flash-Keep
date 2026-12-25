@@ -17,7 +17,7 @@ import { folderAccessKept, libraryAvailable, photosAvailable, WrongPlace, pickFi
 import { plural, when } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
-import { askWhere, deletedMessage } from "@/lib/ask";
+import { askWhere, deletedMessage, settleDriveSettings } from "@/lib/ask";
 import { addFolder, addLibrary, addPicked, behind, chooseDrive, driveOnline, refreshLibrary, deleteFiles, photosAmong, runSummary, runSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, driveOnly, deletedElsewhere, useStore } from "@/lib/store";
 import { filePath, formatBytes, isPlain, type Step, type VaultFile } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
@@ -196,7 +196,8 @@ export default function VaultScreen() {
   async function reconnect() {
     if (s.reading) return;
     try {
-      await chooseDrive(again?.id);
+      // A new or replacement phone is offered the drive's settings straight away; backing out leaves it for the next backup.
+      if (await chooseDrive(again?.id)) await settleDriveSettings();
     } catch (e) {
       toast.show({ message: e instanceof WrongPlace ? wrongPlace : "That folder couldn't be opened. Check the drive is plugged in and try again." });
     }
@@ -280,6 +281,13 @@ export default function VaultScreen() {
   }
 
   async function sync() {
+    // Phones sharing a drive use the same settings: a difference another phone made is settled before anything is written.
+    const settled = await settleDriveSettings();
+    if (settled === "cancel") return;
+    if (settled === "failed") {
+      toast.show({ message: "The settings couldn't be saved on the drive. Check the cable, then back up again." });
+      return;
+    }
     const run = await runSync();
     if (run && !run.failed) success();
   }
