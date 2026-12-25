@@ -37,3 +37,4 @@
 - [ ] Before a public release: choose a licence and add a LICENSE file; decide the app's public package id
 - [x] Drives screen tidied: settings are rows that show their current value and open in place (Quick view only)
 - [x] The app opens empty: no example files or drives
+- [x] Recheck the drive shows that it is working and reads the drive in one pass instead of file by file (tests only; not yet tried on a phone)

@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useMemo, useState } from "react";
-import { Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Quiet } from "@/components/Quiet";
@@ -132,12 +132,18 @@ export default function DriveScreen() {
           {(
             <View className="flex-row flex-wrap gap-stack pt-stack">
               {count > 0 ? <Quiet label="Restore many at once" onPress={() => router.push(`/restore/${drive.id}`)} /> : null}
-              {count > 0 && canRestore ? <Quiet label="Recheck the drive" onPress={check} /> : null}
+              {count > 0 && canRestore && !s.reading ? <Quiet label="Recheck the drive" onPress={check} /> : null}
               {naming === null ? <Quiet label="Rename" onPress={rename} /> : null}
               {driveOnly(s, drive).length > 0 ? <Quiet label={`Not on this phone (${driveOnly(s, drive).length})`} onPress={() => router.push(`/incoming/${drive.id}`)} /> : null}
               <Quiet label={inTrash > 0 ? `Trash (${inTrash})` : "Trash"} onPress={() => router.push(`/trash/${drive.id}`)} />
             </View>
           )}
+          {s.reading ? (
+            <View accessibilityRole="progressbar" accessibilityLabel={`Checking ${s.reading}`} className="min-h-[44px] flex-row items-center gap-stack pt-stack">
+              <ActivityIndicator color={c.primary} />
+              <Text className="flex-1 text-foreground" style={{ fontSize: 15, lineHeight: 20 }}>Checking {s.reading}. This can take a moment on a full drive.</Text>
+            </View>
+          ) : null}
           {naming !== null ? (
             <View className="gap-stack pt-stack">
               <Input

@@ -364,11 +364,16 @@ function opened(link: DriveLink): Drive {
 }
 
 /** Encrypted files and older copies that are on the drive but missing from its record are listed again. A drive that can't be listed keeps its record as it is. */
-async function withVersions(drive: Drive, manifest: Manifest): Promise<{ manifest: Manifest; adopted: number }> {
+type Listed = { path: string; size: number; at?: number }[];
+
+// Hands the screen a turn, so it can draw and take touches during long work on a drive.
+const breathe = (ms = 0) => new Promise<void>((r) => setTimeout(() => r(), ms));
+
+async function withVersions(drive: Drive, manifest: Manifest, listed?: Listed): Promise<{ manifest: Manifest; adopted: number }> {
   const list = drive.listAll ?? drive.listVersions;
-  if (!list) return { manifest, adopted: 0 };
+  if (!listed && !list) return { manifest, adopted: 0 };
   try {
-    const found = await list();
+    const found = listed ?? (await list!());
     return adoptVersions(manifest, found, await aboutsFor(drive, manifest, found));
   } catch {
     return { manifest, adopted: 0 };
@@ -489,15 +494,36 @@ export async function recheckDrive(id: string): Promise<number | null> {
   const link = state.drives.find((d) => d.id === id);
   if (!link || state.sync) return null;
   if (link.kind !== "folder") return 0;
+  // Reading a full drive takes a moment: the drive's page says so meanwhile.
+  set({ reading: link.name });
   try {
+    await breathe(50);
     const drive = device.openDrive(link.uri, null);
-    const result = await recheck(parseManifest(await drive.readText(MANIFEST_PATH)), (path) => drive.exists!(path));
-    const found = await withVersions(drive, result.manifest);
+    const record = parseManifest(await drive.readText(MANIFEST_PATH));
+    // One listing of the drive answers for nearly every file. Asking the drive about each file in turn is slow,
+    // above all on Android, so only a file the listing does not show is asked about by itself.
+    let listed: Listed | undefined;
+    try {
+      listed = await drive.listAll?.();
+    } catch {
+      listed = undefined;
+    }
+    await breathe();
+    const seen = new Set((listed ?? []).map((f) => f.path));
+    let asked = 0;
+    const result = await recheck(record, async (path) => {
+      if (seen.has(path)) return true;
+      if (++asked % 20 === 0) await breathe();
+      return drive.exists!(path);
+    });
+    const found = await withVersions(drive, result.manifest, listed);
     if (result.gone > 0 || found.adopted > 0) await drive.writeText(MANIFEST_PATH, JSON.stringify(found.manifest));
     set({ drives: state.drives.map((d) => (d.id === id ? { ...d, manifest: found.manifest } : d)) });
     return result.gone;
   } catch {
     return null;
+  } finally {
+    set({ reading: null });
   }
 }
 
