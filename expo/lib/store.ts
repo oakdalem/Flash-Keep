@@ -537,7 +537,11 @@ export async function recheckDrive(id: string): Promise<number | null> {
 }
 
 /** Lets the person choose a folder on a drive. `replace` re-links a drive that is no longer found. */
-export async function chooseDrive(replace?: string): Promise<boolean> {
+/**
+ * `sameId` is asked when the drive carries the id of a drive already on the list and that is not the row being
+ * re-linked: "same" when it is that drive, "new" when it is another drive that needs an id of its own, null to back out.
+ */
+export async function chooseDrive(replace?: string, sameId?: (known: string) => Promise<"same" | "new" | null>): Promise<boolean> {
   let link: DriveLink;
   if (device.foldersAvailable) {
     const picked = await device.pickDrive();
@@ -546,20 +550,40 @@ export async function chooseDrive(replace?: string): Promise<boolean> {
     // Reading a full drive takes a moment: the screens say so meanwhile.
     set({ reading: picked.name });
     let manifest: Manifest;
-    let mark: string;
+    let mark: string | undefined;
+    let fresh = false;
+    const drive = device.openDrive(picked.uri, null);
+    let said: string | null = null;
     try {
       // Lets the screen show that before the drive is read.
       await new Promise<void>((r) => setTimeout(() => r(), 50));
-      const drive = device.openDrive(picked.uri, null);
       const found = await withVersions(drive, parseManifest(await drive.readText(MANIFEST_PATH)));
       if (found.adopted > 0) await drive.writeText(MANIFEST_PATH, JSON.stringify(found.manifest)).catch(() => {});
       manifest = found.manifest;
       // The drive's own name, given the first time it is chosen: it tells this drive from another at the same address.
-      const said = await drive.readText(SETTINGS_PATH).catch(() => null);
-      mark = markOf(said) ?? uid();
-      if (!markOf(said)) await drive.writeText(SETTINGS_PATH, withMark(said, mark)).catch(() => {});
+      said = await drive.readText(SETTINGS_PATH).catch(() => null);
+      mark = markOf(said) ?? undefined;
+      fresh = !mark;
     } finally {
       set({ reading: null });
+    }
+    // Two drives can end up carrying one id (a drive copied onto another, or stamped by a build that mixed them up).
+    // Adding a drive, or re-linking a row that has no id yet, with a drive that carries another row's id is asked about.
+    const twin = mark ? state.drives.find((d) => d.mark === mark) : undefined;
+    const row = replace ? state.drives.find((d) => d.id === replace) : undefined;
+    if (twin && twin.id !== replace && !row?.mark && sameId) {
+      const answer = await sameId(twin.name);
+      if (!answer) return false;
+      fresh = answer === "new";
+    }
+    if (fresh) {
+      // An id counts only once it is on the drive: without it the drive could not be told from another later.
+      mark = uid();
+      try {
+        await drive.writeText(SETTINGS_PATH, withMark(said, mark));
+      } catch {
+        mark = undefined;
+      }
     }
     const others = (state.example ? [] : state.drives).map((d) => d.name);
     link = { id: uid(), name: driveNickname(picked.name, others), folder: picked.name, kind: "folder", uri: picked.uri, manifest, mark };
@@ -647,11 +671,13 @@ export async function checkDriveSettings(): Promise<SettingsQuestion | null> {
   if (!target || target.kind !== "folder" || state.sync) return null;
   try {
     const drive = device.openDrive(target.uri, null);
-    const theirs = parseSettings(await drive.readText(SETTINGS_PATH));
+    const text = await drive.readText(SETTINGS_PATH);
+    const theirs = parseSettings(text);
     const mine = settingsNow(state);
     const { ask, write } = settle(mine, theirs);
     if (ask.length > 0 && theirs) return { driveId: target.id, drive: target.name, ask, theirs, lines: settingLines(ask, mine, theirs) };
-    if (write) await drive.writeText(SETTINGS_PATH, JSON.stringify({ ...mine, drive: target.mark }));
+    // The id the drive already carries is kept: a phone never puts one drive's id on another.
+    if (write) await drive.writeText(SETTINGS_PATH, JSON.stringify({ ...mine, drive: markOf(text) ?? target.mark }));
   } catch {
     // A drive that can't be read is reported by the backup itself.
   }
@@ -664,7 +690,9 @@ export async function answerDriveSettings(q: SettingsQuestion, useDrive: boolean
   if (!link) return false;
   const mine = useDrive ? adopt(settingsNow(state), q.theirs, q.ask) : settingsNow(state);
   try {
-    await device.openDrive(link.uri, null).writeText(SETTINGS_PATH, JSON.stringify({ ...mine, drive: link.mark }));
+    const drive = device.openDrive(link.uri, null);
+    const own = markOf(await drive.readText(SETTINGS_PATH).catch(() => null));
+    await drive.writeText(SETTINGS_PATH, JSON.stringify({ ...mine, drive: own ?? link.mark }));
   } catch {
     return false;
   }

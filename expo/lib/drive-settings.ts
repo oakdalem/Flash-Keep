@@ -53,8 +53,11 @@ export function withMark(text: string | null, mark: string): string {
   return JSON.stringify({ ...(raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}), drive: mark });
 }
 
-/** Whether the drive plugged in at an address is the one a phone knows by `mark`. A drive with no name yet passes. */
-export const isDrive = (mark: string | undefined, text: string | null) => !mark || (markOf(text) ?? mark) === mark;
+/**
+ * Whether the drive plugged in at an address is the one a phone knows by `mark`. A drive that carries no name is not it:
+ * letting it pass once put one drive's name on another drive at the same address. It is chosen again to get its own.
+ */
+export const isDrive = (mark: string | undefined, text: string | null) => !mark || markOf(text) === mark;
 
 /** What a drive says. Null when it says nothing; a setting it does not mention, or gets wrong, is left out. */
 export function parseSettings(text: string | null): Partial<DriveSettings> | null {

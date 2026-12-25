@@ -77,8 +77,11 @@ test("two drives at the same address are told apart by the name each carries", (
   expect(isDrive("drive-a", second)).toBe(false);
   expect(isDrive("drive-b", second)).toBe(true);
   expect(isDrive("drive-a", first)).toBe(true);
-  // A drive whose settings file was wiped is not locked out.
-  expect(isDrive("drive-a", null)).toBe(true);
+  // A drive with no name of its own at that address is another drive, never the one this phone knows.
+  expect(isDrive("drive-a", null)).toBe(false);
+  expect(isDrive("drive-a", JSON.stringify({ keep: 10 }))).toBe(false);
+  // A link from before drives had names still works.
+  expect(isDrive(undefined, null)).toBe(true);
 });
 
 test("a drive's short id comes from the name saved on it, so two drives in same-named folders differ", () => {

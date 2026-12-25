@@ -75,6 +75,26 @@ export function askSettings(drive: string, lines: readonly string[]): Promise<bo
 }
 
 /**
+ * Asked when a drive being added carries the id of a drive already on the list.
+ * "same" when it is that drive, "new" when it is another drive that should get its own id, null when the person backs out.
+ */
+export function askSameId(known: string): Promise<"same" | "new" | null> {
+  if (Platform.OS === "web") return Promise.resolve("same");
+  return new Promise((resolve) => {
+    Alert.alert(
+      `Is this ${known}?`,
+      `This drive carries the same ID as ${known}. If it is a different drive, it gets an ID of its own so the two can be told apart. Nothing else on the drive changes.`,
+      [
+        { text: `Yes, it is ${known}`, onPress: () => resolve("same") },
+        { text: "No, a different drive", onPress: () => resolve("new") },
+        ...(Platform.OS === "ios" ? [{ text: "Cancel", style: "cancel" as const, onPress: () => resolve(null) }] : []),
+      ],
+      { cancelable: true, onDismiss: () => resolve(null) },
+    );
+  });
+}
+
+/**
  * Run when a drive is chosen and before every backup: asks about any setting the drive holds differently, then saves the
  * answer on the drive and on this phone. "cancel" when the person backed out, "failed" when the drive couldn't be written.
  */

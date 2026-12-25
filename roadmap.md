@@ -1,7 +1,8 @@
 # Roadmap
 
 ## Open
-- [ ] Not yet reported from an iPhone: two drives at the same address told apart by the name saved on each (fix made, tests only); needs Choose again once per drive
+- [ ] Not yet reported from an iPhone: each drive has its own short ID; a drive without an ID no longer passes for another at the same address; two drives that ended up with one ID are separated by Choose again and "No, a different drive" (tests only)
+- [ ] Reported on iPhone: after choosing a drive from the main screen it showed every file as waiting. Likely the files went to the other drive during the mix-up; waiting to hear whether the drive really holds them
 - [ ] Try an Android phone and an iPhone sharing one drive (same recovery key; the app should offer the drive's settings on the second phone)
 - [ ] Long trial on both Android and iPhone before considering a public release; fix whatever is reported
 - [ ] Before a public release: choose a licence and add a LICENSE file; decide the app's public package id

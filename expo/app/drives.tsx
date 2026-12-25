@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { settleDriveSettings } from "@/lib/ask";
+import { askSameId, settleDriveSettings } from "@/lib/ask";
 import { SymbolView } from "expo-symbols";
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
@@ -81,7 +81,7 @@ export default function DrivesScreen() {
     if (s.reading) return;
     try {
       // A new or replacement phone is offered the drive's settings straight away; backing out leaves it for the next backup.
-      if (await chooseDrive(replace)) await settleDriveSettings();
+      if (await chooseDrive(replace, askSameId)) await settleDriveSettings();
     } catch (e) {
       toast.show({ message: e instanceof WrongPlace ? wrongPlace : "That folder couldn't be opened. Try again." });
     }

@@ -17,7 +17,7 @@ import { folderAccessKept, libraryAvailable, photosAvailable, WrongPlace, pickFi
 import { plural, when } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
-import { askWhere, deletedMessage, settleDriveSettings } from "@/lib/ask";
+import { askSameId, askWhere, deletedMessage, settleDriveSettings } from "@/lib/ask";
 import { addFolder, addLibrary, addPicked, behind, chooseDrive, driveOnline, refreshLibrary, deleteFiles, photosAmong, runSummary, runSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, driveOnly, deletedElsewhere, useStore } from "@/lib/store";
 import { filePath, formatBytes, isPlain, type Step, type VaultFile } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
@@ -199,7 +199,7 @@ export default function VaultScreen() {
     if (s.reading) return;
     try {
       // A new or replacement phone is offered the drive's settings straight away; backing out leaves it for the next backup.
-      if (await chooseDrive(again?.id)) await settleDriveSettings();
+      if (await chooseDrive(again?.id, askSameId)) await settleDriveSettings();
     } catch (e) {
       toast.show({ message: e instanceof WrongPlace ? wrongPlace : "That folder couldn't be opened. Check the drive is plugged in and try again." });
     }
