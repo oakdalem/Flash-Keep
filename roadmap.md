@@ -6,7 +6,7 @@
 - [ ] Try an Android phone and an iPhone sharing one drive (same recovery key; the app should offer the drive's settings on the second phone)
 - [ ] Long trial on both Android and iPhone before considering a public release; fix whatever is reported
 - [ ] Before a public release: choose a licence and add a LICENSE file; decide the app's public package id
-- [ ] Not yet reported from real hardware: the drive's settings question (when choosing a drive and before a backup); hiding sizes and dates; the reading and checking spinners and the one-pass recheck; expo/build-apk.sh on Linux; remembering the key in the macOS computer app (full list at the end of docs/DEVELOPMENT.md)
+- [ ] Not yet reported from real hardware: hiding sizes and dates; the reading and checking spinners and the one-pass recheck; expo/build-apk.sh on Linux; remembering the key in the macOS computer app (full list at the end of docs/DEVELOPMENT.md)
 
 ## Done
 - [x] Phone app for iPhone and Android from one codebase: encrypted backup to one drive per run, unchanged data skipped, 0 to 10 older versions per file
@@ -19,4 +19,5 @@
 - [x] Flash Keep name, icon and colours everywhere; public documentation in README.md and docs/
 - [x] The app opens empty; Drives screen settings as rows that open in place; spinners while a drive is read or rechecked
 - [x] Each drive carries the backup settings for every phone that shares it; a phone asks before taking a change, and a new phone is offered them when the drive is chosen (tests only)
+- [x] Reported working on an iPhone: the settings question when a drive holds a different value
 - [x] Reported working on real hardware: iPhone with a real drive, Android phone with a USB drive (APK built on a Mac), the computer app on macOS, Linux and Windows

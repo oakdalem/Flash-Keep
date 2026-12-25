@@ -38,6 +38,7 @@ Why Flash Keep works the way it does, and the ideas that were turned down. The r
 ## Apps
 
 - **iOS and Android are one app from one codebase** and write the same drives.
+- **A drive's ID is saved on the drive, not taken from its folder or address.** An iPhone gives two drives with the same volume and folder names one address, so the address cannot say which drive is plugged in. Each drive carries a random name, shown as a short ID that is the same on every phone; a drive without that name is never taken for another, and the app asks when a drive being added carries an ID it already knows.
 - **A separate decrypt-only computer app**, for when no phone is at hand. It never writes to the drive and never goes online, so it is safe to point at the only copy of a backup.
 - **No account, no server, no app store needed.** The app can be built from source and installed directly.
 - **One download per system.** The computer app is a single `.exe` on Windows, a single `.AppImage` on Linux and a `.app` for Apple-chip Macs, all made by one script from this repository. Simple to get and to run matters most for a tool used in an emergency.

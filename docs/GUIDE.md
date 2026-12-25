@@ -54,7 +54,8 @@ How to use every part of Flash Keep. For changing the code, read [DEVELOPMENT.md
 
 - Both phones need the same recovery key.
 - **The drive carries the settings, so every phone sharing it ends up set the same**, however many phones there are. The settings that matter are Older versions, Trash, Encryption (with the list left unencrypted) and Hide on the drives; Messages stays per phone.
-  - When you choose a drive, and before every backup, the app compares its settings with the drive's. Settings that match are left alone.
+  - The app compares its settings with the drive's at two moments only: when you choose a drive (**Add a drive** or **Choose again**) and right before every backup. Settings that match are left alone.
+  - Changing a setting in the app writes nothing to a drive by itself, and **Recheck the drive** does not look at settings. The drive gets the change, after the question below, the next time you choose it or back up to it.
   - If anything differs, whether another phone changed it or you changed it on this phone, the app lists each difference and asks: **Use the drive's settings** (this phone changes to match) or **Keep this phone's settings** (the drive changes, and the other phones are asked at their next backup). Either way the result is saved on the drive and on this phone.
   - The question appears when you choose a drive or tap **Back up**, with the drive plugged in; changing a setting on the Drives screen asks nothing by itself.
   - With several drives, each drive carries its own copy, updated when you back up to it.
@@ -77,7 +78,7 @@ How to use every part of Flash Keep. For changing the code, read [DEVELOPMENT.md
 
 Under **Settings**, each section is one row showing its current value (for example "90 days, then deleted by hand"); tap it to open it in place.
 
-**Recheck the drive** compares the app's list with what is really on the drive. Files deleted by hand on the drive are marked so the next backup writes them again; copies the record lost are listed again. It changes nothing on the drive. While it runs, the drive's page shows a spinner and "Checking (drive name)"; a full drive can take a moment.
+**Recheck the drive** compares the app's list with what is really on the drive. Files deleted by hand on the drive are marked so the next backup writes them again; copies the record lost are listed again. It changes nothing on the drive and does not compare settings. While it runs, the drive's page shows a spinner and "Checking (drive name)"; a full drive can take a moment.
 
 **Leaving a file unencrypted:** its page → **Encrypt this file** off, or Select mode for many. Such a file sits on the drive under its own name and opens on any computer without the app or the key.
 
