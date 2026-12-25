@@ -467,7 +467,8 @@ export async function addFromDrive(id: string, paths: readonly string[], onProgr
  */
 export async function putBackFromTrash(id: string, paths: readonly string[]): Promise<"phone" | "drive" | null> {
   const link = state.drives.find((d) => d.id === id);
-  if (!link || state.sync) return null;
+  // The drive at this address has to be this very drive: another one plugged in at it is never read or changed in its name.
+  if (!link || state.sync || !driveOnline(link)) return null;
   let manifest: Manifest;
   try {
     manifest = await putBack(opened(link), paths);
@@ -488,7 +489,8 @@ export async function putBackFromTrash(id: string, paths: readonly string[]): Pr
 /** Deletes files in a drive's trash for good. The 90 days are counted from the date on the drive. Null when it could not be read. */
 export async function emptyTrash(id: string, paths: readonly string[]): Promise<{ removed: number; refused: number } | null> {
   const link = state.drives.find((d) => d.id === id);
-  if (!link || state.sync) return null;
+  // The drive at this address has to be this very drive: another one plugged in at it is never read or changed in its name.
+  if (!link || state.sync || !driveOnline(link)) return null;
   try {
     const result = await purgeTrash(opened(link), paths, Date.now(), trashDaysOf(state));
     set({ drives: state.drives.map((d) => (d.id === id ? { ...d, manifest: result.manifest } : d)) });
@@ -501,7 +503,8 @@ export async function emptyTrash(id: string, paths: readonly string[]): Promise<
 /** Looks at what is really on a drive. Returns how many files are gone from it, or null when it could not be read. */
 export async function recheckDrive(id: string): Promise<number | null> {
   const link = state.drives.find((d) => d.id === id);
-  if (!link || state.sync) return null;
+  // The drive at this address has to be this very drive: another one plugged in at it is never read or changed in its name.
+  if (!link || state.sync || !driveOnline(link)) return null;
   if (link.kind !== "folder") return 0;
   // Reading a full drive takes a moment: the drive's page says so meanwhile.
   set({ reading: link.name });
