@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { adopt, markOf, parseSettings, settingLines, settle, SETTINGS_PATH, withMark, type DriveSettings, type SettingName } from "./drive-settings";
+import { adopt, driveCode, markOf, parseSettings, settingLines, settle, SETTINGS_PATH, withMark, type DriveSettings, type SettingName } from "./drive-settings";
 import { useSyncExternalStore } from "react";
 
 import * as device from "./device";
@@ -783,11 +783,17 @@ export async function runSync(): Promise<Run | null> {
   return run;
 }
 
-/** Which drive a backup went to: the name it goes by now, and the folder's own name (its id) when that differs. */
+/** The small print under a drive's name: its own short id, or the folder's name for a drive not chosen since ids existed. */
+export function driveId(d: Pick<DriveLink, "mark" | "folder" | "name">): string | undefined {
+  if (d.mark) return `ID ${driveCode(d.mark)}`;
+  return d.folder && d.folder !== d.name ? d.folder : undefined;
+}
+
+/** Which drive a backup went to: the name it goes by now, and its short id. */
 export function runDrive(run: Run, drives: readonly DriveLink[]): { name: string; id?: string } | null {
   // Backups made before drives had short names only recorded the name of the time, which was the id.
   const d = drives.find((o) => o.id === run.driveId) ?? (run.drive ? drives.find((o) => o.name === run.drive || o.folder === run.drive) : undefined);
-  if (d) return { name: d.name, id: d.folder && d.folder !== d.name ? d.folder : undefined };
+  if (d) return { name: d.name, id: driveId(d) };
   return run.drive ? { name: run.drive } : null;
 }
 

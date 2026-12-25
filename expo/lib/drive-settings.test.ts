@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { adopt, isDrive, markOf, parseSettings, settingLines, settle, withMark, type DriveSettings } from "./drive-settings";
+import { adopt, driveCode, isDrive, markOf, parseSettings, settingLines, settle, withMark, type DriveSettings } from "./drive-settings";
 
 const base: DriveSettings = { encrypt: true, plain: [], keep: 10, trashDays: 90, trashAuto: false, hideNames: false, hideSizes: false, hideDates: false };
 /** What a phone leaves on the drive, read back as another phone would read it. */
@@ -79,4 +79,11 @@ test("two drives at the same address are told apart by the name each carries", (
   expect(isDrive("drive-a", first)).toBe(true);
   // A drive whose settings file was wiped is not locked out.
   expect(isDrive("drive-a", null)).toBe(true);
+});
+
+test("a drive's short id comes from the name saved on it, so two drives in same-named folders differ", () => {
+  expect(driveCode("mjk3x9a2q7w4zp")).toBe("A2Q7-W4ZP");
+  expect(driveCode("mjk3x9a2q7w4zp")).toBe(driveCode("mjk3x9a2q7w4zp"));
+  expect(driveCode("mjk3x9a2q7w4zp")).not.toBe(driveCode("mjk3x9a2b81kd0"));
+  expect(driveCode(undefined)).toBe("");
 });

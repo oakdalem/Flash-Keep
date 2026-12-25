@@ -13,7 +13,7 @@ import { useToast } from "@/components/ui/Toast";
 import { encryptionAvailable, folderAccessKept, foldersAvailable, importKey, recoveryKey, WrongPlace } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
-import { behind, chooseDrive, driveOnline, dropPlainRule, removeDrive, runDrive, runSummary, setEncrypt, setHide, setKeep, setToastSeconds, setTrashAuto, setTrashDays, trashDaysOf, useStore } from "@/lib/store";
+import { behind, chooseDrive, driveId, driveOnline, dropPlainRule, removeDrive, runDrive, runSummary, setEncrypt, setHide, setKeep, setToastSeconds, setTrashAuto, setTrashDays, trashDaysOf, useStore } from "@/lib/store";
 import { MAX_KEEP, TRASH_CHOICES, keepOf } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { useDriveWatch } from "@/lib/drive-watch";
@@ -138,8 +138,8 @@ export default function DrivesScreen() {
                 >
                   <View className="flex-1 gap-[2px]">
                     <Text className="text-foreground" style={{ fontSize: 17, lineHeight: 22 }}>{drive.name}</Text>
-                    {drive.folder && drive.folder !== drive.name ? (
-                      <Text numberOfLines={1} ellipsizeMode="middle" className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>{drive.folder}</Text>
+                    {driveId(drive) ? (
+                      <Text numberOfLines={1} ellipsizeMode="middle" className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>{driveId(drive)}</Text>
                     ) : null}
                     <Text style={{ fontSize: 15, lineHeight: 20, color: status === "Up to date" ? c.ok : online ? c.waiting : c.mutedForeground }}>{status}</Text>
                   </View>

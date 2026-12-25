@@ -66,7 +66,7 @@ How to use every part of Flash Keep. For changing the code, read [DEVELOPMENT.md
 
 | Section | What it does |
 | --- | --- |
-| Drive list | Each drive has a short name with its long id in small print, and **Choose again** and **Remove** under it. **Add a drive** is below the list. Tap a drive for its page: **Restore many at once**, **Recheck the drive**, **Rename**, **Trash**. |
+| Drive list | Each drive has a short name with its own short id in small print (such as `ID 7K2M-9QXD`, saved on the drive, so every phone shows the same one), and **Choose again** and **Remove** under it. **Add a drive** is below the list. Tap a drive for its page: **Restore many at once**, **Recheck the drive**, **Rename**, **Trash**. |
 | Older versions | **Older versions kept** per file: any number from 0 to 10 (10 unless changed). A lower number takes effect for a file the next time it changes. |
 | Trash | 30, 60 or 90 days; **Delete automatically**. |
 | Encryption | **Encrypt backups**, and the list of files and folders left unencrypted, each with **Encrypt** to undo it. |
@@ -146,7 +146,7 @@ Pick the real phone by its name, not a model name (those are simulators). First 
 | A backup stops with an error | The message names the file and the reason. Check the cable and that the drive has power (big spinning drives need a powered hub), then back up again: finished files are skipped. |
 | "That copy couldn't be opened. Check the drive and the recovery key." | The key on this phone is not the one the file was encrypted with, or the file is damaged. Enter the right key on the **Drives** screen. |
 | The app seems stuck after choosing a drive or pressing **Recheck the drive** | It is reading the drive, which takes longer the fuller the drive is. Leave the drive plugged in and wait for the spinner to finish. |
-| Two drives show the same long id, and an unplugged one looked plugged in | The drives and the folders chosen on them have the same names, so the iPhone gives both one address. Builds since this was fixed tell them apart by a name saved on each drive. On drives added before that, plug in one drive at a time and tap **Choose again** under its name, once for each drive. |
+| Two drives show the same long id instead of their own short ids, and an unplugged one looked plugged in | The drives and the folders chosen on them have the same names, so the iPhone gives both one address. Builds since this was fixed tell them apart by a name saved on each drive. On drives added before that, plug in one drive at a time and tap **Choose again** under its name, once for each drive. |
 | Deleted something on the drive by hand | **Recheck the drive**, then back up. |
 | A file over 4 GB will not copy | The drive is FAT32. Reformat as exFAT (this erases the drive). |
 | A new Android build will not install over the app | It was signed with a different keystore. Use the saved copy of `~/.flashkeep/flashkeep.keystore`. |

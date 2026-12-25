@@ -9,7 +9,7 @@ import { useToast } from "@/components/ui/Toast";
 import { previewCopy, restore } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
-import { driveOnline, driveOnly, recheckDrive, renameDrive, useStore } from "@/lib/store";
+import { driveId, driveOnline, driveOnly, recheckDrive, renameDrive, useStore } from "@/lib/store";
 import { baseName, isSealedPath } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { useDriveWatch } from "@/lib/drive-watch";
@@ -121,6 +121,9 @@ export default function DriveScreen() {
           <Text accessibilityRole="header" className="text-foreground" style={{ fontSize: 22, lineHeight: 28, fontWeight: "600", letterSpacing: -0.3 }}>
             {drive.name}
           </Text>
+          {drive.mark ? (
+            <Text selectable className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>{driveId(drive)}</Text>
+          ) : null}
           {drive.folder && drive.folder !== drive.name ? (
             <Text selectable className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>Folder on the drive: {drive.folder}</Text>
           ) : null}

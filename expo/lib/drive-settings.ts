@@ -35,6 +35,15 @@ export function markOf(text: string | null): string | null {
   }
 }
 
+/**
+ * The short id a drive is shown by ("7K2M-9QXD"), made from the name saved on the drive itself, so every phone
+ * shows the same id for a drive and two drives never share one. Empty for a drive that has no name yet.
+ */
+export function driveCode(mark: string | undefined | null): string {
+  const tail = (mark ?? "").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(-8);
+  return tail.length === 8 ? `${tail.slice(0, 4)}-${tail.slice(4)}` : tail;
+}
+
 /** The settings file's text with the drive's own name in it, everything else it says kept. */
 export function withMark(text: string | null, mark: string): string {
   let raw: unknown = null;
