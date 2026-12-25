@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/Toast";
 import { previewCopy, restore } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
+import { settleDriveSettings } from "@/lib/ask";
 import { driveId, driveOnline, driveOnly, recheckDrive, renameDrive, useStore } from "@/lib/store";
 import { baseName, isSealedPath } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
@@ -76,15 +77,16 @@ export default function DriveScreen() {
     if (busy) return;
     setBusy(true);
     const gone = await recheckDrive(drive!.id);
+    // Rechecking also settles any setting this drive holds differently, the same way choosing it or backing up does.
+    const settled = gone === null ? "ok" : await settleDriveSettings(drive!.id);
     setBusy(false);
-    toast.show({
-      message:
-        gone === null
-          ? "The drive couldn't be read. Check that it is plugged in."
-          : gone === 0
-            ? "Everything is still on the drive. Nothing needs writing again."
-            : `${plural(gone, "file")} missing from the drive. The next backup writes ${gone === 1 ? "it" : "them"} again.`,
-    });
+    const files =
+      gone === null
+        ? "The drive couldn't be read. Check that it is plugged in."
+        : gone === 0
+          ? "Everything is still on the drive. Nothing needs writing again."
+          : `${plural(gone, "file")} missing from the drive. The next backup writes ${gone === 1 ? "it" : "them"} again.`;
+    toast.show({ message: settled === "failed" ? `${files} The settings couldn't be saved on the drive.` : files });
   }
 
   async function act(row: Row, what: "open" | "save") {

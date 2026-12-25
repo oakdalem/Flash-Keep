@@ -95,11 +95,12 @@ export function askSameId(known: string): Promise<"same" | "new" | null> {
 }
 
 /**
- * Run when a drive is chosen and before every backup: asks about any setting the drive holds differently, then saves the
- * answer on the drive and on this phone. "cancel" when the person backed out, "failed" when the drive couldn't be written.
+ * Run when a drive is chosen, before every backup and after Recheck the drive (then for that drive, `id`): asks about any
+ * setting the drive holds differently, then saves the answer on the drive and on this phone.
+ * "cancel" when the person backed out, "failed" when the drive couldn't be written.
  */
-export async function settleDriveSettings(): Promise<"ok" | "cancel" | "failed"> {
-  const question = await checkDriveSettings();
+export async function settleDriveSettings(id?: string): Promise<"ok" | "cancel" | "failed"> {
+  const question = await checkDriveSettings(id);
   if (!question) return "ok";
   const useDrive = await askSettings(question.drive, question.lines);
   if (useDrive === null) return "cancel";

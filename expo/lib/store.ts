@@ -666,11 +666,12 @@ const settingsNow = (s: State): DriveSettings => ({
 export type SettingsQuestion = { driveId: string; drive: string; ask: SettingName[]; theirs: Partial<DriveSettings>; lines: string[] };
 
 /**
- * Before a backup: compares this phone's settings with the ones the drive carries. Any setting that differs, whichever
- * side changed it, comes back as a question for the person. Null when nothing is asked.
+ * Compares this phone's settings with the ones a drive carries: the drive the next backup goes to, or the named one when
+ * it is plugged in. Any setting that differs, whichever side changed it, comes back as a question for the person.
+ * Null when nothing is asked.
  */
-export async function checkDriveSettings(): Promise<SettingsQuestion | null> {
-  const target = targetDrive(state);
+export async function checkDriveSettings(id?: string): Promise<SettingsQuestion | null> {
+  const target = id ? (state.drives.find((d) => d.id === id && driveOnline(d)) ?? null) : targetDrive(state);
   if (!target || target.kind !== "folder" || state.sync) return null;
   try {
     const drive = device.openDrive(target.uri, null);
@@ -690,7 +691,8 @@ export async function checkDriveSettings(): Promise<SettingsQuestion | null> {
 /** The person's answer: take the drive's settings onto this phone, or put this phone's onto the drive. False when the drive couldn't be written. */
 export async function answerDriveSettings(q: SettingsQuestion, useDrive: boolean): Promise<boolean> {
   const link = state.drives.find((d) => d.id === q.driveId);
-  if (!link) return false;
+  // The person may have swapped drives while the question was up: the answer is only ever written to the drive it was about.
+  if (!link || !driveOnline(link)) return false;
   const mine = useDrive ? adopt(settingsNow(state), q.theirs, q.ask) : settingsNow(state);
   try {
     const drive = device.openDrive(link.uri, null);
