@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { adopt, parseSettings, settingLines, settle, SETTINGS_PATH, type DriveSettings, type SettingName } from "./drive-settings";
+import { adopt, markOf, parseSettings, settingLines, settle, SETTINGS_PATH, withMark, type DriveSettings, type SettingName } from "./drive-settings";
 import { useSyncExternalStore } from "react";
 
 import * as device from "./device";
@@ -45,6 +45,8 @@ export type DriveLink = {
   /** What the folder is called on the drive itself, when the app shows a shorter name for it. */
   folder?: string;
   uri: string;
+  /** The name the drive carries in its settings file, which tells it from another drive at the same address. */
+  mark?: string;
   manifest: Manifest;
   lastSyncAt?: number;
 };
@@ -152,7 +154,10 @@ export function useStore(): State {
 }
 
 export function driveOnline(d: DriveLink): boolean {
-  return d.kind === "practice" || device.driveReachable(d.uri);
+  if (d.kind === "practice") return true;
+  // Two drives saved at one address before drives carried a name: neither can be told apart until it is chosen again.
+  if (!d.mark && state.drives.some((o) => o.id !== d.id && o.kind === "folder" && o.uri === d.uri)) return false;
+  return device.driveReachable(d.uri, d.mark);
 }
 
 /** The one drive the next backup goes to. */
@@ -541,6 +546,7 @@ export async function chooseDrive(replace?: string): Promise<boolean> {
     // Reading a full drive takes a moment: the screens say so meanwhile.
     set({ reading: picked.name });
     let manifest: Manifest;
+    let mark: string;
     try {
       // Lets the screen show that before the drive is read.
       await new Promise<void>((r) => setTimeout(() => r(), 50));
@@ -548,20 +554,26 @@ export async function chooseDrive(replace?: string): Promise<boolean> {
       const found = await withVersions(drive, parseManifest(await drive.readText(MANIFEST_PATH)));
       if (found.adopted > 0) await drive.writeText(MANIFEST_PATH, JSON.stringify(found.manifest)).catch(() => {});
       manifest = found.manifest;
+      // The drive's own name, given the first time it is chosen: it tells this drive from another at the same address.
+      const said = await drive.readText(SETTINGS_PATH).catch(() => null);
+      mark = markOf(said) ?? uid();
+      if (!markOf(said)) await drive.writeText(SETTINGS_PATH, withMark(said, mark)).catch(() => {});
     } finally {
       set({ reading: null });
     }
     const others = (state.example ? [] : state.drives).map((d) => d.name);
-    link = { id: uid(), name: driveNickname(picked.name, others), folder: picked.name, kind: "folder", uri: picked.uri, manifest };
+    link = { id: uid(), name: driveNickname(picked.name, others), folder: picked.name, kind: "folder", uri: picked.uri, manifest, mark };
   } else {
     const n = (state.example ? [] : state.drives).filter((d) => d.kind === "practice").length + 1;
     link = { id: uid(), name: `Practice drive ${n}`, kind: "practice", uri: "", manifest: {} };
   }
   const drives = (state.example ? [] : state.drives).slice();
-  const at = replace ? drives.findIndex((d) => d.id === replace) : -1;
+  // A drive this phone already knows by its name is that drive, whichever row was tapped.
+  const known = link.mark ? drives.findIndex((d) => d.mark === link.mark) : -1;
+  const at = known >= 0 ? known : replace ? drives.findIndex((d) => d.id === replace) : -1;
   // What is on the drive is the record: the app's own memory of it is replaced.
   // The name the person knows it by stays.
-  if (at >= 0) drives[at] = { ...drives[at], uri: link.uri, folder: link.folder, manifest: link.manifest };
+  if (at >= 0) drives[at] = { ...drives[at], uri: link.uri, folder: link.folder, manifest: link.manifest, mark: link.mark };
   else drives.push(link);
   set({ ...dropExamples(), drives, selected: at >= 0 ? drives[at].id : link.id });
   return true;
@@ -639,7 +651,7 @@ export async function checkDriveSettings(): Promise<SettingsQuestion | null> {
     const mine = settingsNow(state);
     const { ask, write } = settle(mine, theirs);
     if (ask.length > 0 && theirs) return { driveId: target.id, drive: target.name, ask, theirs, lines: settingLines(ask, mine, theirs) };
-    if (write) await drive.writeText(SETTINGS_PATH, JSON.stringify(mine));
+    if (write) await drive.writeText(SETTINGS_PATH, JSON.stringify({ ...mine, drive: target.mark }));
   } catch {
     // A drive that can't be read is reported by the backup itself.
   }
@@ -652,7 +664,7 @@ export async function answerDriveSettings(q: SettingsQuestion, useDrive: boolean
   if (!link) return false;
   const mine = useDrive ? adopt(settingsNow(state), q.theirs, q.ask) : settingsNow(state);
   try {
-    await device.openDrive(link.uri, null).writeText(SETTINGS_PATH, JSON.stringify(mine));
+    await device.openDrive(link.uri, null).writeText(SETTINGS_PATH, JSON.stringify({ ...mine, drive: link.mark }));
   } catch {
     return false;
   }

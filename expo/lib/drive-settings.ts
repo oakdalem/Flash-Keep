@@ -22,6 +22,31 @@ export const SETTING_NAMES: SettingName[] = ["encrypt", "plain", "keep", "trashD
 
 const same = (a: unknown, b: unknown) => (Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((x, i) => x === b[i]) : a === b);
 
+/**
+ * The name a drive goes by in its own settings file (`drive`), or null when it has none. Two drives can sit at the
+ * same address on a phone (same volume and folder names), so the address alone does not say which one is plugged in.
+ */
+export function markOf(text: string | null): string | null {
+  try {
+    const raw = text ? JSON.parse(text) : null;
+    return raw && typeof raw === "object" && typeof raw.drive === "string" && raw.drive ? raw.drive : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The settings file's text with the drive's own name in it, everything else it says kept. */
+export function withMark(text: string | null, mark: string): string {
+  let raw: unknown = null;
+  try {
+    raw = text ? JSON.parse(text) : null;
+  } catch {}
+  return JSON.stringify({ ...(raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}), drive: mark });
+}
+
+/** Whether the drive plugged in at an address is the one a phone knows by `mark`. A drive with no name yet passes. */
+export const isDrive = (mark: string | undefined, text: string | null) => !mark || (markOf(text) ?? mark) === mark;
+
 /** What a drive says. Null when it says nothing; a setting it does not mention, or gets wrong, is left out. */
 export function parseSettings(text: string | null): Partial<DriveSettings> | null {
   if (!text) return null;

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { adopt, parseSettings, settingLines, settle, type DriveSettings } from "./drive-settings";
+import { adopt, isDrive, markOf, parseSettings, settingLines, settle, withMark, type DriveSettings } from "./drive-settings";
 
 const base: DriveSettings = { encrypt: true, plain: [], keep: 10, trashDays: 90, trashAuto: false, hideNames: false, hideSizes: false, hideDates: false };
 /** What a phone leaves on the drive, read back as another phone would read it. */
@@ -65,4 +65,18 @@ test("a drive's settings written by an app that knows fewer settings cause no qu
   const drive = parseSettings(JSON.stringify({ keep: 10, somethingNewer: 1 }))!;
   expect(settle(base, drive)).toEqual({ ask: [], write: true });
   expect(parseSettings("not json")).toBeNull();
+});
+
+test("two drives at the same address are told apart by the name each carries", () => {
+  const first = withMark(null, "drive-a");
+  const second = withMark(JSON.stringify({ ...base, keep: 4 }), "drive-b");
+  // Naming a drive keeps the settings it already carries, and the name is not a setting.
+  expect(parseSettings(second)).toEqual({ ...base, keep: 4 });
+  expect(markOf(second)).toBe("drive-b");
+  // With the second drive plugged in, only the link that knows it by that name counts as plugged in.
+  expect(isDrive("drive-a", second)).toBe(false);
+  expect(isDrive("drive-b", second)).toBe(true);
+  expect(isDrive("drive-a", first)).toBe(true);
+  // A drive whose settings file was wiped is not locked out.
+  expect(isDrive("drive-a", null)).toBe(true);
 });

@@ -1,4 +1,5 @@
 // The phone's side of the job: picking files and photos, keeping the app's own copy, and writing to a folder on the DAS.
+import { isDrive } from "./drive-settings";
 import { requireOptionalNativeModule } from "expo";
 import type * as CryptoModule from "expo-crypto";
 import { Directory, File, FileMode, Paths } from "expo-file-system";
@@ -571,7 +572,7 @@ async function source(uri: string): Promise<File> {
 export async function pickDrive(): Promise<{ uri: string; name: string } | null> {
   const dir = await chooseFolder();
   if (!dir) return null;
-  reach.delete(dir.uri);
+  reach.clear();
   made.clear();
   // A whole drive chosen at its top has no folder name: its own id stands in.
   return { uri: dir.uri, name: nameOf(dir) || docId(dir.uri).replace(/:$/, "") || "DAS" };
@@ -581,8 +582,9 @@ export async function pickDrive(): Promise<{ uri: string; name: string } | null>
 // nothing inside it can be read, so a drive counts as reachable only when its contents can really be listed.
 // Android keeps the way in, so there the drive is found again by itself once it is plugged back in.
 const reach = new Map<string, { at: number; ok: boolean }>();
-export function driveReachable(uri: string): boolean {
-  const hit = reach.get(uri);
+export function driveReachable(uri: string, mark?: string): boolean {
+  const slot = `${uri}\n${mark ?? ""}`;
+  const hit = reach.get(slot);
   if (hit && Date.now() - hit.at < 2000) return hit.ok;
   let ok = false;
   try {
@@ -592,7 +594,17 @@ export function driveReachable(uri: string): boolean {
       ok = true;
     }
   } catch {}
-  reach.set(uri, { at: Date.now(), ok });
+  // The iPhone gives two drives with the same volume and folder names one address, so the drive at it also has to be
+  // the one meant. Android's address carries the volume's own id, and its files are not read this way.
+  if (ok && mark && !SAF) {
+    let text: string | null = null;
+    try {
+      const file = fileIn(uri, SETTINGS);
+      if (file.exists) text = file.textSync();
+    } catch {}
+    ok = isDrive(mark, text);
+  }
+  reach.set(slot, { at: Date.now(), ok });
   return ok;
 }
 
