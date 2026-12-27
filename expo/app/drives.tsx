@@ -1,3 +1,4 @@
+import Constants from "expo-constants";
 import { useRouter } from "expo-router";
 import { askSameId, settleDriveSettings } from "@/lib/ask";
 import { SymbolView } from "expo-symbols";
@@ -17,6 +18,7 @@ import { behind, chooseDrive, driveId, driveOnline, dropPlainRule, removeDrive, 
 import { MAX_KEEP, TRASH_CHOICES, keepOf } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { useDriveWatch } from "@/lib/drive-watch";
+import { DISCORD_URL, GITHUB_URL, STAGE, openLink } from "@/lib/links";
 import { hairline, space, useThemeColors } from "@/lib/theme";
 import { wrongPlace } from "@/lib/words";
 
@@ -58,6 +60,9 @@ export default function DrivesScreen() {
   useDriveWatch();
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
+  const open = async (url: string) => {
+    if (!(await openLink(url))) toast.show({ message: `That page couldn't be opened. The address is ${url}` });
+  };
   const toast = useToast();
   const [key, setKey] = useState<string | null>(null);
   const [entering, setEntering] = useState(false);
@@ -316,6 +321,17 @@ export default function DrivesScreen() {
           value={String(toastSeconds)}
           onChange={(v) => setToastSeconds(Number(v))}
         />
+      </Section>
+
+      <Section title="About and help" summary={`Version ${Constants.expoConfig?.version ?? "1.0.0"}, ${STAGE}`}>
+        <Text className="text-muted-foreground" style={small}>
+          The phone app is in its {STAGE.toLowerCase()} stage: test it with a small file before trusting it with everything. Flash Keep is free and paid for by donations. Bug reports and ideas are welcome on Discord.
+        </Text>
+        <View className="flex-row flex-wrap gap-stack">
+          <Quiet label="Join the Discord" onPress={() => open(DISCORD_URL)} />
+          <Quiet label="Code on GitHub" onPress={() => open(GITHUB_URL)} />
+        </View>
+        <Text className="text-muted-foreground" style={small}>These open in your browser. The app itself never goes online.</Text>
       </Section>
 
       {s.log.length > 0 ? (

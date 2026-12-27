@@ -2,6 +2,7 @@
   "name": "flashkeep-decrypt",
   "productName": "Flash Keep Decrypt",
   "version": "1.0.0",
+  "license": "GPL-3.0-only",
   "description": "Opens Flash Keep backup drives on a computer. Reads only; never writes to the drive.",
   "main": "main.cjs",
   "private": true,

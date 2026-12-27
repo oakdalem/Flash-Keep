@@ -11,7 +11,30 @@ A phone app for iOS and Android that backs up files and photos, encrypted, to US
 - [docs/DECISIONS.md](docs/DECISIONS.md): why it works the way it does, and ideas turned down.
 - `AGENTS.md`: the architecture rules in short. `roadmap.md`: what is done and what has not been tried on real hardware.
 
-**Status:** early. It has run on a real iPhone, a real Android phone and the three computer systems, but several parts have only been checked by automatic tests and a browser preview; see the end of the development guide before trusting it with your only copy of anything.
+## Status
+
+| App | Stage |
+| --- | --- |
+| Flash Keep Decrypt (Windows, Linux, macOS) | **Stable** |
+| Flash Keep for iPhone | **Alpha**, tested intensively on a real iPhone |
+| Flash Keep for Android | **Alpha**, limited testing so far |
+
+While the phone apps are in alpha, try a small file first and do not make Flash Keep the only copy of anything. What has and has not been tried on real hardware is listed at the end of the [development guide](docs/DEVELOPMENT.md).
+
+## Download
+
+From version 1 on, the Android APK and the computer apps are published on the [Releases page](https://github.com/oakdalem/Flash-Keep/releases). The iPhone app is built from source (below). Everything can always be built from this repository.
+
+## Help, bug reports and ideas
+
+Joining the [Discord](https://discord.gg/WUsvExr7zG) is recommended: it is the place for bug reports, feature requests, questions and announcements. Both links are also inside the apps (phone: **Drives** → **About and help**; computer: the top bar).
+
+## Free, and paid for by donations
+
+Flash Keep is free and is not sold: no price, no subscription, no ads. It relies entirely on donations.
+
+- Bug fixes and small, obvious improvements continue regardless.
+- A website and releases on the App Store and Google Play happen only if donations cover what they cost (domain, hosting, store fees).
 
 ## What it does
 
@@ -56,7 +79,7 @@ With a free Apple Account the app runs for 7 days and is then rebuilt; your data
 
 ## Flash Keep Decrypt (computer)
 
-Reads a backup drive with your recovery key and saves readable copies to another folder. It never writes to the drive and never goes online. It can remember the key in the computer's own key store if you tick that box.
+Reads a backup drive with your recovery key and saves readable copies to another folder. It never writes to the drive and never goes online (its Discord and GitHub buttons open in your browser). It can remember the key in the computer's own key store if you tick that box.
 
 ```sh
 cd desktop
@@ -71,6 +94,10 @@ One download per system: a single `.exe` for Windows, a single `.AppImage` for L
 ## Encryption
 
 AES-256-GCM from the operating system's own library, a random 256-bit key (your recovery key), a fresh random nonce for every 4 MB piece, and every piece tied to its file and place so a tampered copy is refused. File contents are always encrypted; names, sizes and dates are hidden when you switch that on. Keep every phone and the computer app on the same version before switching it on. Details and known limits: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Encryption, reviewed".
+
+## Licence
+
+Flash Keep is free software under the [GNU General Public License, version 3](LICENSE). You may use, study, share and change it; a changed version you share must be published under the same licence. The name Flash Keep and its icon are not covered: a changed version must use another name.
 
 ## Contributing
 

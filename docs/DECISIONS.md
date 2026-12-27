@@ -39,12 +39,20 @@ Why Flash Keep works the way it does, and the ideas that were turned down. The r
 
 - **iOS and Android are one app from one codebase** and write the same drives.
 - **A drive's ID is saved on the drive, not taken from its folder or address.** An iPhone gives two drives with the same volume and folder names one address, so the address cannot say which drive is plugged in. Each drive carries a random name, shown as a short ID that is the same on every phone; a drive without that name is never taken for another, and the app asks when a drive being added carries an ID it already knows.
-- **A separate decrypt-only computer app**, for when no phone is at hand. It never writes to the drive and never goes online, so it is safe to point at the only copy of a backup.
+- **A separate decrypt-only computer app**, for when no phone is at hand. It never writes to the drive and never goes online (its two help links open in the browser), so it is safe to point at the only copy of a backup.
 - **No account, no server, no app store needed.** The app can be built from source and installed directly.
 - **One download per system.** The computer app is a single `.exe` on Windows, a single `.AppImage` on Linux and a `.app` for Apple-chip Macs, all made by one script from this repository. Simple to get and to run matters most for a tool used in an emergency.
 - **Documentation changes with the code**, in the same change.
 - **The app opens empty.** Early builds showed example files and drives; they were removed so nothing on screen is ever something the person did not add.
 - **An older version beyond the chosen number is deleted at once, not trashed.** The trash is for things a person deleted; the number of versions is a limit the person set, and keeping the extras for another 30 to 90 days would break it.
+
+## Money and licence
+
+- **Free, and paid for by donations only (December 27, 2026).** A paid store app with a trial and a subscription was considered and dropped: the app runs offline and costs nothing to run, and restoring a backup must never sit behind a payment. Bug fixes and small, obvious improvements continue regardless; a website and App Store or Google Play releases happen only when donations cover their cost (domain, hosting, store fees).
+- **GNU General Public License, version 3.** Anyone can read, check and build the code, which matters for an app trusted with backups and encryption, and a changed version that is shared must stay open under the same licence. The name and icon are not part of the licence.
+- **Discord is the place for bug reports and feature requests**, with chat and announcements; the apps link to it and to the repository. The links open in the browser, so the apps still never go online themselves.
+- **Stages:** the computer app is stable; the phone apps are alpha (iPhone tested intensively, Android little) until both have had a long trial.
+- **Releases from version 1:** the Android APK and the computer apps are published on the repository's Releases page. The iPhone app stays a build from source until an App Store release is funded.
 
 ## The name
 

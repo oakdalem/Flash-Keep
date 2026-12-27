@@ -105,6 +105,10 @@ ipcMain.handle("save", async (_event, ids) => {
   }
 });
 
+// The only two pages the window can ask for. They open in the person's own browser; the app itself stays offline.
+const LINKS = { discord: "https://discord.gg/WUsvExr7zG", github: "https://github.com/oakdalem/Flash-Keep" };
+ipcMain.handle("open-link", (_event, name) => (Object.hasOwn(LINKS, name) ? shell.openExternal(LINKS[name]) : undefined));
+
 ipcMain.handle("show-folder", (_event, folder) => shell.openPath(folder));
 
 ipcMain.handle("open", async (_event, id) => {

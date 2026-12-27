@@ -3,10 +3,13 @@
 ## Open
 - [ ] Try an Android phone and an iPhone sharing one drive (same recovery key; the app should offer the drive's settings on the second phone)
 - [ ] Long trial on both Android and iPhone before considering a public release; fix whatever is reported
-- [ ] Before a public release: choose a licence and add a LICENSE file; decide the app's public package id
+- [ ] Before a public release: decide the app's public package id
+- [ ] Donations: once GitHub Sponsors is approved for the account, add `.github/FUNDING.yml` and a donate link in README and the apps
+- [ ] Version 1: publish the Android APK and the computer apps on the GitHub Releases page
 - [ ] Not yet reported from real hardware: hiding sizes and dates; the reading and checking spinners and the one-pass recheck; expo/build-apk.sh on Linux; remembering the key in the macOS computer app (full list at the end of docs/DEVELOPMENT.md)
 
 ## Done
+- [x] GPL version 3 licence; free and donation-funded; Discord and GitHub links in the phone and computer apps; stages stated (computer app stable, phone apps alpha)
 - [x] Phone app for iPhone and Android from one codebase: encrypted backup to one drive per run, unchanged data skipped, 0 to 10 older versions per file
 - [x] Photos, folders and files; browse, search, open, restore one or many; select and remove
 - [x] Trash on the drive for 30, 60 or 90 days, by hand or automatic; deletions in the photo app noticed

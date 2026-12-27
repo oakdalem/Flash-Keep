@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld("fk", {
   forgetKey: () => ipcRenderer.invoke("forget-key"),
   save: (ids) => ipcRenderer.invoke("save", ids),
   open: (id) => ipcRenderer.invoke("open", id),
+  openLink: (name) => ipcRenderer.invoke("open-link", name),
   showFolder: (folder) => ipcRenderer.invoke("show-folder", folder),
   onProgress: (fn) => ipcRenderer.on("progress", (_event, p) => fn(p)),
 });

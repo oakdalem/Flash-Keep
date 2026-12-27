@@ -2,6 +2,13 @@
 
 How to use every part of Flash Keep. For changing the code, read [DEVELOPMENT.md](DEVELOPMENT.md). For why things work the way they do, read [DECISIONS.md](DECISIONS.md).
 
+## Before you start
+
+- **Stage:** Flash Keep Decrypt (the computer app) is stable. The phone apps are in alpha: the iPhone app has been tested intensively, the Android app only a little. Try a small file first, and do not make Flash Keep the only copy of anything yet.
+- **Getting it:** from version 1 on, the Android APK and the computer apps are on the [Releases page](https://github.com/oakdalem/Flash-Keep/releases). The iPhone app is built from source (see Building the phone app).
+- **Help, bugs and ideas:** join the [Discord](https://discord.gg/WUsvExr7zG). It is the recommended place for bug reports, feature requests, questions and announcements. The code is at [github.com/oakdalem/Flash-Keep](https://github.com/oakdalem/Flash-Keep). Both links are in the phone app (**Drives** → **About and help**) and in the top bar of the computer app; they open in your browser, the apps themselves never go online.
+- **Cost:** free, under the GNU General Public License version 3, and paid for by donations only. A website and App Store or Google Play releases depend on donations covering their cost; bug fixes and small improvements continue either way.
+
 ## Six things never to forget
 
 1. **Write the recovery key on paper.** It is the only way into the encrypted files. Find it on the **Drives** screen: **Recovery key** → **Show recovery key**. Without it, and without a phone that still has the app, the encrypted backups cannot be opened by anyone.
@@ -74,6 +81,7 @@ How to use every part of Flash Keep. For changing the code, read [DEVELOPMENT.md
 | Recovery key | **Show recovery key**; **Enter a key from another phone**. |
 | Hide on the drives | **File names**, **File sizes**, **Dates**: any mix, all off unless switched on. Only affects encrypted files written from then on. See thing 5 above. |
 | Messages | How long in-app messages stay: 10, 20, 30 or 60 seconds, or until closed. 30 unless changed. Every message has an X. |
+| About and help | The version and stage of the app, **Join the Discord** and **Code on GitHub** (both open in the browser). |
 | Recent backups | Each run with its time and which drive. |
 
 Under **Settings**, each section is one row showing its current value (for example "90 days, then deleted by hand"); tap it to open it in place.
@@ -102,14 +110,14 @@ Deleting things by hand on the drive is allowed; run **Recheck the drive** after
 
 ## Flash Keep Decrypt (the computer app)
 
-Opens a drive and saves readable copies to another folder. It never writes to the drive and never goes online.
+Opens a drive and saves readable copies to another folder. It never writes to the drive and never goes online; the **Discord** and **GitHub** buttons in its top bar open those pages in your browser.
 
 1. Start it, type the recovery key, choose the drive's backup folder.
 2. Search, tick what is wanted (older copies and trashed files can be shown or hidden), choose an output folder that is not on the drive, save.
 3. **Open** on a row shows one file; that temporary copy is deleted when the app closes.
 4. **Remember the key on this computer** keeps the key in the computer's own key store; **Forget the key** removes it. Only tick it on a computer that is yours.
 
-Getting it: from this repository, `cd desktop`, then `./build.sh` on Linux or macOS. It makes one thing per system in `desktop/release/`: `FlashKeepDecrypt.exe` for Windows (a single file, nothing to install; it takes a few seconds to open because it unpacks itself each time), `FlashKeepDecrypt.AppImage` for Linux (a single file: allow it to run, then double-click) and `FlashKeepDecrypt.app` for Macs with an Apple chip. It needs Node.js and curl, plus 7-Zip for the Windows file (`brew install sevenzip`) and `mksquashfs` for the Linux file (`brew install squashfs`); `./build.sh windows`, `linux` or `mac` makes just one. If the AppImage will not start, install your system's FUSE package or run it with `--appimage-extract-and-run`. Without building anything: `npx -y electron .` in `desktop/`, or with no window at all `node desktop/cli.cjs <backup folder> <output folder>`.
+Getting it: from the [Releases page](https://github.com/oakdalem/Flash-Keep/releases) from version 1 on, or built from this repository: `cd desktop`, then `./build.sh` on Linux or macOS. It makes one thing per system in `desktop/release/`: `FlashKeepDecrypt.exe` for Windows (a single file, nothing to install; it takes a few seconds to open because it unpacks itself each time), `FlashKeepDecrypt.AppImage` for Linux (a single file: allow it to run, then double-click) and `FlashKeepDecrypt.app` for Macs with an Apple chip. It needs Node.js and curl, plus 7-Zip for the Windows file (`brew install sevenzip`) and `mksquashfs` for the Linux file (`brew install squashfs`); `./build.sh windows`, `linux` or `mac` makes just one. If the AppImage will not start, install your system's FUSE package or run it with `--appimage-extract-and-run`. Without building anything: `npx -y electron .` in `desktop/`, or with no window at all `node desktop/cli.cjs <backup folder> <output folder>`.
 
 - Windows says "unknown publisher": More info, Run anyway.
 - macOS says the app is damaged: run `xattr -cr FlashKeepDecrypt.app`, then `codesign --force --deep --sign - FlashKeepDecrypt.app`, once.
@@ -121,7 +129,7 @@ Getting it: from this repository, `cd desktop`, then `./build.sh` on Linux or ma
 ```sh
 brew install git node openjdk@17 oven-sh/bun/bun
 brew install --cask android-commandlinetools
-git clone <repository url>     # once; afterwards: git pull
+git clone https://github.com/oakdalem/Flash-Keep.git     # once; afterwards: git pull
 ./expo/build-apk.sh            # saves ~/FlashKeep.apk
 ./expo/build-apk.sh install    # also installs on a phone plugged in with USB debugging on
 ```

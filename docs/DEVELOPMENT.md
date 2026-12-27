@@ -7,6 +7,8 @@ For anyone changing the code, person or AI agent. Read this first, then `AGENTS.
 - **The phone app** (`expo/`, Expo and React Native): backs up files and the whole photo library to plain USB drives plugged into the phone by cable. No backend, no account, no network. iOS and Android are one app from one codebase; platform differences stay inside `expo/lib/device.ts` and `expo/lib/words.ts`.
 - **Flash Keep Decrypt** (`desktop/`, Electron with no other dependencies): a decrypt-only computer app that reads a drive and saves readable copies. It does no backup.
 
+**Stage and terms:** the desktop app is stable; the phone apps are alpha (iOS tested intensively, Android little). The project is free under the GPL version 3 (`LICENSE`) and funded by donations only. Bug reports and feature requests go to the [Discord](https://discord.gg/WUsvExr7zG); the code is at [github.com/oakdalem/Flash-Keep](https://github.com/oakdalem/Flash-Keep), with builds on its Releases page from version 1.
+
 ## Requirements the app must keep meeting
 
 - Cable only. No RAID. Any number of drives, each holding its own full copy.
@@ -44,6 +46,7 @@ For anyone changing the code, person or AI agent. Read this first, then `AGENTS.
 | `expo/lib/drive-settings.ts` | The settings a drive carries for the phones sharing it: reading them, comparing them with the phone's, deciding what to ask. No phone APIs. Tested by `drive-settings.test.ts`. |
 | `expo/lib/browse.ts` | Folder listing, search, restore selection. Tested. |
 | `expo/lib/format.ts`, `expo/lib/ask.ts` | Time and count wording; the "delete from where" prompts. |
+| `expo/lib/links.ts` | The Discord and GitHub addresses, the stage shown in the app ("Alpha") and `openLink`. Shown under **About and help** on the Drives screen. The desktop app keeps the same two addresses in `LINKS` in `main.cjs`; change both together. |
 | `expo/lib/words.ts` | Words that differ by platform ("Photos" on iPhone, "the gallery" on Android). Use it instead of writing either name into a screen. |
 | `expo/build-apk.sh` | Builds and signs the Android APK on Linux or macOS. |
 | `desktop/` | Flash Keep Decrypt. `core.cjs` (reading a drive, decrypting; plain Node, tested by `core.test.cjs`), `main.cjs` + `preload.cjs` + `index.html` + `renderer.js` (the Electron window), `cli.cjs` (same job in a terminal), `build.sh` (one `.exe`, one `.AppImage`, one `.app`). |
@@ -138,6 +141,7 @@ Flash Keep Decrypt reads a backup folder on a drive and saves readable copies so
 - It lists what is really on the drive by walking the folder, so it works when `_flashkeep.json` is damaged or gone; the record is only used to mark what is in the trash. Latest copies, older copies (`_versions`) and readable files are all listed; both encrypted forms (`BKP1`, `BKP2`) are read. Files under hidden names show their real names once the key is entered (from the encrypted record, or from the file itself); without the key they are listed as "Hidden name".
 - Saving keeps the folders. An older copy is saved beside the latest as `<name> (older copy <date>)<ext>`. A file already in the output folder is never written over: the new one gets ` (2)`. A wrong key, a damaged file or a file cut short fails for that file only and leaves no half-written copy.
 - **Open** decrypts one file into the computer's temporary folder and opens it; those copies are deleted when the app closes.
+- The **Discord** and **GitHub** buttons in the top bar ask the main process for one of two fixed names (`open-link`); it opens that address in the person's browser with `shell.openExternal`. The window can pass no address of its own, and the app's own network block is unchanged.
 - Run from source: `cd desktop && npx -y electron .` (add `--no-sandbox` when it refuses to start on Linux). Without a window, needing only Node.js: `node desktop/cli.cjs <backup folder> <output folder> [--older] [--no-trash]`.
 - Build: `./desktop/build.sh` on Linux or macOS makes one download per system in `desktop/release/`; `./desktop/build.sh windows|linux|mac` makes one. It needs Node.js and curl, plus the tool named below for each, and skips a target whose tool is missing. Everything is assembled in a temporary folder; the two downloaded pieces are kept in `desktop/release/.cache/`.
   - `FlashKeepDecrypt.exe` (Windows x64, one file): the packaged app folder as a 7z archive, joined behind 7-Zip's own self-extracting module (`7zSD.sfx` from the LZMA SDK) and a short config naming the program to run. Opening it unpacks to a temporary folder, runs the app, and removes the folder when the app closes. `resedit-cli` gives the module the app's icon and name and a manifest with `asInvoker`, so Windows does not ask for administrator rights. Needs `7z`, `7zz` or `7za` (`brew install sevenzip`). The remembered key lives in the user's profile, not in the temporary folder, so it survives.
@@ -169,6 +173,7 @@ Everything Android-specific is in `expo/lib/device.ts`, switched by `SAF` (`Plat
 
 **Not yet tried:**
 
+- The About and help links on a phone, and the Discord and GitHub buttons in a packaged desktop app.
 - An Android phone and an iPhone sharing one drive.
 - Hiding sizes and dates, on a phone.
 - The spinners while a drive is read or rechecked, and the one-pass recheck (added after the last reported build).
