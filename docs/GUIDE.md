@@ -42,6 +42,8 @@ There is no limit on the number of drives: as many as the phone shows at once ca
 
 **Nothing is copied onto the phone.** Photos stay in the photo library and a folder's files stay in their folder; the app remembers where they are and reads them when it backs up, so a 200 GB folder takes no extra space on the phone. Adding a folder is quick whatever its size, because the files are only listed, not read.
 
+While something is being added, the bottom of the first screen says so, with a running count of files for a folder. A big folder can take a moment; keep the app open until the message goes away.
+
 - **A folder:** if the first screen says **Choose the folder again**, press **Choose** and pick the same folder. iPhone forgets a chosen folder when the app closes; Android normally remembers. Until then the folder's files are listed but a backup skips them and says they couldn't be read.
 - **Files:** on Android a file in the phone's storage or on a card stays where it is. On iPhone, and for files from other places on Android, the phone hands a single picked file over as a copy; that one copy is kept in the app. Add the folder instead to keep nothing in the app.
 - **Choose photos:** read from the photo library when the app has access to it. Without that access the phone hands over a copy, which is kept in the app.

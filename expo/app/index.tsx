@@ -126,6 +126,8 @@ export default function VaultScreen() {
   const due = backupQueue(s.drives, target?.id, (d) => online.includes(d), (d) => behind(s, d) > 0 || trashWaiting(s, d) > 0);
   // Which drive of a "back up all" is being done. Null when not backing up all.
   const [round, setRound] = useState<{ n: number; of: number } | null>(null);
+  // What is being added right now, shown while a big folder or a long list of files is taken in.
+  const [adding, setAdding] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const listed = useMemo(() => listFiles(rows, query, open), [rows, query, open]);
@@ -250,14 +252,18 @@ export default function VaultScreen() {
       toast.show({ message: "Photos can't be opened in this version of the app yet" });
       return;
     }
+    if (adding) return;
     try {
       if (kind !== "folder") {
         const picked = kind === "photos" ? await pickPhotos() : await pickFiles();
-        if (picked.length > 0) toast.show({ message: counted(await addPicked(picked)) || "Nothing new" });
+        if (picked.length === 0) return;
+        setAdding(`Adding ${plural(picked.length, kind === "photos" ? "photo" : "file")}`);
+        toast.show({ message: counted(await addPicked(picked)) || "Nothing new" });
         return;
       }
-      const folder = await pickFolder();
+      const folder = await pickFolder((n) => setAdding(n > 0 ? `Reading the folder: ${plural(n, "file")} so far` : "Reading the folder"));
       if (folder.items.length === 0) return;
+      setAdding(`Adding ${plural(folder.items.length, "file")}`);
       const { counts, removed } = await addFolder(folder);
       const gone = removed ? `${plural(removed.count, "file")} no longer in the folder ${removed.count === 1 ? "moves" : "move"} to the trash at the next backup` : "";
       toast.show({
@@ -266,6 +272,8 @@ export default function VaultScreen() {
       });
     } catch (e) {
       toast.show({ message: e instanceof WrongPlace ? wrongPlace : "Those couldn't be added. Try again." });
+    } finally {
+      setAdding(null);
     }
   }
 
@@ -274,6 +282,8 @@ export default function VaultScreen() {
       toast.show({ message: "Your whole photo library can only be added on your phone" });
       return;
     }
+    if (adding) return;
+    setAdding("Reading your photo library");
     try {
       const result = await addLibrary();
       if (!result.counts) toast.show({ message: "Allow access to all photos in Settings to back them up" });
@@ -284,6 +294,8 @@ export default function VaultScreen() {
       }
     } catch {
       toast.show({ message: "Your photos couldn't be read. Try again." });
+    } finally {
+      setAdding(null);
     }
   }
 
@@ -351,7 +363,7 @@ export default function VaultScreen() {
   const extra = picked && s.encrypt ? 56 : offerAll && (waiting > 0 || toTrash > 0) ? 56 : 0;
   const barHeight = 50 + space.item;
   // A message rises above the button at the bottom instead of covering it.
-  const barShown = Boolean(picked || s.sync || s.reading || round || !target || waiting > 0 || toTrash > 0 || offerAll);
+  const barShown = Boolean(adding || picked || s.sync || s.reading || round || !target || waiting > 0 || toTrash > 0 || offerAll);
   useToastClearance(barShown ? barHeight + space.item + extra : 0);
 
   return (
@@ -519,6 +531,11 @@ export default function VaultScreen() {
                   Tap files or folders, or Select all, to delete them{s.encrypt ? " or leave them unencrypted" : ""}. Deleted files go to the trash on your drives; for photos you choose whether {gallery} keeps them.
                 </Text>
               )
+            ) : adding ? (
+              <View accessibilityRole="progressbar" accessibilityLabel={adding} className="min-h-[44px] flex-row items-center gap-stack rounded-card bg-card p-inset" style={{ borderWidth: hairline, borderColor: c.border }}>
+                <ActivityIndicator color={c.primary} />
+                <Text className="flex-1 text-foreground" style={{ fontSize: 15, lineHeight: 20, fontVariant: ["tabular-nums"] }}>{adding}. Keep the app open; a big folder can take a moment.</Text>
+              </View>
             ) : s.reading ? (
               <View accessibilityRole="progressbar" accessibilityLabel={`Reading ${s.reading}`} className="min-h-[44px] flex-row items-center gap-stack rounded-card bg-card p-inset" style={{ borderWidth: hairline, borderColor: c.border }}>
                 <ActivityIndicator color={c.primary} />

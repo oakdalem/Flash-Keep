@@ -44,7 +44,11 @@ function choose(accept: string, kind: string | undefined, folder: boolean) {
 
 export const pickFiles = () => choose("", undefined, false);
 export const pickPhotos = () => choose("image/*,video/*", "photo", false);
-export const pickFolder = async () => ({ items: await choose("", undefined, true) });
+export const pickFolder = async (found?: (count: number) => void) => {
+  const items = await choose("", undefined, true);
+  if (Array.isArray(items) && items.length > 0) found?.(items.length);
+  return { items };
+};
 export const folderReachable = () => false;
 export const libraryAvailable = false;
 export const scanLibrary = async () => ({ status: "unavailable", items: [] });

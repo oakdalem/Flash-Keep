@@ -506,9 +506,12 @@ export async function pickFiles(): Promise<Picked[]> {
  * A whole folder, with everything inside it; the folders are kept as they are. Nothing is copied or read: each file
  * stays where it is and the app remembers where that is.
  */
-export async function pickFolder(): Promise<FolderPick> {
+/** `found` hears how many files have been listed so far, from the moment the folder is chosen, so the screen can say it is working. */
+export async function pickFolder(found?: (count: number) => void): Promise<FolderPick> {
   const root = await chooseFolder();
   if (!root) return { items: [] };
+  found?.(0);
+  await breathe();
   const items: Picked[] = [];
   const top = nameOf(root) || "Folder";
   const walk = async (dir: Directory, prefix: string) => {
@@ -519,7 +522,10 @@ export async function pickFolder(): Promise<FolderPick> {
       else {
         items.push({ ...describe(item, `${prefix}/${name}`), ref: item.uri });
         // The screen gets a turn now and then, so a folder of thousands of files never looks frozen.
-        if (items.length % 100 === 0) await breathe();
+        if (items.length % 100 === 0) {
+          found?.(items.length);
+          await breathe();
+        }
       }
     }
   };

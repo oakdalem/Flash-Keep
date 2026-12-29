@@ -173,6 +173,7 @@ Rules that follow:
 
 - Picking never reads file data. `describe()` takes size and modification time only. Reading a whole folder at pick time (the old md5) is what closed the app on a few gigabytes.
 - md5 is worked out at backup time with `file.digest("MD5")` (`dataPrint()`), which runs off the JS thread.
+- Adding shows that it is working: `pickFolder(found)` reports the number of files listed so far (every 100, when the screen gets its turn), and the first screen (`adding` in `app/index.tsx`) shows it in the bottom bar until the files are in the list. A second add is ignored until then.
 - On iPhone a `ref` is readable only until the app closes; `foldersToChoose()` in `store.ts` lists the folders to choose again and the first screen asks for them. Unreadable files are skipped by a backup (`canRead`) and never count as deleted: only a folder that is chosen again and listed can report a file gone.
 - Files added before this change still have a copy in `vault/`. Adding their folder again turns them into `ref` files and deletes that copy.
 - Android keeps a limited number of saved picker addresses per app (512 on current versions). A folder uses one however many files it holds; each single picked file uses one. Drives use one each.
