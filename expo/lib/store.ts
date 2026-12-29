@@ -17,6 +17,7 @@ import {
   goneFromPhone, dueForTrash, besidePath,
   purgeTrash,
   putBack,
+  homeFor,
   driveNickname,
   newestCopy,
   isPlain,
@@ -412,8 +413,41 @@ export function driveOnly(s: Pick<State, "files" | "deleted">, drive: DriveLink)
   return onDriveOnly(drive.manifest, new Set(s.files.map(filePath)), s.deleted);
 }
 
-/** Brings a file that is on a drive back into the app, and a library photo back into Photos. False when it could not be fetched. */
-async function backOntoPhone(link: DriveLink, path: string, manifest: Manifest, library?: readonly device.Picked[]): Promise<boolean> {
+/** Where files brought back off a drive go: whether the photo library takes photos, and the folder chosen for the rest. */
+type Plan = { library: boolean; root: string | null };
+
+const topOf = (path: string) => (path.includes("/") ? path.slice(0, path.indexOf("/")) : "");
+
+/** The folder a file was added from, when the app still knows it: open, or closed while other files of it are still listed. */
+function sourceFor(path: string): { uri?: string; at?: "open" | "closed" } {
+  const top = topOf(path);
+  const uri = top ? state.sources?.[top] : undefined;
+  if (!uri) return {};
+  if (device.folderReachable(uri)) return { uri, at: "open" };
+  return state.files.some((f) => f.ref && filePath(f).startsWith(`${top}/`)) ? { at: "closed" } : {};
+}
+
+const homeOf = (path: string, library: boolean) => homeFor(path, { library, keepsAccess: device.folderAccessKept, source: sourceFor(path).at });
+
+/**
+ * Asks for what bringing these files back needs, before anything is read or changed: the photo library for photos,
+ * and a folder for files that have no folder of their own left on this phone.
+ */
+async function planFor(link: DriveLink, paths: readonly string[]): Promise<Plan | "canceled" | "wrong"> {
+  if (link.kind !== "folder") return { library: false, root: null };
+  const missing = paths.filter((p) => !state.files.some((f) => filePath(f) === p));
+  const library = missing.some((p) => homeFor(p, { library: true, keepsAccess: true }) === "library") && (await device.libraryWritable());
+  if (!missing.some((p) => homeOf(p, library) === "folder")) return { library, root: null };
+  try {
+    const root = await device.pickSaveFolder();
+    return root ? { library, root } : "canceled";
+  } catch {
+    return "wrong";
+  }
+}
+
+/** Brings a file that is on a drive back onto the phone: where `homeFor` says it goes. False when it could not be fetched. */
+async function backOntoPhone(link: DriveLink, path: string, manifest: Manifest, plan: Plan, library?: readonly device.Picked[]): Promise<boolean> {
   if (state.files.some((f) => filePath(f) === path)) return true;
   const entry = manifest[path];
   const found = entry ? newestCopy(path, entry) : null;
@@ -430,10 +464,11 @@ async function backOntoPhone(link: DriveLink, path: string, manifest: Manifest, 
   }
   const copy = { driveUri: link.uri, path: found.path, sealed: found.sealed, name: baseName(path) };
   try {
-    // A photo from the whole-library backup belongs in Photos, not in the app's own storage.
-    if (state.library && /^Photos\/[^/]+$/.test(path)) {
+    const home = homeOf(path, plan.library);
+    if (home === "blocked") return false;
+    if (home === "library") {
       // Deleted from the app only: it is still in Photos, so it only has to be listed again.
-      const still = (library ?? (await device.scanLibrary(false)).items).find((p) => p.path === path);
+      const still = state.library ? (library ?? (await device.scanLibrary(false)).items).find((p) => p.path === path) : undefined;
       const photo = still ?? (await device.fetchIntoLibrary(copy, path));
       if (!photo) return false;
       set({ skipAssets: (state.skipAssets ?? []).filter((a) => a !== photo.assetId) });
@@ -441,7 +476,18 @@ async function backOntoPhone(link: DriveLink, path: string, manifest: Manifest, 
       return true;
     }
     // It keeps the fingerprint the drive knows it by, so the copy it came from is not written again.
-    await addPicked([{ ...(await device.fetchForApp(copy, path)), hash: entry.hash }]);
+    if (home === "app") {
+      await addPicked([{ ...(await device.fetchForApp(copy, path)), hash: entry.hash }]);
+      return true;
+    }
+    // A file of its own in a folder, read from there afterwards like any added folder: the app keeps no copy.
+    const top = topOf(path);
+    const kept = home === "source" ? sourceFor(path).uri : undefined;
+    const root = kept ?? plan.root;
+    if (!root) return false;
+    const got = await device.fetchIntoFolder(copy, root, kept ? path.slice(top.length + 1) : path, path, entry.size);
+    await addPicked([{ ...got, hash: entry.hash }]);
+    if (top && !kept) set({ sources: { ...(state.sources ?? {}), [top]: device.folderInside(root, top) } });
     return true;
   } catch {
     return false;
@@ -450,44 +496,61 @@ async function backOntoPhone(link: DriveLink, path: string, manifest: Manifest, 
   }
 }
 
+export type Brought = { added: number; failed: number; waiting: number };
+
 /**
- * Adds files that are only on a drive to this phone: into the app, and library photos into Photos.
- * One bad file never stops the rest. Null when the drive can't be used right now.
+ * Adds files that are only on a drive to this phone: photos into the photo library, other files into their folder or
+ * one the person chooses. The screen is held on meanwhile. One bad file never stops the rest. Null when the drive
+ * can't be used right now, "canceled" when no folder was chosen, "wrong" when the chosen folder can't be written to.
  */
-export async function addFromDrive(id: string, paths: readonly string[], onProgress?: (done: number, name: string) => void): Promise<{ added: number; failed: number } | null> {
+export async function addFromDrive(id: string, paths: readonly string[], onProgress?: (done: number, name: string) => void): Promise<Brought | "canceled" | "wrong" | null> {
   const link = state.drives.find((d) => d.id === id);
   if (!link || state.sync || !driveOnline(link)) return null;
-  const photos = state.library && link.kind === "folder" && paths.some((p) => p.startsWith("Photos/"));
+  const plan = await planFor(link, paths);
+  if (typeof plan === "string") return plan;
+  const photos = state.library && plan.library && paths.some((p) => p.startsWith("Photos/"));
   const library = photos ? (await device.scanLibrary(false).catch(() => null))?.items : undefined;
   let added = 0;
   let failed = 0;
-  for (const [i, path] of paths.entries()) {
-    onProgress?.(i, baseName(path));
-    if (await backOntoPhone(link, path, link.manifest, library)) added++;
-    else {
-      failed++;
-      // An unplugged drive fails every file after it.
-      if (!driveOnline(link)) {
-        failed += paths.length - i - 1;
-        break;
+  // Files whose folder has to be chosen again first.
+  let waiting = 0;
+  device.keepScreenOn("add", true);
+  try {
+    for (const [i, path] of paths.entries()) {
+      onProgress?.(i, baseName(path));
+      if (await backOntoPhone(link, path, link.manifest, plan, library)) added++;
+      else {
+        failed++;
+        if (homeOf(path, plan.library) === "blocked") waiting++;
+        // An unplugged drive fails every file after it.
+        if (!driveOnline(link)) {
+          failed += paths.length - i - 1;
+          break;
+        }
       }
     }
+  } finally {
+    device.keepScreenOn("add", false);
   }
   // No longer deleted files on this phone.
   const deleted = { ...(state.deleted ?? {}) };
   for (const path of paths) if (state.files.some((f) => filePath(f) === path)) delete deleted[path];
   set({ deleted });
-  return { added, failed };
+  return { added, failed, waiting };
 }
 
 /**
- * Takes files out of a drive's trash and brings them back onto this phone. "phone" when they are in the app again,
- * "drive" when they only left the trash, null when the drive could not be read.
+ * Takes files out of a drive's trash and brings them back onto this phone. "phone" when they are on the phone again,
+ * "drive" when they only left the trash, "canceled" or "wrong" when no usable folder was chosen for them (nothing is
+ * changed then), null when the drive could not be read.
  */
-export async function putBackFromTrash(id: string, paths: readonly string[]): Promise<"phone" | "drive" | null> {
+export async function putBackFromTrash(id: string, paths: readonly string[]): Promise<"phone" | "drive" | "canceled" | "wrong" | null> {
   const link = state.drives.find((d) => d.id === id);
   // The drive at this address has to be this very drive: another one plugged in at it is never read or changed in its name.
   if (!link || state.sync || !driveOnline(link)) return null;
+  // Asked before the drive is touched, so backing out leaves the trash as it was.
+  const plan = await planFor(link, paths);
+  if (typeof plan === "string") return plan;
   let manifest: Manifest;
   try {
     manifest = await putBack(opened(link), paths);
@@ -501,7 +564,12 @@ export async function putBackFromTrash(id: string, paths: readonly string[]): Pr
   // Kept from now on, so the other drives take it out of their trash too.
   set({ deleted, kept: [...new Set([...(state.kept ?? []), ...paths])] });
   let all = true;
-  for (const path of paths) if (!(await backOntoPhone(link, path, manifest))) all = false;
+  device.keepScreenOn("add", true);
+  try {
+    for (const path of paths) if (!(await backOntoPhone(link, path, manifest, plan))) all = false;
+  } finally {
+    device.keepScreenOn("add", false);
+  }
   return all ? "phone" : "drive";
 }
 

@@ -51,7 +51,7 @@ While something is being added, the bottom of the first screen says so, with a r
 - **Files** on iPhone: the phone hands a single picked file to an app as a copy, so that copy lives in the app. To keep nothing in the app, put the files in a folder and use **A folder** instead.
 - **Files** on Android, only for a file picked from somewhere other than the phone's storage or a card (a cloud app, for example). A file in the phone's storage or on a card stays where it is.
 - **Choose photos**, only when the app has no access to the photo library: the phone then hands over copies. With access, the photos are read from the library.
-- A file added to this phone from a drive (**Not on this phone**) that is not a library photo, because the phone has no other place for it.
+- On iPhone, a file with no folder that is added from a drive (**Not on this phone**, or **Put back** from the trash). iPhone forgets a chosen folder when the app closes and has no way to ask for a single file again, so that one file is held in the app. Files that belong to a folder, and every file on Android, are never held in the app.
 
 Deleting one of these in the app removes that copy from the phone.
 
@@ -75,7 +75,7 @@ Deleting one of these in the app removes that copy from the phone.
 - **A file that stays in its folder** is not deleted from the folder when it is deleted in the app; only the app stops backing it up. Adding that folder again brings it back.
 - **Single picked files** must be deleted inside the app.
 - **Trash length:** **Drives** screen → **Trash**: 30, 60 or 90 days (90 unless changed), and **Delete automatically** on or off (off unless changed). The days are counted from a date written on the drive, so two phones agree. The length and **Delete automatically** are settings the drive carries, so phones sharing a drive use the same ones (see Two phones, one drive).
-- **Trash screen:** **Trash** on the first screen or on a drive's page. **Put back** takes the file out of the trash and returns it to the phone (a photo goes back into the photo library).
+- **Trash screen:** **Trash** on the first screen or on a drive's page. **Put back** takes the file out of the trash and returns it to the phone, to the same places as **Not on this phone** below.
 - Nothing is moved on the drive when a file is trashed; the drive's record just carries the date. Files in the trash still take up space until deleted for good.
 - On Android, deleting from the gallery through Flash Keep is permanent on the phone (it skips the gallery app's own trash). The drive's trash still holds the backup.
 
@@ -88,7 +88,12 @@ Deleting one of these in the app removes that copy from the phone.
   - If anything differs, whether another phone changed it or you changed it on this phone, the app lists each difference and asks: **Use the drive's settings** (this phone changes to match) or **Keep this phone's settings** (the drive changes, and the other phones are asked at their next backup). Either way the result is saved on the drive and on this phone.
   - The question appears when you choose a drive, tap **Back up** or press **Recheck the drive**, with the drive plugged in; changing a setting on the Drives screen asks nothing by itself.
   - With several drives, each drive carries its own copy, updated when you back up to it.
-- **Not on this phone:** files the other phone backed up are listed and can be added here with **Add**. Files in the trash are never offered.
+- **Not on this phone:** files the other phone backed up are listed and can be added here with **Add**. Files in the trash are never offered. Where an added file goes:
+  - A photo or video from the photo library goes into the phone's photo library; the phone asks for access to it first. Without that access it is treated like any other file.
+  - A file from a folder this phone already added goes back into that folder. If the first screen says **Choose the folder again** for it, do that first; until then the file is counted as not added.
+  - Any other file goes into a folder you choose, once for all the files being added, with its folders kept. The app then reads it from there, like a folder added with **Add → A folder**. On Android, choose a folder in the phone's storage or on a card.
+  - A file already there under the same name is never replaced: one of the same size is taken to be that file and listed, a different one is counted as not added.
+  - The screen stays on until the last file is added. Backing out of the folder choice adds nothing and changes nothing.
 - **Deleted elsewhere:** a file the other phone deleted, that this phone still has, waits for a choice: **Keep** (takes it out of the trash) or **Remove here too** (then asks whether to delete it from the photo library as well). Nothing happens to it until that choice is made.
 - The same photo is recognised by its data, wherever it came from, so a photo restored from one drive is not backed up twice to another.
 

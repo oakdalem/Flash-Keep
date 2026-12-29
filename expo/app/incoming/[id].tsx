@@ -40,13 +40,18 @@ export default function IncomingScreen() {
     setProgress({ done: 0, total: which.length, name: "" });
     const result = await addFromDrive(drive!.id, which, (done, name) => setProgress({ done, total: which.length, name }));
     setProgress(null);
+    if (result === "canceled") return;
     toast.show({
       message: !result
         ? "The drive couldn't be read. Check that it is plugged in."
-        : result.failed === 0
-          ? `${plural(result.added, "file")} added to this phone.`
-          : `${plural(result.added, "file")} added. ${plural(result.failed, "file")} couldn't be: check the drive, that this phone has the same recovery key, and that the app may add to ${gallery}.`,
-      symbol: result && result.failed === 0 ? "checkmark.circle" : undefined,
+        : result === "wrong"
+          ? "Files can't be put in that place. Choose a folder in the phone's storage or on a card."
+          : result.failed === 0
+            ? `${plural(result.added, "file")} added to this phone.`
+            : result.waiting === result.failed
+              ? `${plural(result.added, "file")} added. ${plural(result.failed, "file")} couldn't be: choose ${result.failed === 1 ? "its" : "their"} folder again on the first screen, then add ${result.failed === 1 ? "it" : "them"} here.`
+              : `${plural(result.added, "file")} added. ${plural(result.failed, "file")} couldn't be: check the drive, that this phone has the same recovery key, and that no other file with the same name is already in the folder.`,
+      symbol: typeof result === "object" && result && result.failed === 0 ? "checkmark.circle" : undefined,
     });
   }
 
@@ -78,7 +83,7 @@ export default function IncomingScreen() {
           <Text className="text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
             {paths.length === 0
               ? "Everything on this drive is on this phone too. Files in the drive's trash are not counted."
-              : `${plural(paths.length, "file")} on this drive ${paths.length === 1 ? "isn't" : "aren't"} on this phone: backed up from another phone, or taken off this one. Adding puts photos and videos into ${gallery} and other files into the app. Nothing on the drive is rewritten.${
+              : `${plural(paths.length, "file")} on this drive ${paths.length === 1 ? "isn't" : "aren't"} on this phone: backed up from another phone, or taken off this one. Adding puts photos and videos from the photo library into ${gallery}, and other files back into their folder or into a folder you choose. The app keeps no copy of its own. Nothing on the drive is rewritten.${
                   usable ? "" : " Plug the drive in to add them."
                 }`}
           </Text>

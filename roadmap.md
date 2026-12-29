@@ -19,6 +19,7 @@
   - `expo/build-apk.sh` on Linux; remembering the key in the macOS computer app
   - by tests and Quick view only, on either platform: Not on this phone, Deleted elsewhere, the photo-library question on "Remove here too", the message setting, bulk restore, deletions noticed in the photo app, adoption of copies the record lost
   - on Android, emulator only: backup, skipping, saving a readable copy, trash and put back, renaming a drive; not at all: a changed file becoming an older copy, the photo library, bulk restore, large files
+  - on a real iPhone and Android phone: Not on this phone and Put back writing into a chosen folder or the gallery (asks for the folder and photo access, screen stays on, nothing kept in the app, an existing file is not replaced)
   - on GrapheneOS: All photos and putting photos back into the gallery (Storage Scopes)
 
 ## Done

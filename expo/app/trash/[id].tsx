@@ -80,10 +80,13 @@ export default function TrashScreen() {
     setBusy(true);
     const where = await putBackFromTrash(drive!.id, [item.path]);
     setBusy(false);
+    if (where === "canceled") return;
     toast.show({
       message:
-        where === "phone"
-          ? `${baseName(item.path)} is out of the trash and back in the app.`
+        where === "wrong"
+          ? "Files can't be put in that place. Choose a folder in the phone's storage or on a card."
+          : where === "phone"
+          ? `${baseName(item.path)} is out of the trash and back on this phone.`
           : where === "drive" && drive!.kind !== "folder"
             ? `${baseName(item.path)} is back in the drive's list.`
             : where === "drive"

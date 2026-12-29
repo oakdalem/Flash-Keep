@@ -111,3 +111,9 @@ export const fetchForApp = async () => {
   throw new Error("No drive access here");
 };
 export const fetchIntoLibrary = async () => null;
+export const libraryWritable = async () => false;
+export const pickSaveFolder = async (): Promise<string | null> => null;
+export const folderInside = (root: string, path: string) => `${root}/${path}`;
+export const fetchIntoFolder = async (): Promise<never> => {
+  throw new Error("No drive access here");
+};

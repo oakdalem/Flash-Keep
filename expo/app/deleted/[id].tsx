@@ -38,8 +38,9 @@ export default function DeletedElsewhereScreen() {
     setBusy(true);
     const done = await putBackFromTrash(drive!.id, which);
     setBusy(false);
+    if (done === "canceled") return;
     toast.show({
-      message: done ? `${plural(which.length, "file")} kept and taken out of the trash on ${drive!.name}.` : "The drive couldn't be read. Check that it is plugged in.",
+      message: done === "wrong" ? "Files can't be put in that place. Choose a folder in the phone's storage or on a card." : done ? `${plural(which.length, "file")} kept and taken out of the trash on ${drive!.name}.` : "The drive couldn't be read. Check that it is plugged in.",
     });
   }
 

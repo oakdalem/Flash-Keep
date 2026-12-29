@@ -727,3 +727,25 @@ export function trimLog<T extends { driveId?: string; drive?: string }>(log: rea
 export function mergeLog<T extends { at: number; driveId?: string; drive?: string }>(log: readonly T[], back: readonly T[], perDrive = LOG_PER_DRIVE): T[] {
   return trimLog([...log, ...back].sort((a, b) => b.at - a.at), perDrive);
 }
+
+/** Where a file brought back off a drive goes on the phone. */
+export type Home = "library" | "source" | "folder" | "app" | "blocked";
+
+const MEDIA = /\.(jpe?g|png|heic|heif|gif|webp|tiff?|raw|dng|mov|mp4|m4v)$/i;
+
+/**
+ * A file brought back off a drive is never kept inside the app when it can live somewhere else:
+ * - a photo or video from the photo library goes back into the library, when the app may add to it;
+ * - a file from a folder the app can still open goes back into that folder ("source");
+ * - a file from a folder the app has lost its way into waits until that folder is chosen again ("blocked"),
+ *   so one folder's files are never split over two places;
+ * - anything else goes into a folder the person chooses ("folder");
+ * - only a file with no folder, on a phone that forgets a chosen folder when the app closes, is held in the app.
+ */
+export function homeFor(path: string, at: { library: boolean; keepsAccess: boolean; source?: "open" | "closed" }): Home {
+  if (at.library && /^Photos\/[^/]+$/.test(path) && MEDIA.test(path)) return "library";
+  if (!path.includes("/")) return at.keepsAccess ? "folder" : "app";
+  if (at.source === "open") return "source";
+  if (at.source === "closed") return "blocked";
+  return "folder";
+}

@@ -597,3 +597,19 @@ test("a file of the same size with different data is still written, and the old 
   expect(run.manifest["Docs/a.pdf"].versions.length).toBe(1);
   expect(drive.files.get("Docs/a.pdf")).toBe("data-2");
 });
+
+test("a file brought back off a drive goes to the photo library, its own folder or a chosen folder, and into the app only as a last resort", () => {
+  const { homeFor } = require("./sync") as typeof import("./sync");
+  // A library photo goes back into the library when the app may add to it, otherwise into a folder like any file.
+  expect(homeFor("Photos/a.jpg", { library: true, keepsAccess: true })).toBe("library");
+  expect(homeFor("Photos/a.jpg", { library: false, keepsAccess: true })).toBe("folder");
+  expect(homeFor("Photos/notes.pdf", { library: true, keepsAccess: true })).toBe("folder");
+  expect(homeFor("Photos/2024/a.jpg", { library: true, keepsAccess: false })).toBe("folder");
+  // A folder's file goes back into that folder while the app can open it, and waits when it can't.
+  expect(homeFor("Work/a/b.txt", { library: true, keepsAccess: false, source: "open" })).toBe("source");
+  expect(homeFor("Work/a/b.txt", { library: true, keepsAccess: false, source: "closed" })).toBe("blocked");
+  expect(homeFor("Work/a/b.txt", { library: false, keepsAccess: false })).toBe("folder");
+  // A file with no folder: a chosen folder where the phone keeps the way in, the app only where it does not.
+  expect(homeFor("b.txt", { library: true, keepsAccess: true })).toBe("folder");
+  expect(homeFor("b.txt", { library: true, keepsAccess: false })).toBe("app");
+});

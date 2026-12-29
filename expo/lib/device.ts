@@ -606,6 +606,40 @@ export async function fetchForApp(copy: Copy, path: string): Promise<Picked> {
   return { ...describe(temp, path), temp: true };
 }
 
+/** Asks, once, whether the app may add photos and videos to the phone's photo library. */
+export async function libraryWritable(): Promise<boolean> {
+  if (!MediaLibrary) return false;
+  try {
+    const permission = await MediaLibrary.requestPermissionsAsync(false, ["photo", "video"]);
+    return permission.granted && permission.accessPrivileges !== "limited";
+  } catch {
+    return false;
+  }
+}
+
+/** Lets the person choose the folder that files brought back off a drive go into. Null when they back out. */
+export async function pickSaveFolder(): Promise<string | null> {
+  const dir = await chooseFolder();
+  reach.clear();
+  return dir ? dir.uri : null;
+}
+
+/** The address of a folder inside a chosen folder. */
+export const folderInside = (root: string, path: string) => dirIn(root, path).uri;
+
+/**
+ * Brings a backed-up file back as a file of its own at `inner` inside a chosen folder, where the app then reads it in
+ * place. A file already there is never replaced: one of the same size is taken to be this file, any other is an error.
+ */
+export async function fetchIntoFolder(copy: Copy, root: string, inner: string, path: string, size: number): Promise<Picked> {
+  const there = fileIn(root, inner);
+  if (there.exists) {
+    if (there.size !== size) throw new Error("another file is already there");
+  } else await fetchCopy(copy, { root, path: inner });
+  const file = fileIn(root, inner);
+  return { ...describe(file, path), ref: file.uri };
+}
+
 /** Puts a backed-up photo or video back into the phone's photo library. Null when the library can't be written to. */
 export async function fetchIntoLibrary(copy: Copy, path: string): Promise<Picked | null> {
   if (!MediaLibrary) return null;
