@@ -40,6 +40,13 @@ There is no limit on the number of drives: as many as the phone shows at once ca
 
 **Add things to back up** (first screen, **Add**): **All photos**, **Choose photos**, **A folder**, **Files**.
 
+**Nothing is copied onto the phone.** Photos stay in the photo library and a folder's files stay in their folder; the app remembers where they are and reads them when it backs up, so a 200 GB folder takes no extra space on the phone. Adding a folder is quick whatever its size, because the files are only listed, not read.
+
+- **A folder:** if the first screen says **Choose the folder again**, press **Choose** and pick the same folder. iPhone forgets a chosen folder when the app closes; Android normally remembers. Until then the folder's files are listed but a backup skips them and says they couldn't be read.
+- **Files:** on Android a file in the phone's storage or on a card stays where it is. On iPhone, and for files from other places on Android, the phone hands a single picked file over as a copy; that one copy is kept in the app. Add the folder instead to keep nothing in the app.
+- **Choose photos:** read from the photo library when the app has access to it. Without that access the phone hands over a copy, which is kept in the app.
+- A file added to this phone from a drive (**Not on this phone**) that is not a library photo is kept in the app, because the phone has no other place for it.
+
 **Back up:** plug in one drive, open the app, press the big button. The screen stays on by itself until the backup ends, so the phone does not lock and stop it part way; keep the app open, do not press the power button, and for a long first backup keep the phone charged. If it says **Choose the drive again**, press it and pick the drive's folder: iPhone forgets folder access when the app restarts; Android normally remembers.
 
 **Find things:** the search field and folders on the first screen. Folders open in place.

@@ -14,7 +14,7 @@ import {
   TRASH_CHOICES,
   TRASH_DAYS,
   type Hide,
-  goneFromPhone, dueForTrash,
+  goneFromPhone, dueForTrash, besidePath,
   purgeTrash,
   putBack,
   driveNickname,
@@ -86,6 +86,8 @@ export type State = {
   lastRun: Run | null;
   /** The name of a drive just chosen while the app reads what is already on it; never saved. */
   reading?: string | null;
+  /** Folders files were added from, by name, with where each is: the files stay there and are read in place. */
+  sources?: Record<string, string>;
 };
 
 const KEY = "flashkeep/v1";
@@ -221,19 +223,29 @@ export async function addPicked(picked: device.Picked[]) {
   const fresh: VaultFile[] = [];
   const replaced = new Map<string, VaultFile>();
   const counts = { added: 0, changed: 0, unchanged: 0 };
-  for (const p of picked) {
-    const old = (p.assetId ? byAsset.get(p.assetId) : undefined) ?? byPath.get(p.path);
+  for (let p of picked) {
+    let old = (p.assetId ? byAsset.get(p.assetId) : undefined) ?? byPath.get(p.path);
+    // Another library photo already holds this name: this one gets a place of its own beside it.
+    if (p.assetId && old?.assetId && old.assetId !== p.assetId) {
+      const path = besidePath(p.path, p.assetId);
+      p = { ...p, path, name: baseName(path) };
+      old = byPath.get(path);
+    }
+    // A file that now stays where it is no longer needs the copy the app made of it earlier.
+    if (old && !old.assetId && !old.ref && (p.ref || p.assetId)) device.forgetLocal(filePath(old));
     if (old && old.hash === p.hash) {
       counts.unchanged++;
+      // The same file, found again: where it is read from is kept current.
+      if (p.ref && old.ref !== p.ref) replaced.set(old.id, { ...old, ref: p.ref, uri: p.ref });
       continue;
     }
     const uri = await device.keepLocal(p);
     const now = Date.now();
     if (old) {
-      replaced.set(old.id, { ...old, size: p.size, hash: p.hash, uri, updatedAt: now, assetId: p.assetId });
+      replaced.set(old.id, { ...old, size: p.size, hash: p.hash, uri, updatedAt: now, assetId: p.assetId, ref: p.ref });
       counts.changed++;
     } else {
-      const file: VaultFile = { id: uid(), name: p.name, path: p.path, kind: p.kind, size: p.size, hash: p.hash, uri, addedAt: now, updatedAt: now, assetId: p.assetId };
+      const file: VaultFile = { id: uid(), name: p.name, path: p.path, kind: p.kind, size: p.size, hash: p.hash, uri, addedAt: now, updatedAt: now, assetId: p.assetId, ref: p.ref };
       fresh.push(file);
       byPath.set(p.path, file);
       counts.added++;
@@ -273,11 +285,23 @@ export async function addLibrary(ask = true) {
 }
 
 /** Adds a folder. Chosen again, the files that are no longer in it are deleted from the app, and go to the trash on the drives. */
-export async function addFolder(picked: device.Picked[]) {
+export async function addFolder(pick: device.FolderPick) {
+  const picked = pick.items;
   const counts = await addPicked(picked);
+  if (pick.source) set({ sources: { ...(state.sources ?? {}), [pick.source.name]: pick.source.uri } });
   const lost = goneFromPhone(state.files, picked, "folder");
   const removed = lost.length > 0 ? await deleteFiles(lost.map((f) => f.id), { app: true, library: false }) : null;
   return { counts, removed };
+}
+
+/**
+ * Folders whose files can't be read until the folder is chosen again. Their files stay in the folder, not in the app,
+ * and an iPhone forgets a chosen folder when the app closes.
+ */
+export function foldersToChoose(s: State): string[] {
+  const sources = s.sources ?? {};
+  const used = new Set(s.files.filter((f) => f.ref).map((f) => filePath(f).split("/")[0]));
+  return Object.keys(sources).filter((name) => used.has(name) && !device.folderReachable(sources[name]));
 }
 
 /** On opening the app: photos taken since last time join the backup without being asked for. */
@@ -416,7 +440,8 @@ async function backOntoPhone(link: DriveLink, path: string, manifest: Manifest, 
       await addPicked([photo]);
       return true;
     }
-    await addPicked([await device.fetchForApp(copy, path)]);
+    // It keeps the fingerprint the drive knows it by, so the copy it came from is not written again.
+    await addPicked([{ ...(await device.fetchForApp(copy, path)), hash: entry.hash }]);
     return true;
   } catch {
     return false;

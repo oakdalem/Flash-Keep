@@ -18,7 +18,7 @@ import { plural, when } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
 import { askSameId, askWhere, deletedMessage, settleDriveSettings } from "@/lib/ask";
-import { addFolder, addLibrary, addPicked, behind, chooseDrive, driveOnline, refreshLibrary, deleteFiles, photosAmong, runSummary, runSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, driveOnly, deletedElsewhere, useStore } from "@/lib/store";
+import { addFolder, foldersToChoose, addLibrary, addPicked, behind, chooseDrive, driveOnline, refreshLibrary, deleteFiles, photosAmong, runSummary, runSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, driveOnly, deletedElsewhere, useStore } from "@/lib/store";
 import { backupQueue, filePath, formatBytes, isPlain, type Step, type VaultFile } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { useDriveWatch } from "@/lib/drive-watch";
@@ -251,13 +251,14 @@ export default function VaultScreen() {
       return;
     }
     try {
-      const picked = kind === "photos" ? await pickPhotos() : kind === "folder" ? await pickFolder() : await pickFiles();
-      if (picked.length === 0) return;
       if (kind !== "folder") {
-        toast.show({ message: counted(await addPicked(picked)) });
+        const picked = kind === "photos" ? await pickPhotos() : await pickFiles();
+        if (picked.length > 0) toast.show({ message: counted(await addPicked(picked)) || "Nothing new" });
         return;
       }
-      const { counts, removed } = await addFolder(picked);
+      const folder = await pickFolder();
+      if (folder.items.length === 0) return;
+      const { counts, removed } = await addFolder(folder);
       const gone = removed ? `${plural(removed.count, "file")} no longer in the folder ${removed.count === 1 ? "moves" : "move"} to the trash at the next backup` : "";
       toast.show({
         message: [counted(counts), gone].filter(Boolean).join(". ") || "Nothing new",
@@ -342,6 +343,9 @@ export default function VaultScreen() {
     }
   }
 
+  // Folders stay where they are; one the phone has let go of has to be chosen again before its files can be read.
+  const reopen = s.sync || picked ? [] : foldersToChoose(s);
+
   // The link to back up every plugged-in drive, shown above the button.
   const offerAll = !picked && !s.sync && !s.reading && !round && !!target && due.length > 1;
   const extra = picked && s.encrypt ? 56 : offerAll && (waiting > 0 || toTrash > 0) ? 56 : 0;
@@ -409,6 +413,18 @@ export default function VaultScreen() {
                   </>
                 )}
               </View>
+            ) : null}
+            {reopen.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => add("folder")}
+                className="mt-inset min-h-[52px] flex-row items-center gap-stack rounded-control bg-secondary px-4 py-stack active:opacity-70"
+              >
+                <Text className="flex-1 text-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
+                  {reopen.length === 1 ? `Choose the folder “${reopen[0]}” again so its files can be backed up` : `Choose ${reopen.length} folders again so their files can be backed up: ${reopen.join(", ")}`}
+                </Text>
+                <Text style={{ fontSize: 15, fontWeight: "600", color: c.accent }}>Choose</Text>
+              </Pressable>
             ) : null}
             {elsewhere > 0 && restoreFrom && !s.sync ? (
               <Pressable

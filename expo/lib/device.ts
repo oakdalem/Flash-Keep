@@ -394,8 +394,9 @@ export async function previewCopy(options: Copy): Promise<Shown> {
 }
 
 /** Opens the phone's own copy of a file. */
-export async function previewLocal(file: { name: string; path?: string; uri: string; assetId?: string }): Promise<Shown> {
-  if (!file.assetId) return show(new File(localUri(file)));
+export async function previewLocal(file: { name: string; path?: string; uri: string; assetId?: string; ref?: string }): Promise<Shown> {
+  // On Android a file left in its own folder is an address the viewer can't open, so it is made readable for the moment.
+  if (!file.assetId && !(SAF && file.ref)) return show(new File(localUri(file)));
   const dest = new File(previewDir(), file.name.split("/").pop() ?? file.name);
   await (await source(localUri(file))).copy(dest, { overwrite: true });
   return show(dest);
@@ -405,7 +406,21 @@ const ImagePicker: typeof ImagePickerModule | null = requireOptionalNativeModule
   ? require("expo-image-picker")
   : null;
 
-export type Picked = { name: string; path: string; sourceUri: string; size: number; hash: string; kind: "photo" | "file"; assetId?: string };
+export type Picked = {
+  name: string;
+  path: string;
+  sourceUri: string;
+  size: number;
+  hash: string;
+  kind: "photo" | "file";
+  assetId?: string;
+  /** Where the original stays, for a file the app reads in place and never copies. */
+  ref?: string;
+  /** True when `sourceUri` is a throwaway copy the phone handed over: it is moved into the app, never copied a second time. */
+  temp?: boolean;
+};
+/** A chosen folder: its files, and where the folder itself is, so the app can tell when it has to be chosen again. */
+export type FolderPick = { items: Picked[]; source?: { name: string; uri: string } };
 
 /** False where the phone's photo library cannot be opened yet. */
 export const photosAvailable = ImagePicker !== null;
@@ -435,55 +450,96 @@ function plain(name: string): string {
   }
 }
 
+// A picked file is told apart by its size and when it was last changed. Its data is not read here: reading every
+// file of a big folder the moment it is chosen is what closed the app. The data is only read when it is backed up.
 function describe(file: File, path: string): Picked {
-  const info = file.info({ md5: true });
   const name = path.split("/").pop() ?? path;
-  return {
-    name,
-    path,
-    sourceUri: file.uri,
-    size: info.size ?? 0,
-    hash: info.md5 ?? `${info.size}-${info.modificationTime}`,
-    kind: isPhoto(name) ? "photo" : "file",
-  };
+  const size = file.size ?? 0;
+  let at = 0;
+  try {
+    at = file.modificationTime ?? 0;
+  } catch {}
+  return { name, path, sourceUri: file.uri, size, hash: `${size}-${at}`, kind: isPhoto(name) ? "photo" : "file" };
 }
+
+/** Fingerprint of a file's data, worked out off the screen's thread so a big file never freezes the app. */
+async function dataPrint(file: File): Promise<string | null> {
+  const digest = (file as unknown as { digest?: (algorithm: string) => Promise<string> }).digest;
+  if (typeof digest === "function") {
+    try {
+      return await digest.call(file, "MD5");
+    } catch {}
+  }
+  return file.info({ md5: true }).md5 ?? null;
+}
+
+const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
 
 export async function pickFiles(): Promise<Picked[]> {
   const picked = await File.pickFileAsync({ multipleFiles: true });
   if (picked.canceled) return [];
-  if (!SAF) return picked.result.map((f) => describe(f, plain(f.name)));
-  // Android hands over an address without the file's name. Copying each file into an empty folder of its own brings the name along.
+  // The iPhone hands a single picked file over as a copy of its own making; that one copy is moved into the app.
+  if (!SAF) return picked.result.map((f) => ({ ...describe(f, plain(f.name)), temp: true }));
+  // A file in the phone's storage or on a card stays where it is: its address carries its name and Android keeps the way in.
+  const inPlace = picked.result.filter((f) => f.uri.startsWith(`content://${DRIVES}/`) && !!nameOf(f));
+  const others = picked.result.filter((f) => !inPlace.includes(f));
+  const kept = inPlace.map((f) => ({ ...describe(f, nameOf(f)), ref: f.uri }));
+  if (others.length === 0) return kept;
+  // Anywhere else Android hands over an address without the file's name. Copying the file into an empty folder of its own brings the name along.
   const stage = new Directory(Paths.cache, "picked");
   try {
     if (stage.exists) stage.delete();
   } catch {}
   stage.create({ intermediates: true, idempotent: true });
-  const out: Picked[] = [];
-  for (const [i, file] of picked.result.entries()) {
+  const out: Picked[] = [...kept];
+  for (const [i, file] of others.entries()) {
     const slot = new Directory(stage, String(i));
     slot.create({ idempotent: true });
     await file.copy(slot);
     const copy = slot.list()[0];
-    if (copy instanceof File) out.push(describe(copy, plain(copy.name)));
+    if (copy instanceof File) out.push({ ...describe(copy, plain(copy.name)), temp: true });
   }
   return out;
 }
 
-/** A whole folder, with everything inside it; the folders are kept as they are. */
-export async function pickFolder(): Promise<Picked[]> {
+/**
+ * A whole folder, with everything inside it; the folders are kept as they are. Nothing is copied or read: each file
+ * stays where it is and the app remembers where that is.
+ */
+export async function pickFolder(): Promise<FolderPick> {
   const root = await chooseFolder();
-  if (!root) return [];
-  const out: Picked[] = [];
-  const walk = (dir: Directory, prefix: string) => {
+  if (!root) return { items: [] };
+  const items: Picked[] = [];
+  const top = nameOf(root) || "Folder";
+  const walk = async (dir: Directory, prefix: string) => {
     for (const item of dir.list()) {
       const name = nameOf(item);
       if (name.startsWith(".")) continue;
-      if (item instanceof Directory) walk(item, `${prefix}/${name}`);
-      else out.push(describe(item, `${prefix}/${name}`));
+      if (item instanceof Directory) await walk(item, `${prefix}/${name}`);
+      else {
+        items.push({ ...describe(item, `${prefix}/${name}`), ref: item.uri });
+        // The screen gets a turn now and then, so a folder of thousands of files never looks frozen.
+        if (items.length % 100 === 0) await breathe();
+      }
     }
   };
-  walk(root, nameOf(root) || "Folder");
-  return out;
+  await walk(root, top);
+  reach.clear();
+  return { items, source: { name: top, uri: root.uri } };
+}
+
+/** A chosen photo that is in the phone's library is read from there, like the whole-library backup. Null when it can't be. */
+async function libraryPhoto(id: string): Promise<Picked | null> {
+  if (!MediaLibrary) return null;
+  try {
+    const permission = await MediaLibrary.getPermissionsAsync(false, ["photo", "video"]);
+    if (!permission.granted) return null;
+    const asset = await MediaLibrary.getAssetInfoAsync(id);
+    if (!asset?.id || !asset.filename) return null;
+    return { name: asset.filename, path: `Photos/${asset.filename}`, sourceUri: asset.uri, size: 0, hash: `${asset.id}:${asset.modificationTime}`, kind: "photo", assetId: asset.id };
+  } catch {
+    return null;
+  }
 }
 
 export async function pickPhotos(): Promise<Picked[]> {
@@ -494,17 +550,25 @@ export async function pickPhotos(): Promise<Picked[]> {
     quality: 1,
   });
   if (picked.canceled) return [];
-  return picked.assets.map((asset, i) => {
+  const out: Picked[] = [];
+  for (const [i, asset] of picked.assets.entries()) {
+    const inLibrary = asset.assetId ? await libraryPhoto(asset.assetId) : null;
+    if (inLibrary) {
+      out.push(inLibrary);
+      continue;
+    }
+    // Without access to the library the phone only hands over a copy; that one copy is moved into the app.
     const file = new File(asset.uri);
-    return describe(file, `Photos/${asset.fileName ?? `Photo ${Date.now()}-${i}${file.extension || ".jpg"}`}`);
-  });
+    out.push({ ...describe(file, `Photos/${asset.fileName ?? `Photo ${Date.now()}-${i}${file.extension || ".jpg"}`}`), temp: true });
+  }
+  return out;
 }
 
 /** Brings a backed-up file off the drive, readable, ready to be added to the app again. Clear it away with clearPreviews once added. */
 export async function fetchForApp(copy: Copy, path: string): Promise<Picked> {
   const temp = new File(previewDir(), path.split("/").pop() ?? path);
   await fetchCopy(copy, temp);
-  return describe(temp, path);
+  return { ...describe(temp, path), temp: true };
 }
 
 /** Puts a backed-up photo or video back into the phone's photo library. Null when the library can't be written to. */
@@ -562,22 +626,34 @@ export async function scanLibrary(ask = true): Promise<LibraryScan> {
   return { status: permission.accessPrivileges === "limited" ? "limited" : "all", items };
 }
 
-/** Copies a picked file into the app, replacing an earlier copy. Library photos stay where they are. */
+/**
+ * Where the app reads a picked file from. Library photos and files in a chosen folder stay where they are and nothing
+ * is copied. Only a file the phone handed over as a copy of its own, or one brought back off a drive, is kept inside the app.
+ */
 export async function keepLocal(picked: Picked): Promise<string> {
   if (picked.assetId) return picked.sourceUri;
+  if (picked.ref) return picked.ref;
   const dest = vaultFile(picked.path);
-  await new File(picked.sourceUri).copy(dest, { overwrite: true });
+  const from = new File(picked.sourceUri);
+  if (picked.temp) {
+    try {
+      await from.move(dest, { overwrite: true });
+      return dest.uri;
+    } catch {}
+  }
+  await from.copy(dest, { overwrite: true });
   return dest.uri;
 }
 
 /** Where a backup reads the phone's copy from. The app's folder moves on an update, so files are found by path. */
-export function localUri(file: { name: string; path?: string; uri: string; assetId?: string }): string {
+export function localUri(file: { name: string; path?: string; uri: string; assetId?: string; ref?: string }): string {
   if (file.assetId) return `asset:${file.assetId}`;
+  if (file.ref) return file.ref;
   return new File(vaultDir(), ...(file.path ?? file.name).split("/")).uri;
 }
 
 /** What a small picture of the file can be drawn from. */
-export function thumbUri(file: { name: string; path?: string; uri: string; assetId?: string }): string {
+export function thumbUri(file: { name: string; path?: string; uri: string; assetId?: string; ref?: string }): string {
   return file.assetId ? file.uri : localUri(file);
 }
 
@@ -611,6 +687,9 @@ async function source(uri: string): Promise<File> {
   resolved.set(uri, file);
   return file;
 }
+
+/** Whether a folder files were added from can still be read. The iPhone forgets it when the app closes. */
+export const folderReachable = (uri: string) => driveReachable(uri);
 
 export async function pickDrive(): Promise<{ uri: string; name: string } | null> {
   const dir = await chooseFolder();
@@ -693,17 +772,17 @@ export function openDrive(uri: string, key: Key | null): Drive {
     },
     fingerprint: async (uri) => {
       try {
-        return (await source(uri)).info({ md5: true }).md5 ?? null;
+        return await dataPrint(await source(uri));
       } catch {
         return null;
       }
     },
     contentOf: async (path, sealed) => {
-      if (!sealed) return at(path).info({ md5: true }).md5 ?? null;
+      if (!sealed) return dataPrint(at(path));
       const temp = new File(Paths.cache, `check-${Date.now()}.tmp`);
       try {
         await fetchCopy({ driveUri: uri, path, sealed, name: path }, temp);
-        return temp.info({ md5: true }).md5 ?? null;
+        return await dataPrint(temp);
       } finally {
         if (temp.exists) temp.delete();
       }

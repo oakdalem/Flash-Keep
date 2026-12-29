@@ -18,6 +18,8 @@ export type VaultFile = {
   path?: string;
   /** Set for a photo or video that stays in the phone's photo library. */
   assetId?: string;
+  /** Where the original stays, for a file read in place from a chosen folder. The app holds no copy of it. */
+  ref?: string;
 };
 
 export function filePath(file: Pick<VaultFile, "name" | "path">): string {
@@ -212,6 +214,9 @@ export function planFile(entry: Entry | undefined, file: Pick<VaultFile, "hash" 
   return same ? "same" : "changed";
 }
 
+/** True for a fingerprint made from a file's data (md5), as picked files had before they were told apart by size and date. */
+const isDataPrint = (hash: string) => /^[0-9a-f]{32}$/.test(hash);
+
 /** The photo library's id inside a library photo's fingerprint ("<id>:<changed at>"). */
 const assetOf = (hash: string) => hash.slice(0, Math.max(0, hash.lastIndexOf(":")));
 
@@ -397,6 +402,22 @@ export async function syncToDrive(
             options.onFile?.(file, step);
             continue;
           }
+        }
+      }
+      // A file is told apart by its size and date, so a new date alone looks like a change. When the size is the same
+      // the data decides: the same data is never written again, on this phone or on another that holds the same file.
+      if (!file.assetId && step === "changed" && entry && !entry.missing && !!entry.sealed === !!file.sealed && entry.size === file.size && drive.fingerprint) {
+        options.onLook?.(file);
+        content = (await drive.fingerprint(file.uri)) ?? undefined;
+        // Copies written before this went by the fingerprint of their data.
+        const known = entry.content ?? (isDataPrint(entry.hash) ? entry.hash : drive.contentOf ? await drive.contentOf(entry.path ?? key, !!entry.sealed).catch(() => null) : null);
+        if (content && known === content) {
+          const also = [entry.hash, ...(entry.also ?? [])].filter((h) => h && h !== file.hash).slice(0, 3);
+          manifest[key] = { ...entry, hash: file.hash, also, content, trashedAt: undefined, restoredAt: entry.trashedAt ? now() : entry.restoredAt };
+          steps[file.id] = "same";
+          options.onFile?.(file, "same");
+          if (++unsaved >= SAVE_EVERY) await save();
+          continue;
         }
       }
       // With names hidden an encrypted copy goes under a meaningless name; the record and the copy itself say what it is.

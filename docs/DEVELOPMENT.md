@@ -111,7 +111,7 @@ Anything that reads or writes a drive, on any platform, must match this exactly.
 - **Files**: stored at their own path, folders kept (`Photos/IMG_1.HEIC`, `Vault/Documents/a.pdf`). An encrypted copy has `.flashkeep` added to the name; a readable one is the plain file.
 - **Older copies**: `_versions/<file path as on disk>/<YYYY-MM-DD HH.MM.SS> <file name>`, in the phone's local time, 24-hour. The app parses these names to find copies its record lost (`adoptVersions`), so the stamp format must not change.
 - **Record**: `_flashkeep.json` at the root, a JSON object of path (without the `.flashkeep` ending) to `Entry` (see `sync.ts`): `hash`, `size`, `syncedAt`, `versions[]` (`savedAt`, `hash`, `size`, `path`), and optional `sealed`, `path`, `missing`, `trashedAt`, `restoredAt`, `content`, `also`. Times are milliseconds since 1970.
-  - `hash` is the md5 of the file for picked files, and `<asset id>:<modification time>` for library photos. A library id means nothing on another phone, so `content` (md5 of the readable data) is what proves two photos are the same.
+  - `hash` is `<size>-<modification time>` for picked files (the md5 of the file in records written earlier, still recognised) and `<asset id>:<modification time>` for library photos. Neither means anything on another phone, so `content` (md5 of the readable data) is what proves two files are the same. For a picked file it is worked out only when the stamp changed and the size did not; then the same data is skipped and the old stamp is kept in `also`.
   - `trashedAt` is the trash. Nothing is moved on the drive. `restoredAt` stops another phone's queued deletion from trashing a file that was put back.
 - **Encrypted file, `BKP2`**: the 4 bytes `BKP2`, 16 random bytes (the file's id), then pieces of `[4 bytes big-endian: top bit set on the last piece, low 31 bits the length][sealed piece]`. A sealed piece is AES-256-GCM in expo-crypto's "combined" form: 12-byte nonce, ciphertext, 16-byte tag. Piece 0 is a small JSON note about the file (`path`, `at` in milliseconds, `size` the real length). Pieces 1 to n are the data, up to 4 MB each; when sizes are hidden, zeros follow the data up to a rounded length (Padmé) and `size` says where the data ends. The last piece holds 8 bytes, big-endian: how many data bytes came before it, padding included. Every piece is sealed with additional authenticated data `"BKP2" | id | piece number (8 bytes big-endian) | last (1 byte, 0 or 1)`. A reader must fail when a piece does not open, when the file ends without the last piece, when anything follows the last piece, or when the count does not match. Code: `expo/lib/seal.ts` and `open()` in `desktop/core.cjs`.
 - **Encrypted file, `BKP1`** (read only): the 4 bytes `BKP1`, then repeated pieces of `[4-byte big-endian length][sealed piece]` with no additional data, so nothing ties a piece to its place. The app never writes this form; every reader still opens it.
@@ -160,6 +160,22 @@ Flash Keep Decrypt reads a backup folder on a drive and saves readable copies so
   - `FlashKeepDecrypt.app` (macOS, Apple chips only): straight from `@electron/packager`.
   - All unsigned: Windows shows "unknown publisher" (More info, Run anyway), and antivirus tools are sometimes wary of self-extracting files; on macOS, if it says the app is damaged or will not open, run `xattr -cr FlashKeepDecrypt.app` and then `codesign --force --deep --sign - FlashKeepDecrypt.app` once (a build made on Linux carries no valid signature, which Apple-chip Macs insist on).
 - Checked by `node --test` (listing, older copies, byte-for-byte decrypting, wrong key, damaged and cut files, refusing to write into the drive) and by opening files laid out by the phone's own code (`expo/lib/seal.ts` run on the computer), hidden names and encrypted record included; tampered ones are refused.
+
+## Files stay where they are
+
+The phone app keeps no copy of what it backs up. A `VaultFile` is read from one of three places (`localUri()` in `device.ts`):
+
+- `assetId`: a photo or video in the phone's library.
+- `ref`: a file left in a folder the person chose, or on Android a single picked file under the system's storage provider. `ref` is the file's address; `State.sources` maps each chosen folder's name to the folder's address.
+- neither: the app's own `vault/` folder. Only for what has no other home: a single file the picker hands over as a copy (always on iPhone, where the picker opens with `asCopy`; on Android outside the system's storage provider, where the address carries no name), a chosen photo when the library can't be read, and a file brought onto the phone from a drive. Such a copy is moved in (`Picked.temp`), never copied twice.
+
+Rules that follow:
+
+- Picking never reads file data. `describe()` takes size and modification time only. Reading a whole folder at pick time (the old md5) is what closed the app on a few gigabytes.
+- md5 is worked out at backup time with `file.digest("MD5")` (`dataPrint()`), which runs off the JS thread.
+- On iPhone a `ref` is readable only until the app closes; `foldersToChoose()` in `store.ts` lists the folders to choose again and the first screen asks for them. Unreadable files are skipped by a backup (`canRead`) and never count as deleted: only a folder that is chosen again and listed can report a file gone.
+- Files added before this change still have a copy in `vault/`. Adding their folder again turns them into `ref` files and deletes that copy.
+- Android keeps a limited number of saved picker addresses per app (512 on current versions). A folder uses one however many files it holds; each single picked file uses one. Drives use one each.
 
 ## How the iOS side works
 

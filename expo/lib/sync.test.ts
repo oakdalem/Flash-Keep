@@ -563,3 +563,37 @@ test("the history keeps the last 10 backups of each drive, however often another
   expect(kept.filter((r) => r.driveId === "b").length).toBe(3);
   expect(trimLog([{ at: 2, drive: "Old" }, { at: 1, drive: "Old" }], 1)).toEqual([{ at: 2, drive: "Old" }]);
 });
+
+// Picked files are told apart by size and date ("<size>-<date>"); before that they went by the md5 of their data.
+const stamped = (name: string, stamp: string, data: string): VaultFile => ({ ...file(name, stamp), uri: data });
+
+test("a file whose date changed but whose data did not is not written again", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([stamped("Docs/a.pdf", "100-1", "data-1")], drive);
+  const again = await syncToDrive([stamped("Docs/a.pdf", "100-2", "data-1")], drive);
+  expect(again.steps["Docs/a.pdf"]).toBe("same");
+  expect(again.manifest["Docs/a.pdf"].versions).toEqual([]);
+  expect(again.manifest["Docs/a.pdf"].hash).toBe("100-2");
+  // The other phone, still holding the first date, skips it too instead of writing it back.
+  const other = await syncToDrive([stamped("Docs/a.pdf", "100-1", "data-1")], drive);
+  expect(other.steps["Docs/a.pdf"]).toBe("same");
+  expect(other.manifest["Docs/a.pdf"].versions).toEqual([]);
+});
+
+test("a copy written when files went by the fingerprint of their data is recognised, not rewritten", async () => {
+  const md5 = "0123456789abcdef0123456789abcdef";
+  const drive = memoryDrive({ "Docs/a.pdf": { hash: md5, size: 100, syncedAt: 1, versions: [] } });
+  const run = await syncToDrive([stamped("Docs/a.pdf", "100-5", md5)], drive);
+  expect(run.steps["Docs/a.pdf"]).toBe("same");
+  expect(run.manifest["Docs/a.pdf"].versions).toEqual([]);
+  expect(drive.files.get("Docs/a.pdf")).toBe(md5);
+});
+
+test("a file of the same size with different data is still written, and the old copy kept", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([stamped("Docs/a.pdf", "100-1", "data-1")], drive);
+  const run = await syncToDrive([stamped("Docs/a.pdf", "100-2", "data-2")], drive);
+  expect(run.steps["Docs/a.pdf"]).toBe("changed");
+  expect(run.manifest["Docs/a.pdf"].versions.length).toBe(1);
+  expect(drive.files.get("Docs/a.pdf")).toBe("data-2");
+});

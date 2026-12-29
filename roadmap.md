@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Open
+- [ ] Try on a real iPhone and Android phone: **Add → A folder** with several gigabytes (should list quickly, take no extra space on the phone, and back up); close the app, open it, and use **Choose the folder again**; add a folder that was added before this change and check the first backup skips its files
 - [ ] Try **Back up all plugged-in drives** with two or more real drives on a powered hub (tests and Quick view only so far)
 - [ ] Have someone try a network folder (a share the phone's own file picker shows) as a drive: adding it, a backup, a dropped connection mid-backup, Recheck the drive (never tried; the app is made for cable drives)
 - [ ] Try an Android phone and an iPhone sharing one drive (same recovery key; the app should offer the drive's settings on the second phone)
