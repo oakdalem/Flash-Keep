@@ -12,7 +12,7 @@ How to use every part of Flash Keep. For changing the code, read [DEVELOPMENT.md
 ## Six things never to forget
 
 1. **Write the recovery key on paper.** It is the only way into the encrypted files. Find it on the **Drives** screen: **Recovery key** → **Show recovery key**. Without it, and without a phone that still has the app, the encrypted backups cannot be opened by anyone.
-2. **Do not uninstall the app** before the recovery key is written down. Uninstalling erases the key stored on the phone and the app's own copies of files. Installing a newer version over the app is safe.
+2. **Do not uninstall the app** before the recovery key is written down. Uninstalling erases the key stored on the phone and the few files the app holds itself (see What the app holds itself). Installing a newer version over the app is safe.
 3. **If you build the Android app yourself, keep a copy of `~/.flashkeep/flashkeep.keystore`** somewhere other than the computer that built it. It is not the encryption key: it is the signing stamp that lets a new build install over the old one. Without it the next build needs an uninstall first (see 2), then typing the recovery key back in.
 4. **Every phone needs the same recovery key** to share a drive (**Drives** → **Recovery key** → **Enter a key from another phone**).
 5. **Update every phone and the computer app before switching on anything under "Hide on the drives"**, and keep them on the same version when they share a drive.
@@ -40,14 +40,20 @@ There is no limit on the number of drives: as many as the phone shows at once ca
 
 **Add things to back up** (first screen, **Add**): **All photos**, **Choose photos**, **A folder**, **Files**.
 
-**Nothing is copied onto the phone.** Photos stay in the photo library and a folder's files stay in their folder; the app remembers where they are and reads them when it backs up, so a 200 GB folder takes no extra space on the phone. Adding a folder is quick whatever its size, because the files are only listed, not read.
+**Photos and folders are never copied onto the phone.** Photos stay in the photo library and a folder's files stay in their folder; the app remembers where they are and reads them when it backs up, so a 200 GB folder takes no extra space on the phone. Adding a folder is quick whatever its size, because the files are only listed, not read.
 
 While something is being added, the bottom of the first screen says so, with a running count of files for a folder. A big folder can take a moment; keep the app open until the message goes away.
 
 - **A folder:** if the first screen says **Choose the folder again**, press **Choose** and pick the same folder. iPhone forgets a chosen folder when the app closes; Android normally remembers. Until then the folder's files are listed but a backup skips them and says they couldn't be read.
-- **Files:** on Android a file in the phone's storage or on a card stays where it is. On iPhone, and for files from other places on Android, the phone hands a single picked file over as a copy; that one copy is kept in the app. Add the folder instead to keep nothing in the app.
-- **Choose photos:** read from the photo library when the app has access to it. Without that access the phone hands over a copy, which is kept in the app.
-- A file added to this phone from a drive (**Not on this phone**) that is not a library photo is kept in the app, because the phone has no other place for it.
+
+**What the app holds itself.** Only these, each as a single copy that takes its own size in space on the phone:
+
+- **Files** on iPhone: the phone hands a single picked file to an app as a copy, so that copy lives in the app. To keep nothing in the app, put the files in a folder and use **A folder** instead.
+- **Files** on Android, only for a file picked from somewhere other than the phone's storage or a card (a cloud app, for example). A file in the phone's storage or on a card stays where it is.
+- **Choose photos**, only when the app has no access to the photo library: the phone then hands over copies. With access, the photos are read from the library.
+- A file added to this phone from a drive (**Not on this phone**) that is not a library photo, because the phone has no other place for it.
+
+Deleting one of these in the app removes that copy from the phone.
 
 **Back up:** plug in one drive, open the app, press the big button. The screen stays on by itself until the backup ends, so the phone does not lock and stop it part way; keep the app open, do not press the power button, and for a long first backup keep the phone charged. If it says **Choose the drive again**, press it and pick the drive's folder: iPhone forgets folder access when the app restarts; Android normally remembers.
 
@@ -63,9 +69,10 @@ While something is being added, the bottom of the first screen says so, with a r
 
 ## Deleting and the trash
 
-- **Delete in the app:** the file leaves the phone and, at the next backup to each drive, moves to that drive's trash together with its older copies. For a photo or video the app asks: **From the app only**, **From Photos only** (the backup stays, good for freeing space) or **From both**.
+- **Delete in the app:** the file leaves the app's list and, at the next backup to each drive, moves to that drive's trash together with its older copies. For a photo or video the app asks: **From the app only**, **From Photos only** (the backup stays, good for freeing space) or **From both**.
 - **Delete in the phone's photo app:** noticed at the next backup, and the drive's copy goes to the trash.
 - **Delete from a folder in the Files app:** only noticed when that folder is added again with **Add → A folder**.
+- **A file that stays in its folder** is not deleted from the folder when it is deleted in the app; only the app stops backing it up. Adding that folder again brings it back.
 - **Single picked files** must be deleted inside the app.
 - **Trash length:** **Drives** screen → **Trash**: 30, 60 or 90 days (90 unless changed), and **Delete automatically** on or off (off unless changed). The days are counted from a date written on the drive, so two phones agree. The length and **Delete automatically** are settings the drive carries, so phones sharing a drive use the same ones (see Two phones, one drive).
 - **Trash screen:** **Trash** on the first screen or on a drive's page. **Put back** takes the file out of the trash and returns it to the phone (a photo goes back into the photo library).

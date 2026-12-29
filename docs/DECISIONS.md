@@ -11,7 +11,7 @@ Why Flash Keep works the way it does, and the ideas that were turned down. The r
 - **A backup never writes over a file it does not know.** If the drive's record is lost or a file was put on the drive by hand, the same data is adopted and different data is kept as an older version.
 - **An unreadable drive is an error, never "empty".** iOS forgets access to a drive's folder when the app restarts. Treating that as an empty drive once wiped the record of what was backed up, so a drive now counts as reachable only when its folder can be listed.
 - **Every copy on a drive stays reachable.** Files and older versions the record lost are found again by looking at the drive itself.
-- **The phone keeps no second copy of what it backs up.** Photos are read from the library and folders from where they are; a backup tool that needs as much free space again as the data it protects is no use on a full phone. The price is that an iPhone has to be shown a folder again after the app closes.
+- **The phone keeps no second copy of what it backs up.** Photos are read from the library and folders from where they are; a backup tool that needs as much free space again as the data it protects is no use on a full phone. The price is that an iPhone has to be shown a folder again after the app closes. The exception is what has no other home: a single file the phone hands over as a copy (always on iPhone) is held in the app, once.
 - **A picked file is told apart by size and date, not by reading it.** Reading every file when it is added made a large folder slow and closed the app. The data is compared only when the date changed and the size did not, so the same data is still never written twice.
 
 ## Trash
