@@ -324,31 +324,37 @@ export async function restoreMany(
   }
   let saved = 0;
   let failed = 0;
-  for (const [i, item] of items.entries()) {
-    onProgress(i, item.path.split("/").pop() ?? item.path);
-    try {
-      const copy = { driveUri, path: item.diskPath, sealed: item.sealed, name: item.path };
-      if (item.toPhotos) {
-        // Made readable in the app first, handed to the photo library, then cleared away.
-        const temp = new File(previewDir(), item.path.split("/").pop() ?? item.path);
-        try {
-          await fetchCopy(copy, temp);
-          await MediaLibrary!.createAssetAsync(temp.uri);
-        } finally {
-          if (temp.exists) temp.delete();
+  // Held only once the pickers are done, so a canceled pick never leaves the screen held on.
+  keepScreenOn("restore", true);
+  try {
+    for (const [i, item] of items.entries()) {
+      onProgress(i, item.path.split("/").pop() ?? item.path);
+      try {
+        const copy = { driveUri, path: item.diskPath, sealed: item.sealed, name: item.path };
+        if (item.toPhotos) {
+          // Made readable in the app first, handed to the photo library, then cleared away.
+          const temp = new File(previewDir(), item.path.split("/").pop() ?? item.path);
+          try {
+            await fetchCopy(copy, temp);
+            await MediaLibrary!.createAssetAsync(temp.uri);
+          } finally {
+            if (temp.exists) temp.delete();
+          }
+        } else {
+          await fetchCopy(copy, { root: folder!.uri, path: item.path });
         }
-      } else {
-        await fetchCopy(copy, { root: folder!.uri, path: item.path });
-      }
-      saved++;
-    } catch {
-      failed++;
-      // An unplugged drive fails every file after it: stop instead of grinding through the rest.
-      if (!driveReachable(driveUri)) {
-        failed += items.length - i - 1;
-        break;
+        saved++;
+      } catch {
+        failed++;
+        // An unplugged drive fails every file after it: stop instead of grinding through the rest.
+        if (!driveReachable(driveUri)) {
+          failed += items.length - i - 1;
+          break;
+        }
       }
     }
+  } finally {
+    keepScreenOn("restore", false);
   }
   return { saved, failed };
 }

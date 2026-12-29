@@ -48,7 +48,7 @@ There is no limit on the number of drives: as many as the phone shows at once ca
 
 **Restore:**
 - One file: its page, **Save a readable copy**.
-- Many, or a new phone: **Restore** on the first screen, or a drive's page → **Restore many at once**. Choose kinds of file and folders; photos and videos can go back into the photo library.
+- Many, or a new phone: **Restore** on the first screen, or a drive's page → **Restore many at once**. Choose kinds of file and folders; photos and videos can go back into the photo library. The screen stays on by itself until it finishes, as it does during a backup; keep the app open.
 
 **Select many:** **Select** on the first screen (or press and hold a row), then **Select all** if wanted. From there: remove them, or stop or start encrypting them.
 

@@ -12,7 +12,7 @@
 - [ ] Not yet tried on real hardware:
   - the three links at the bottom of the Drives screen and at the top of the packaged computer app; Recent backups grouped by drive
   - hiding sizes and dates
-  - the screen staying on during a backup and during Back up all plugged-in drives, and going back to its normal timeout afterwards, on an iPhone and an Android phone
+  - the screen staying on during a backup, during Back up all plugged-in drives and during Restore many at once, and going back to its normal timeout afterwards, on an iPhone and an Android phone
   - times and dates following the device: an iPhone and an Android phone switched to a 24-hour clock and to a day-first region, and the computer app on a computer set that way
   - the reading and checking spinners, the one-pass recheck, and the settings question after Recheck the drive
   - `expo/build-apk.sh` on Linux; remembering the key in the macOS computer app
