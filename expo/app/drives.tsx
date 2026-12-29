@@ -55,6 +55,32 @@ function Section({ title, summary, first, children }: { title: string; summary: 
   );
 }
 
+/** One drive's backups inside Recent backups: closed until tapped, so a long history stays out of the way. */
+function Fold({ title, id, summary, children }: { title: string; id?: string; summary: string; children: ReactNode }) {
+  const c = useThemeColors();
+  const [open, setOpen] = useState(false);
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${title}, ${summary}`}
+        onPress={() => setOpen(!open)}
+        className="min-h-[44px] flex-row items-center gap-stack py-inline active:opacity-60"
+      >
+        <View className="flex-1 gap-[2px]">
+          <Text className="text-foreground" style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{title}</Text>
+          <Text numberOfLines={1} ellipsizeMode="middle" className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>
+            {open ? (id ?? summary) : id ? `${id} · ${summary}` : summary}
+          </Text>
+        </View>
+        <SymbolView {...symbolProps(open ? "chevron.up" : "chevron.down")} size={13} tintColor={c.mutedForeground} />
+      </Pressable>
+      {open ? <View className="gap-inline pb-stack">{children}</View> : null}
+    </View>
+  );
+}
+
 export default function DrivesScreen() {
   const s = useStore();
   useDriveWatch();
@@ -335,18 +361,19 @@ export default function DrivesScreen() {
       {s.log.length > 0 ? (
         <Section title="Recent backups" summary={`${plural(s.log.length, "backup")}, the last on ${when(s.log[0].at)}`}>
           {recent.map((group) => (
-            <View key={group.key} className="gap-inline">
-              <View className="gap-[2px]">
-                <Text className="text-foreground" style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{group.name}</Text>
-                {group.id ? <Text numberOfLines={1} ellipsizeMode="middle" className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>{group.id}</Text> : null}
-              </View>
+            <Fold
+              key={group.key}
+              title={group.name}
+              id={group.id}
+              summary={`${plural(group.runs.length, "backup")}, the last ${when(group.runs[0].at)}`}
+            >
               {group.runs.map((run) => (
                 <View key={run.at} className="flex-row gap-stack">
                   <Text className="text-foreground" style={{ fontSize: 13, lineHeight: 18, width: 132, fontVariant: ["tabular-nums"] }}>{when(run.at)}</Text>
                   <Text className="flex-1 text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>{runSummary(run)}</Text>
                 </View>
               ))}
-            </View>
+            </Fold>
           ))}
         </Section>
       ) : null}

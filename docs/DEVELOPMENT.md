@@ -52,7 +52,7 @@ For anyone changing the code, person or AI agent. Read this first, then `AGENTS.
 | `expo/build-apk.sh` | Builds and signs the Android APK on Linux or macOS. |
 | `desktop/` | Flash Keep Decrypt. `core.cjs` (reading a drive, decrypting; plain Node, tested by `core.test.cjs`), `main.cjs` + `preload.cjs` + `index.html` + `renderer.js` (the Electron window), `cli.cjs` (same job in a terminal), `build.sh` (one `.exe`, one `.AppImage`, one `.app`). |
 | `expo/lib/toast-hold.ts`, `expo/components/ui/Toast*.tsx` | How long in-app messages stay, and the message itself. |
-| `expo/app/` | Screens: `index` (main list), `drives` (drives, the settings as rows that open in place, Recent backups as one closed row grouped by drive, and at the bottom the version, stage and three links), `drive/[id]`, `file/[id]`, `restore/[id]`, `trash/[id]`, `incoming/[id]` (on the drive but not on this phone), `deleted/[id]` (deleted on another phone, still held here). |
+| `expo/app/` | Screens: `index` (main list), `drives` (drives, the settings as rows that open in place, Recent backups as one closed row holding one closed fold per drive, and at the bottom the version, stage and three links), `drive/[id]`, `file/[id]`, `restore/[id]`, `trash/[id]`, `incoming/[id]` (on the drive but not on this phone), `deleted/[id]` (deleted on another phone, still held here). |
 | `docs/screenshots/` | The README's pictures. `phones.png` and `computer.png` are the ones shown; `phone-*.png` and `desktop.png` are the plain screenshots they are made from. All data in them is made up. |
 
 Checks, from `expo/`: `bun test`, `tsgo --noEmit`, `tsgo --noEmit -p tsconfig.web.json`, `bun run lint`. From `desktop/`: `node --test`.

@@ -89,7 +89,7 @@ Times and dates have no setting here: both apps write them the way the phone or 
 | Recovery key | **Show recovery key**; **Enter a key from another phone**. |
 | Hide on the drives | **File names**, **File sizes**, **Dates**: any mix, all off unless switched on. Only affects encrypted files written from then on. See thing 5 above. |
 | Messages | How long in-app messages stay: 10, 20, 30 or 60 seconds, or until closed. 30 unless changed. Every message has an X. |
-| Recent backups | One row, closed until you tap it. The latest backups are grouped by drive, each with its time and what it did. |
+| Recent backups | One row, closed until you tap it. Inside, each drive is its own row that opens the same way, showing each backup's time and what it did. The last 30 backups are kept in all, across every drive. |
 
 At the very bottom of the screen, under the FLASH KEEP name: the app's version and stage, and three links, **Discord**, **GitHub** and **Sponsors**, which open in the browser.
 
