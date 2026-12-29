@@ -14,13 +14,7 @@
 A phone app for iOS and Android that backs up files and photos, encrypted, to drives plugged in by cable: flash drives, SD cards, SSDs, hard drives. Each drive keeps its own full copy, up to 10 older versions of every file, and a trash of 30, 60 or 90 days. No account, no network, no server.
 
 <p align="center">
-  <img src="docs/screenshots/phone-vault.png" width="240" alt="The Vault screen: two drives, the chosen one up to date, and the files and folders in the app">
-  <img src="docs/screenshots/phone-file.png" width="240" alt="A file's screen: its copy on each drive and the older copies kept">
-  <img src="docs/screenshots/phone-trash.png" width="240" alt="A drive's trash: deleted files and when each can be deleted for good">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/desktop.png" width="720" alt="Flash Keep Decrypt on a computer, listing the encrypted files on a drive">
+  <img src="docs/screenshots/phones.png" width="820" alt="Three screens of the phone app: the Vault with two drives and the files in the app, a file with its older copies on each drive, and a drive's trash">
 </p>
 
 **Documentation**
@@ -106,6 +100,10 @@ With a free Apple Account the app runs for 7 days and is then rebuilt; your data
 ## Flash Keep Decrypt (computer)
 
 Reads a backup drive with your recovery key and saves readable copies to another folder. It never writes to the drive and never goes online (its Discord, GitHub and Sponsors links open in your browser). It can remember the key in the computer's own key store if you tick that box.
+
+<p align="center">
+  <img src="docs/screenshots/desktop.png" width="720" alt="Flash Keep Decrypt on a computer, listing the encrypted files on a drive">
+</p>
 
 ```sh
 cd desktop
