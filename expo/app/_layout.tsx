@@ -5,8 +5,8 @@ import Constants from "expo-constants";
 import { Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { colorScheme } from "nativewind";
-import { useLayoutEffect } from "react";
-import { Platform } from "react-native";
+import { useEffect, useLayoutEffect } from "react";
+import { AppState, Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { LovablePreviewErrorReporter } from "../components/lovable-preview-error-reporter";
@@ -19,7 +19,8 @@ import { ExpandHost } from "../components/ui/ExpandCard";
 import { ReduceMotionSync, useEntranceReady } from "../lib/motion";
 import { navigationThemes, palette, useAppColorScheme } from "../lib/theme";
 import { ToastHost } from "../components/ui/Toast";
-import { clearPreviews } from "../lib/device";
+import { clearPreviews, timeStyle } from "../lib/device";
+import { setTimeStyle } from "../lib/format";
 
 // Only Quick view has a document; the phone's type check has no DOM types.
 declare const document: {
@@ -57,10 +58,19 @@ export const unstable_settings = {
 
 // A file opened for a look last time is not left lying readable on the phone.
 clearPreviews();
+// Times and dates are written the way the phone is set, read now and again whenever the app comes back to the front.
+setTimeStyle(timeStyle());
 
 export default function RootLayout() {
   const scheme = useAppColorScheme();
   const entranceReady = useEntranceReady();
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (to) => {
+      if (to === "active") setTimeStyle(timeStyle());
+    });
+    return () => sub.remove();
+  }, []);
 
   useLayoutEffect(() => {
     // Native applies app.json's userInterfaceStyle itself; on web nothing reads it, so seed NativeWind's store.

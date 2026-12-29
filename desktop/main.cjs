@@ -128,7 +128,7 @@ ipcMain.handle("initial", async () => {
   if (process.env.FLASHKEEP_KEY) key = core.parseKey(process.env.FLASHKEEP_KEY);
   const at = process.argv.indexOf("--drive");
   const folder = at > 0 ? process.argv[at + 1] : null;
-  return { canRemember: canRemember(), remembered, hasKey: !!key, drive: folder && fs.existsSync(folder) ? await load(folder) : null };
+  return { region: app.getSystemLocale(), canRemember: canRemember(), remembered, hasKey: !!key, drive: folder && fs.existsSync(folder) ? await load(folder) : null };
 });
 
 function createWindow() {

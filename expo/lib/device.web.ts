@@ -1,16 +1,20 @@
 // Browser twin of device.ts: files come from the browser's picker and there is no plugged-in drive to choose.
+import { styleOf } from "./format";
+
 export const photosAvailable = true;
+/** The browser's own way of writing times and dates. */
+export const timeStyle = () => styleOf();
 export const foldersAvailable = false;
 export const folderAccessKept = false;
 export class WrongPlace extends Error {}
 export const setRecordSealed = () => {};
 
-async function fingerprint(file) {
+async function fingerprint(file: File) {
   const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function choose(accept, kind, folder) {
+function choose(accept: string, kind: string | undefined, folder: boolean) {
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
@@ -41,15 +45,15 @@ export const pickPhotos = () => choose("image/*,video/*", "photo", false);
 export const pickFolder = () => choose("", undefined, true);
 export const libraryAvailable = false;
 export const scanLibrary = async () => ({ status: "unavailable", items: [] });
-export const importKey = async (text) => {
+export const importKey = async (text: string) => {
   const hex = text.replace(/[^0-9a-fA-F]/g, "").toLowerCase();
   if (hex.length !== 64) return false;
   localStorage.setItem("flashkeep.key", hex);
   return true;
 };
-export const keepLocal = async (picked) => picked.sourceUri;
-export const localUri = (file) => file.uri;
-export const thumbUri = (file) => file.uri;
+export const keepLocal = async (picked: { sourceUri: string }) => picked.sourceUri;
+export const localUri = (file: { uri: string }) => file.uri;
+export const thumbUri = (file: { uri: string }) => file.uri;
 export const forgetLocal = () => {};
 export const deleteFromLibrary = async () => true;
 export const pickDrive = async () => null;
@@ -72,7 +76,7 @@ export const restore = async () => "canceled";
 export const restoreMany = async () => "canceled";
 export const clearPreviews = () => {};
 export const previewCopy = async () => "unsupported";
-export const previewLocal = async (file) => {
+export const previewLocal = async (file: { uri: string; name: string }) => {
   if (!file.uri) return "missing";
   window.open(file.uri, "_blank");
   return "shown";

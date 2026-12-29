@@ -4,12 +4,14 @@ import { requireOptionalNativeModule } from "expo";
 import type * as CryptoModule from "expo-crypto";
 import { Directory, File, FileMode, Paths } from "expo-file-system";
 import type * as ImagePickerModule from "expo-image-picker";
+import type * as LocalizationModule from "expo-localization";
 
 import type * as MediaLibraryModule from "expo-media-library/legacy";
 import type * as SecureStoreModule from "expo-secure-store";
 import { Platform } from "react-native";
 
 import { readAbout, sealStream, unsealStream, type About, type Box } from "./seal";
+import { styleOf, type TimeStyle } from "./format";
 import type { Drive } from "./sync";
 
 const Crypto: typeof CryptoModule | null = requireOptionalNativeModule("ExpoCryptoAES") ? require("expo-crypto") : null;
@@ -20,6 +22,25 @@ const SecureStore: typeof SecureStoreModule | null = requireOptionalNativeModule
 const MediaLibrary: typeof MediaLibraryModule | null = requireOptionalNativeModule("ExpoMediaLibrary")
   ? require("expo-media-library/legacy")
   : null;
+
+const Localization: typeof LocalizationModule | null = requireOptionalNativeModule("ExpoLocalization")
+  ? require("expo-localization")
+  : null;
+
+/**
+ * How this phone is set to write times and dates. The 12 or 24-hour switch is read from the phone itself, because the
+ * language alone does not say it (an iPhone in US English can be set to 24 hours); the region decides day or month first.
+ */
+export function timeStyle(): TimeStyle {
+  try {
+    const locale = Localization?.getLocales()[0];
+    const base = styleOf(locale?.languageCode && locale.regionCode ? `${locale.languageCode}-${locale.regionCode}` : locale?.languageTag);
+    const hour24 = Localization?.getCalendars()[0]?.uses24hourClock;
+    return typeof hour24 === "boolean" ? { ...base, hour24 } : base;
+  } catch {
+    return styleOf();
+  }
+}
 
 /** False where the whole photo library cannot be read. */
 export const libraryAvailable = MediaLibrary !== null;

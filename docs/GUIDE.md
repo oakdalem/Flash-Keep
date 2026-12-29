@@ -78,6 +78,8 @@ There is no limit on the number of drives: as many as the phone shows at once ca
 
 ## Settings (Drives screen)
 
+Times and dates have no setting here: both apps write them the way the phone or computer is set (12 or 24-hour clock, day or month first).
+
 | Section | What it does |
 | --- | --- |
 | Drive list | Each drive has a short name with its own short id in small print (such as `ID 7K2M-9QXD`, saved on the drive, so every phone shows the same one), and **Choose again** and **Remove** under it. **Add a drive** is below the list. Tap a drive for its page: **Restore many at once**, **Recheck the drive**, **Rename**, **Trash**. |

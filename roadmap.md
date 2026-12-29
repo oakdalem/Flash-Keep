@@ -12,6 +12,7 @@
 - [ ] Not yet tried on real hardware:
   - the three links at the bottom of the Drives screen and at the top of the packaged computer app; Recent backups grouped by drive
   - hiding sizes and dates
+  - times and dates following the device: an iPhone and an Android phone switched to a 24-hour clock and to a day-first region, and the computer app on a computer set that way
   - the reading and checking spinners, the one-pass recheck, and the settings question after Recheck the drive
   - `expo/build-apk.sh` on Linux; remembering the key in the macOS computer app
   - by tests and Quick view only, on either platform: Not on this phone, Deleted elsewhere, the photo-library question on "Remove here too", the message setting, bulk restore, deletions noticed in the photo app, adoption of copies the record lost

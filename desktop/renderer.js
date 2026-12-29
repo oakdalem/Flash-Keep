@@ -11,13 +11,24 @@ let remembered = false;
 
 const size = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`);
 const plural = (n, word) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
-const day = (ms) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+// Dates and times follow the region this computer is set to (order of day and month, 12 or 24 hours), in English
+// like the rest of the window. Unset or unknown, the browser's own default is used.
+let region;
+function useRegion(tag) {
+  try {
+    const place = new Intl.Locale(tag).maximize().region;
+    region = place ? Intl.DateTimeFormat.supportedLocalesOf(`en-${place}`)[0] : undefined;
+  } catch {
+    region = undefined;
+  }
+}
+const day = (ms) => new Date(ms).toLocaleDateString(region, { month: "short", day: "numeric", year: "numeric" });
 
 function olderLabel(stamp) {
   const m = /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)/.exec(stamp);
   if (!m) return "Older copy";
   const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
-  return `Older copy, ${d.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}`;
+  return `Older copy, ${d.toLocaleString(region, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}`;
 }
 
 function visible() {
@@ -235,6 +246,7 @@ $("forget").addEventListener("click", async () => {
 for (const name of ["discord", "github", "sponsors"]) $(name).onclick = () => window.fk.openLink(name);
 
 window.fk.initial().then((result) => {
+  useRegion(result.region);
   canRemember = result.canRemember;
   remembered = result.remembered;
   if (result.hasKey) keyState = "unchecked";

@@ -43,6 +43,7 @@ Why Flash Keep works the way it does, and the ideas that were turned down. The r
 - **No account, no server, no app store needed.** The app can be built from source and installed directly.
 - **One download per system.** The computer app is a single `.exe` on Windows, a single `.AppImage` on Linux and a `.app` for Apple-chip Macs, all made by one script from this repository. Simple to get and to run matters most for a tool used in an emergency.
 - **Documentation changes with the code**, in the same change.
+- **Times and dates follow the device, with no switch in the app.** A 12 or 24-hour clock and day or month first are whatever the phone or computer is set to, as in every other app on it. Only what is shown changes; dates in file names on the drive keep one fixed form so every phone reads them.
 - **The app opens empty.** Nothing on screen is ever something the person did not add.
 - **An older version beyond the chosen number is deleted at once, not trashed.** The trash is for things a person deleted; the number of versions is a limit the person set, and keeping the extras for another 30 to 90 days would break it.
 
