@@ -701,3 +701,8 @@ export function trimLog<T extends { driveId?: string; drive?: string }>(log: rea
     return n <= perDrive;
   });
 }
+
+/** Puts cleared history back (Undo): newest first again, and still no more than the last backups of each drive. */
+export function mergeLog<T extends { at: number; driveId?: string; drive?: string }>(log: readonly T[], back: readonly T[], perDrive = LOG_PER_DRIVE): T[] {
+  return trimLog([...log, ...back].sort((a, b) => b.at - a.at), perDrive);
+}

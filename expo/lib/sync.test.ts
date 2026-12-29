@@ -544,6 +544,14 @@ test("the trash can be 30, 60 or 90 days; by hand it is refused before then, and
   expect(result.asked).toEqual(["mine.pdf"]);
 });
 
+test("undoing a cleared history puts it back in order, around a backup made since, still 10 per drive", () => {
+  const { mergeLog } = require("./sync") as typeof import("./sync");
+  const cleared = [{ at: 30, driveId: "old" }, { at: 10, driveId: "old" }];
+  expect(mergeLog([{ at: 40, driveId: "a" }, { at: 20, driveId: "a" }], cleared).map((r) => r.at)).toEqual([40, 30, 20, 10]);
+  const ten = Array.from({ length: 10 }, (_, i) => ({ at: 100 - i, driveId: "a" }));
+  expect(mergeLog([{ at: 200, driveId: "a" }], ten).map((r) => r.at)).toEqual([200, 100, 99, 98, 97, 96, 95, 94, 93, 92]);
+});
+
 test("the history keeps the last 10 backups of each drive, however often another drive is backed up", () => {
   const { trimLog } = require("./sync") as typeof import("./sync");
   const log = [

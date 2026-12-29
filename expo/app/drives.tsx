@@ -14,7 +14,7 @@ import { useToast } from "@/components/ui/Toast";
 import { encryptionAvailable, folderAccessKept, foldersAvailable, importKey, recoveryKey, WrongPlace } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
-import { behind, chooseDrive, driveId, driveOnline, dropPlainRule, removeDrive, runDrive, runSummary, setEncrypt, setHide, setKeep, setToastSeconds, setTrashAuto, setTrashDays, trashDaysOf, useStore } from "@/lib/store";
+import { behind, chooseDrive, clearHistory, driveId, driveOnline, dropPlainRule, removeDrive, runDrive, runSummary, setEncrypt, setHide, setKeep, setToastSeconds, setTrashAuto, setTrashDays, trashDaysOf, useStore } from "@/lib/store";
 import { MAX_KEEP, TRASH_CHOICES, keepOf } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { useDriveWatch } from "@/lib/drive-watch";
@@ -373,8 +373,30 @@ export default function DrivesScreen() {
                   <Text className="flex-1 text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>{runSummary(run)}</Text>
                 </View>
               ))}
+              <View className="flex-row pt-inline">
+                <Quiet
+                  destructive
+                  label="Clear history"
+                  onPress={() => {
+                    const undo = clearHistory(group.runs);
+                    toast.show({ message: `Backup history of ${group.name} cleared. Nothing on the drive was changed.`, action: { label: "Undo", onPress: undo } });
+                  }}
+                />
+              </View>
             </Fold>
           ))}
+          {recent.length > 1 ? (
+            <View className="flex-row pt-inline">
+              <Quiet
+                destructive
+                label="Clear all history"
+                onPress={() => {
+                  const undo = clearHistory();
+                  toast.show({ message: "All backup history cleared. Nothing on any drive was changed.", action: { label: "Undo", onPress: undo } });
+                }}
+              />
+            </View>
+          ) : null}
         </Section>
       ) : null}
 

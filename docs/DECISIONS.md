@@ -45,6 +45,7 @@ Why Flash Keep works the way it does, and the ideas that were turned down. The r
 - **Documentation changes with the code**, in the same change.
 - **The screen stays on during a backup and during Restore many at once, with no switch.** A phone that locks itself suspends the app and stops the backup part way, which nobody wants during a long first backup, so there is nothing to choose. It is let go the moment the backup ends or stops.
 - **Times and dates follow the device, with no switch in the app.** A 12 or 24-hour clock and day or month first are whatever the phone or computer is set to, as in every other app on it. Only what is shown changes; dates in file names on the drive keep one fixed form so every phone reads them.
+- **Backup history can be cleared by hand, per drive or all of it, and only on the phone.** Each drive keeps its last 10 backups, so a drive that was removed or retired would otherwise stay listed for good. Removing a drive does not clear its history by itself, because the drive may be added back.
 - **The app opens empty.** Nothing on screen is ever something the person did not add.
 - **An older version beyond the chosen number is deleted at once, not trashed.** The trash is for things a person deleted; the number of versions is a limit the person set, and keeping the extras for another 30 to 90 days would break it.
 

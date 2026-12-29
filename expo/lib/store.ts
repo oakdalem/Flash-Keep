@@ -36,6 +36,7 @@ import {
   type Step,
   type VaultFile,
   trimLog,
+  mergeLog,
 } from "./sync";
 
 export type DriveLink = {
@@ -609,6 +610,16 @@ export function removeDrive(id: string): () => void {
   const before = state.drives;
   set({ drives: before.filter((d) => d.id !== id) });
   return () => set({ drives: before });
+}
+
+/**
+ * Clears backup history on this phone: the given backups (one drive's), or all of it. Nothing on any drive is touched.
+ * Returns the undo, which puts them back around any backup made since.
+ */
+export function clearHistory(runs?: readonly Run[]): () => void {
+  const gone = runs ? state.log.filter((r) => runs.includes(r)) : state.log;
+  set({ log: state.log.filter((r) => !gone.includes(r)) });
+  return () => set({ log: mergeLog(state.log, gone) });
 }
 
 export function setToastSeconds(toastSeconds: number) {
