@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Open
+- [ ] Try **Back up all plugged-in drives** with two or more real drives on a powered hub (tests and Quick view only so far)
 - [ ] Try an Android phone and an iPhone sharing one drive (same recovery key; the app should offer the drive's settings on the second phone)
 - [ ] Long trial on both Android and iPhone before promoting the app; fix whatever is reported
 - [ ] Before a public release: decide the app's public package id (it cannot change afterwards without breaking updates)

@@ -33,6 +33,15 @@ export function pickTarget<T extends { id: string }>(drives: readonly T[], selec
 }
 
 /**
+ * The drives one "back up all" goes through, one after another and never two at once:
+ * every plugged-in drive with something waiting, the chosen drive first, the rest in their listed order.
+ */
+export function backupQueue<T extends { id: string }>(drives: readonly T[], selectedId: string | undefined, isOnline: (d: T) => boolean, hasWork: (d: T) => boolean): T[] {
+  const due = drives.filter((d) => isOnline(d) && hasWork(d));
+  return [...due.filter((d) => d.id === selectedId), ...due.filter((d) => d.id !== selectedId)];
+}
+
+/**
  * What a newly chosen drive is called in the app. A folder with a plain name keeps it; one that is only a long
  * id ("DCBFF800-F326-32F6-B54A-9389A4F82352") becomes "Drive 1", "Drive 2", taking the first number not in use.
  */

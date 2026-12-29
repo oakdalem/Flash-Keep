@@ -25,7 +25,7 @@ Anything the phone can read and write when it is plugged in by cable and that ho
 ## What the app does, in short
 
 - Backs up files, folders and the whole photo library to drives plugged into the phone by cable. No account, no internet, no server.
-- One drive per backup. Any number of drives; each holds its own full copy.
+- One drive at a time. Any number of drives; each holds its own full copy. With several plugged in at once (through a hub), **Back up all plugged-in drives** does them one after another.
 - Unchanged files are skipped. A changed file is written again and the old one is kept as an older version: as many per file as you choose, from 0 to 10. When a file has more older versions than that, the oldest is deleted from the drive for good at once; it does not go to the trash.
 - Encrypted with AES-256-GCM unless a file or folder is set to stay readable.
 - Deleted files go to a trash on the drive for 30, 60 or 90 days.

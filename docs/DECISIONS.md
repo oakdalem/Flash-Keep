@@ -6,7 +6,7 @@ Why Flash Keep works the way it does, and the ideas that were turned down. The r
 
 - **Cable only, no network.** The backup is something you hold. Nothing leaves the phone except onto a drive plugged into it.
 - **No RAID; each drive is its own full copy.** A phone app cannot set up RAID, and separate full copies survive the loss of any drive and can be kept in different places.
-- **One drive per backup.** A run adds what is new, rewrites what changed and skips the rest.
+- **One drive per backup.** A run adds what is new, rewrites what changed and skips the rest. Several drives on a hub can be backed up with one tap, but still one after another, never two written at once: a hub shares one cable and its power, and a run that stops then touches a single drive.
 - **Older versions are a number the person picks, 0 to 10 per file.** Enough history to undo a mistake without a drive filling up unnoticed.
 - **A backup never writes over a file it does not know.** If the drive's record is lost or a file was put on the drive by hand, the same data is adopted and different data is kept as an older version.
 - **An unreadable drive is an error, never "empty".** iOS forgets access to a drive's folder when the app restarts. Treating that as an empty drive once wiped the record of what was backed up, so a drive now counts as reachable only when its folder can be listed.

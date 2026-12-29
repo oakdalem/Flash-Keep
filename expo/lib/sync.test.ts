@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { keepOf, aboutsFor, canPurge, deletedElsewhere, onDriveOnly, goneFromPhone, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
+import { backupQueue, keepOf, aboutsFor, canPurge, deletedElsewhere, onDriveOnly, goneFromPhone, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
 
 const file = (name: string, hash: string): VaultFile => ({
   id: name, name, kind: "file", size: 100, hash, uri: `local:${hash}`, addedAt: 0, updatedAt: 0,
@@ -85,6 +85,15 @@ test("a backup goes to one drive at a time", () => {
   // The chosen drive is unplugged: the one that is plugged in is used instead.
   expect(pickTarget(drives, "b", (d) => d.id === "c")).toEqual({ id: "c" });
   expect(pickTarget(drives, "b", () => false)).toBeNull();
+});
+
+test("backing up all plugged-in drives takes them one after another, the chosen drive first", () => {
+  const drives = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
+  const all = () => true;
+  expect(backupQueue(drives, "c", all, all).map((d) => d.id)).toEqual(["c", "a", "b", "d"]);
+  // An unplugged drive, and one that already has everything, are left out.
+  expect(backupQueue(drives, "c", (d) => d.id !== "a", (d) => d.id !== "b").map((d) => d.id)).toEqual(["c", "d"]);
+  expect(backupQueue(drives, "a", () => false, all)).toEqual([]);
 });
 
 test("files in folders keep their folder on the drive, and their older copies beside them", async () => {

@@ -19,7 +19,7 @@ import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
 import { askSameId, askWhere, deletedMessage, settleDriveSettings } from "@/lib/ask";
 import { addFolder, addLibrary, addPicked, behind, chooseDrive, driveOnline, refreshLibrary, deleteFiles, photosAmong, runSummary, runSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, driveOnly, deletedElsewhere, useStore } from "@/lib/store";
-import { filePath, formatBytes, isPlain, type Step, type VaultFile } from "@/lib/sync";
+import { backupQueue, filePath, formatBytes, isPlain, type Step, type VaultFile } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { useDriveWatch } from "@/lib/drive-watch";
 import { hairline, radius, space, useThemeColors } from "@/lib/theme";
@@ -122,6 +122,10 @@ export default function VaultScreen() {
   const waiting = rows.filter((r) => r.step !== "same").length;
   // Files deleted on this phone that the drive in use has not moved to its trash yet.
   const toTrash = target ? trashWaiting(s, target) : 0;
+  // Plugged-in drives with something waiting: more than one, and they can all be backed up in a row.
+  const due = backupQueue(s.drives, target?.id, (d) => online.includes(d), (d) => behind(s, d) > 0 || trashWaiting(s, d) > 0);
+  // Which drive of a "back up all" is being done. Null when not backing up all.
+  const [round, setRound] = useState<{ n: number; of: number } | null>(null);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const listed = useMemo(() => listFiles(rows, query, open), [rows, query, open]);
@@ -208,7 +212,7 @@ export default function VaultScreen() {
   const headline = s.reading
     ? `Reading ${s.reading}`
     : s.sync
-    ? `Backing up to ${target?.name ?? "the drive"}`
+    ? `Backing up to ${target?.name ?? "the drive"}${round ? ` (drive ${round.n} of ${round.of})` : ""}`
     : s.drives.length === 0
       ? "Add a drive to back up to"
       : !target
@@ -221,7 +225,7 @@ export default function VaultScreen() {
               ? "Nothing to back up yet"
             : `${target.name} has all ${plural(s.files.length, "file")}`;
   const detail = s.sync
-    ? "Keep the drive plugged in."
+    ? round ? "Keep every drive plugged in." : "Keep the drive plugged in."
     : !target && again
       ? folderAccessKept
         ? "The app finds it by itself once it is plugged in. If it doesn't, choose its folder again."
@@ -233,7 +237,7 @@ export default function VaultScreen() {
         : s.drives.length === 0
           ? "A flash drive or hard drive, plugged into this phone."
           : s.drives.length > 1
-            ? "One drive at a time. Tap a drive to choose it."
+            ? "One drive at a time. Tap a drive to choose it, or back up all that are plugged in."
             : undefined;
 
   const counted = (n: { added: number; changed: number; unchanged: number }) =>
@@ -294,10 +298,54 @@ export default function VaultScreen() {
     if (run && !run.failed) success();
   }
 
+  // Every plugged-in drive with something waiting, one after another. A drive that stops does not hold up the rest.
+  async function syncAll() {
+    if (round || s.sync || due.length === 0) return;
+    const queue = due;
+    const first = s.selected;
+    const stopped: string[] = [];
+    let finished = 0;
+    try {
+      for (let i = 0; i < queue.length; i++) {
+        const drive = queue[i];
+        if (!driveOnline(drive)) {
+          stopped.push(drive.name);
+          continue;
+        }
+        selectDrive(drive.id);
+        setRound({ n: i + 1, of: queue.length });
+        // Each drive carries its own settings, so each is asked about before anything is written to it.
+        const settled = await settleDriveSettings(drive.id);
+        if (settled === "cancel") break;
+        if (settled === "failed") {
+          stopped.push(drive.name);
+          continue;
+        }
+        const run = await runSync();
+        if (!run) break;
+        if (run.failed) stopped.push(drive.name);
+        else finished++;
+      }
+    } finally {
+      setRound(null);
+      if (first) selectDrive(first);
+    }
+    if (finished === queue.length) {
+      success();
+      toast.show({ message: `Backed up to all ${queue.length} drives.` });
+    } else {
+      const which = stopped.length > 0 ? ` ${stopped.join(", ")} stopped: check the cable and the power, then back up again.` : "";
+      toast.show({ message: `Backed up to ${finished} of ${plural(queue.length, "drive")}.${which}` });
+    }
+  }
+
+  // The link to back up every plugged-in drive, shown above the button.
+  const offerAll = !picked && !s.sync && !s.reading && !round && !!target && due.length > 1;
+  const extra = picked && s.encrypt ? 56 : offerAll && (waiting > 0 || toTrash > 0) ? 56 : 0;
   const barHeight = 50 + space.item;
   // A message rises above the button at the bottom instead of covering it.
-  const barShown = Boolean(picked || s.sync || s.reading || !target || waiting > 0 || toTrash > 0);
-  useToastClearance(barShown ? barHeight + space.item + (picked && s.encrypt ? 56 : 0) : 0);
+  const barShown = Boolean(picked || s.sync || s.reading || round || !target || waiting > 0 || toTrash > 0 || offerAll);
+  useToastClearance(barShown ? barHeight + space.item + extra : 0);
 
   return (
     <KeyboardAvoidingView className="bg-background" style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
@@ -323,7 +371,7 @@ export default function VaultScreen() {
         keyboardDismissMode="on-drag"
         initialNumToRender={12}
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ ...readable, flexGrow: 1, paddingBottom: insets.bottom + barHeight + space.pause + (picked && s.encrypt ? 56 : 0) }}
+        contentContainerStyle={{ ...readable, flexGrow: 1, paddingBottom: insets.bottom + barHeight + space.pause + extra }}
         ListHeaderComponent={
           <View className="px-margin pt-stack" style={{ paddingBottom: space.item }}>
             <Enclosure bays={bays} busy={!!s.sync || !!s.reading} headline={headline} detail={detail} onSelect={selectDrive} />
@@ -457,24 +505,33 @@ export default function VaultScreen() {
                 <ActivityIndicator color={c.primary} />
                 <Text className="flex-1 text-foreground" style={{ fontSize: 15, lineHeight: 20 }}>Reading what is already on the drive. This can take a moment on a full drive.</Text>
               </View>
-            ) : s.sync ? (
+            ) : s.sync || round ? (
               <View className="gap-stack rounded-card bg-card p-inset" style={{ borderWidth: hairline, borderColor: c.border }}>
                 <Text numberOfLines={1} ellipsizeMode="middle" className="text-foreground" style={{ fontSize: 15 }}>
-                  {s.sync.name ? `${s.sync.checking ? "Checking" : "Copying"} ${s.sync.name}` : "Checking what changed"}
+                  {s.sync?.name ? `${s.sync.checking ? "Checking" : "Copying"} ${s.sync.name}` : s.sync ? "Checking what changed" : "Getting the next drive ready"}
                 </Text>
                 <Meter
                   bare
                   kind="bar"
                   label="Backup progress"
-                  value={s.sync.done}
-                  max={Math.max(1, s.sync.total)}
-                  valueText={`${s.sync.done} of ${s.sync.total} copies written`}
+                  value={s.sync?.done ?? 0}
+                  max={Math.max(1, s.sync?.total ?? 1)}
+                  valueText={`${s.sync?.done ?? 0} of ${s.sync?.total ?? 0} copies written`}
                 />
               </View>
             ) : !target ? (
               <GlassButton prominent fullWidth tint={c.primary} label={s.drives.length === 0 ? "Add a drive" : again ? "Choose the drive again" : "Check drives"} onPress={again || s.drives.length === 0 ? reconnect : () => router.push("/drives")} />
             ) : (
-              <GlassButton prominent fullWidth tint={c.primary} systemImage="arrow.triangle.2.circlepath" label={waiting > 0 ? `Back up ${plural(waiting, "file")}` : `Move ${plural(toTrash, "file")} to the trash`} onPress={sync} />
+              <View className="gap-stack">
+                {offerAll ? (
+                  <View className="items-center">
+                    <Quiet label={`Back up all ${due.length} plugged-in drives`} onPress={syncAll} />
+                  </View>
+                ) : null}
+                {waiting > 0 || toTrash > 0 ? (
+                  <GlassButton prominent fullWidth tint={c.primary} systemImage="arrow.triangle.2.circlepath" label={waiting > 0 ? `Back up ${plural(waiting, "file")}` : `Move ${plural(toTrash, "file")} to the trash`} onPress={sync} />
+                ) : null}
+              </View>
             )}
           </View>
         </View>
