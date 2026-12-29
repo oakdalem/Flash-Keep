@@ -22,6 +22,8 @@ How to use every part of Flash Keep. For changing the code, read [DEVELOPMENT.md
 
 Anything the phone can read and write when it is plugged in by cable and that holds files and folders: flash drives, SD cards in a reader, SSDs and hard drives. Format it as exFAT. A hard drive may need its own power (a powered hub or enclosure), because a phone often cannot run one by itself.
 
+There is no limit on the number of drives: as many as the phone shows at once can be plugged in through a hub. A drive is a folder you choose in the phone's own file picker, so a network folder that shows up there can be chosen too. That is untried: Flash Keep is made for drives on a cable, never connects to a network itself, and two phones must not back up to the same network folder at the same moment.
+
 ## What the app does, in short
 
 - Backs up files, folders and the whole photo library to drives plugged into the phone by cable. No account, no internet, no server.

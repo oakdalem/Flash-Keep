@@ -11,7 +11,7 @@ For anyone changing the code, person or AI agent. Read this first, then `AGENTS.
 
 ## Requirements the app must keep meeting
 
-- Cable only. No RAID. Any number of drives, each holding its own full copy.
+- Cable only. No RAID. Any number of drives, each holding its own full copy. The app opens no network connection and has no network code; a drive is whatever folder the system picker returns, and nothing checks how it is attached, so a network folder offered by the picker would be accepted. That case is untried, and nothing locks a drive's record against two phones writing at once.
 - A backup goes to ONE drive per run. **Back up all plugged-in drives** is a row of ordinary runs, one drive after another in the order `backupQueue` gives (the chosen drive first), each with its own settings check and its own entry in the log; a drive that stops does not hold up the rest. New data is added, changed data rewritten, unchanged data skipped.
 - The person chooses how many older versions are kept per file, 0 to 10 (10 when not set; `keep` in the store, `keepOf` and `MAX_KEEP` in `sync.ts`), never more. A version beyond that number is deleted from the drive for good when the file next changes; it does not go to the trash.
 - The app opens empty: no example files or drives, ever.

@@ -43,6 +43,8 @@ Anything the phone can read and write when it is plugged in by cable and that ho
 
 - Format the drive as exFAT.
 - A hard drive may need its own power (a powered hub or enclosure); a phone often cannot run one by itself.
+- There is no limit on the number of drives: as many as the phone shows at once can be plugged in through a hub.
+- A drive is a folder chosen in the phone's own file picker. A network folder that shows up there can be chosen too, but that is untried: Flash Keep is made for drives on a cable and never connects to a network itself.
 
 ## What it does
 

@@ -2,6 +2,7 @@
 
 ## Open
 - [ ] Try **Back up all plugged-in drives** with two or more real drives on a powered hub (tests and Quick view only so far)
+- [ ] Have someone try a network folder (a share the phone's own file picker shows) as a drive: adding it, a backup, a dropped connection mid-backup, Recheck the drive (never tried; the app is made for cable drives)
 - [ ] Try an Android phone and an iPhone sharing one drive (same recovery key; the app should offer the drive's settings on the second phone)
 - [ ] Long trial on both Android and iPhone before promoting the app; fix whatever is reported
 - [ ] Before a public release: decide the app's public package id (it cannot change afterwards without breaking updates)
