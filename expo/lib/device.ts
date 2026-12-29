@@ -1,6 +1,7 @@
 // The phone's side of the job: picking files and photos, keeping the app's own copy, and writing to a folder on the DAS.
 import { isDrive } from "./drive-settings";
 import { requireOptionalNativeModule } from "expo";
+import type * as ClipboardModule from "expo-clipboard";
 import type * as CryptoModule from "expo-crypto";
 import { Directory, File, FileMode, Paths } from "expo-file-system";
 import type * as ImagePickerModule from "expo-image-picker";
@@ -29,6 +30,31 @@ const Localization: typeof LocalizationModule | null = requireOptionalNativeModu
   : null;
 
 const KeepAwake: typeof KeepAwakeModule | null = requireOptionalNativeModule("ExpoKeepAwake") ? require("expo-keep-awake") : null;
+
+const Clipboard: typeof ClipboardModule | null = requireOptionalNativeModule("ExpoClipboard") ? require("expo-clipboard") : null;
+
+/** False where this build of the app cannot copy and paste by itself; typing and the keyboard's own paste still work. */
+export const clipboardAvailable = Clipboard !== null;
+
+/** Puts text where the phone's Paste finds it. False when it could not. */
+export async function copyText(text: string): Promise<boolean> {
+  if (!Clipboard) return false;
+  try {
+    return await Clipboard.setStringAsync(text);
+  } catch {
+    return false;
+  }
+}
+
+/** What the phone last copied, or an empty text when there is nothing or it may not be read. */
+export async function pastedText(): Promise<string> {
+  if (!Clipboard) return "";
+  try {
+    return await Clipboard.getStringAsync();
+  } catch {
+    return "";
+  }
+}
 
 /**
  * Holds the screen on, or lets it time out again. A phone that locks itself suspends the app and stops a backup part way,

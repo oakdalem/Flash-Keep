@@ -70,6 +70,23 @@ export const openDrive = () => {
   throw new Error("No drive access here");
 };
 
+export const clipboardAvailable = true;
+export const copyText = async (text: string) => {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+};
+export const pastedText = async () => {
+  try {
+    return await navigator.clipboard.readText();
+  } catch {
+    return "";
+  }
+};
+
 export const encryptionAvailable = true;
 export const encryptionKey = async () => "practice";
 export const recoveryKey = async () => {

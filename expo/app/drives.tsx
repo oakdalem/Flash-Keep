@@ -11,7 +11,7 @@ import { SegmentedControl, Stepper, Toggle } from "@/components/native";
 import { DEFAULT_TOAST_SECONDS, TOAST_SECONDS } from "@/lib/toast-hold";
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
-import { encryptionAvailable, folderAccessKept, foldersAvailable, importKey, KeyNeeded, recoveryKey, WrongPlace } from "@/lib/device";
+import { clipboardAvailable, copyText, encryptionAvailable, folderAccessKept, foldersAvailable, importKey, KeyNeeded, pastedText, recoveryKey, WrongPlace } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
 import { behind, chooseDrive, clearHistory, driveId, driveOnline, dropPlainRule, removeDrive, runDrive, runSummary, setEncrypt, setHide, setKeep, setToastSeconds, setTrashAuto, setTrashDays, trashDaysOf, useStore } from "@/lib/store";
@@ -118,6 +118,21 @@ export default function DrivesScreen() {
       const keyNeeded = "This drive's list of files is encrypted with another phone's key. Under Recovery key, tap Enter a key from another phone, type that phone's key, then add the drive again.";
       toast.show({ message: e instanceof WrongPlace ? wrongPlace : e instanceof KeyNeeded ? keyNeeded : "That folder couldn't be opened. Try again." });
     }
+  }
+
+  async function copyKey() {
+    if (!key) return;
+    toast.show(
+      (await copyText(key))
+        ? { message: "Recovery key copied. Paste it where it is going, then copy something else so it doesn't stay behind.", symbol: "checkmark.circle" }
+        : { message: "The key couldn't be copied. Write it down instead." },
+    );
+  }
+
+  async function pasteKey() {
+    const text = (await pastedText()).trim();
+    if (text) setTyped(text);
+    else toast.show({ message: "There is nothing copied to paste. Copy the key first, or type it." });
   }
 
   async function showKey() {
@@ -284,6 +299,11 @@ export default function DrivesScreen() {
               <Text selectable className="text-foreground" style={{ fontSize: 17, lineHeight: 26, fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }), fontVariant: ["tabular-nums"] }}>
                 {key}
               </Text>
+              {clipboardAvailable ? (
+                <View className="items-start" style={{ marginTop: space.stack }}>
+                  <Quiet label="Copy" onPress={copyKey} />
+                </View>
+              ) : null}
             </View>
           ) : (
             <View className="items-start">
@@ -309,6 +329,7 @@ export default function DrivesScreen() {
               </Text>
               <View className="flex-row gap-stack">
                 <Quiet label="Use this key" onPress={useTyped} />
+                {clipboardAvailable ? <Quiet label="Paste" onPress={pasteKey} /> : null}
                 <Quiet label="Cancel" onPress={() => { setEntering(false); setTyped(""); }} />
               </View>
             </View>
