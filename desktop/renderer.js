@@ -232,8 +232,7 @@ $("forget").addEventListener("click", async () => {
   say("The key was removed from this computer.");
 });
 
-$("discord").onclick = () => window.fk.openLink("discord");
-$("github").onclick = () => window.fk.openLink("github");
+for (const name of ["discord", "github", "sponsors"]) $(name).onclick = () => window.fk.openLink(name);
 
 window.fk.initial().then((result) => {
   canRemember = result.canRemember;

@@ -1,13 +1,13 @@
 # Flash Keep development guide
 
-For anyone changing the code, person or AI agent. Read this first, then `AGENTS.md` (the architecture rules in short) and `roadmap.md` (what is done and what has not been tried on real hardware). Companion files: [GUIDE.md](GUIDE.md) is the user guide and [DECISIONS.md](DECISIONS.md) records why things are the way they are.
+For anyone changing the code, person or AI agent. Read this first, then `AGENTS.md` (the architecture rules in short) and `roadmap.md` (what is done and what is still open). Companion files: [GUIDE.md](GUIDE.md) is the user guide and [DECISIONS.md](DECISIONS.md) records why things are the way they are.
 
 ## What the project is
 
 - **The phone app** (`expo/`, Expo and React Native): backs up files and the whole photo library to plain USB drives plugged into the phone by cable. No backend, no account, no network. iOS and Android are one app from one codebase; platform differences stay inside `expo/lib/device.ts` and `expo/lib/words.ts`.
 - **Flash Keep Decrypt** (`desktop/`, Electron with no other dependencies): a decrypt-only computer app that reads a drive and saves readable copies. It does no backup.
 
-**Stage and terms:** the desktop app is stable; the phone apps are alpha (iOS tested intensively, Android little). The project is free under the GPL version 3 (`LICENSE`) and funded by donations only. Bug reports and feature requests go to the [Discord](https://discord.gg/WUsvExr7zG); the code is at [github.com/oakdalem/Flash-Keep](https://github.com/oakdalem/Flash-Keep), with builds on its Releases page from version 1.
+**Stage and terms:** the desktop app is beta and the phone apps are alpha. Version numbers say the stage: 0.0.x alpha, 0.1.x beta, 1.0 stable. The project is free under the GPL version 3 (`LICENSE`) and funded by donations only, through [GitHub Sponsors](https://github.com/sponsors/oakdalem). Bug reports and feature requests go to the [Discord](https://discord.gg/WUsvExr7zG); the code is at [github.com/oakdalem/FlashKeep](https://github.com/oakdalem/FlashKeep), with builds on its Releases page.
 
 ## Requirements the app must keep meeting
 
@@ -46,7 +46,7 @@ For anyone changing the code, person or AI agent. Read this first, then `AGENTS.
 | `expo/lib/drive-settings.ts` | The settings a drive carries for the phones sharing it: reading them, comparing them with the phone's, deciding what to ask. No phone APIs. Tested by `drive-settings.test.ts`. |
 | `expo/lib/browse.ts` | Folder listing, search, restore selection. Tested. |
 | `expo/lib/format.ts`, `expo/lib/ask.ts` | Time and count wording; the "delete from where" prompts. |
-| `expo/lib/links.ts` | The Discord and GitHub addresses, the stage shown in the app ("Alpha") and `openLink`. Shown under **About and help** on the Drives screen. The desktop app keeps the same two addresses in `LINKS` in `main.cjs`; change both together. |
+| `expo/lib/links.ts` | The Discord, GitHub and Sponsors addresses, the stage shown in the app (`STAGE`) and `openLink`. Shown as three small text links at the bottom of the Drives screen. The desktop app keeps the same three addresses in `LINKS` in `main.cjs`; change both together. `.github/FUNDING.yml` names the Sponsors account for the repository's Sponsor button. |
 | `expo/lib/words.ts` | Words that differ by platform ("Photos" on iPhone, "the gallery" on Android). Use it instead of writing either name into a screen. |
 | `expo/build-apk.sh` | Builds and signs the Android APK on Linux or macOS. |
 | `desktop/` | Flash Keep Decrypt. `core.cjs` (reading a drive, decrypting; plain Node, tested by `core.test.cjs`), `main.cjs` + `preload.cjs` + `index.html` + `renderer.js` (the Electron window), `cli.cjs` (same job in a terminal), `build.sh` (one `.exe`, one `.AppImage`, one `.app`). |
@@ -62,7 +62,7 @@ Checks, from `expo/`: `bun test`, `tsgo --noEmit`, `tsgo --noEmit -p tsconfig.we
 1. Read this file, `AGENTS.md` and `roadmap.md`.
 2. A backup rule (what is skipped, versioned, trashed, matched) goes in `expo/lib/sync.ts` with a test in `sync.test.ts`. Anything that touches the phone goes through `expo/lib/device.ts`, with a matching export in `device.web.ts`.
 3. From `expo/`, run `bun test`, `tsgo --noEmit`, `tsgo --noEmit -p tsconfig.web.json` and `bun run lint`. The web typecheck has known "implicitly has an 'any' type" errors in `lib/device.web.ts`; nothing else should fail. From `desktop/`, run `node --test`.
-4. Say plainly what was checked only by tests or in the browser preview and not on a real phone, and mark it in `roadmap.md`.
+4. Say plainly what was checked only by tests or in the browser preview and not on a real phone, and list it in `roadmap.md` until someone has tried it.
 5. Update the documentation (see the last requirement above), then commit.
 
 **Changing what is written on a drive**
@@ -86,6 +86,12 @@ Minimum Android 8.0 (API 26).
 1. From `expo/`: `bun install`, then `npx expo run:ios --device --configuration Release`, and pick the real phone by its name.
 2. With a free Apple Account as a Personal Team in Xcode the app runs for 7 days and is then rebuilt. Files, drives and the key survive a rebuild; deleting the app from the phone erases the key.
 
+**Making a release**
+
+1. Version numbers say the stage: 0.0.x alpha, 0.1.x beta, 1.0 stable. The phone app's number is `version` in `expo/app.json` and `expo/package.json`, and its stage word is `STAGE` in `expo/lib/links.ts`; the desktop app's is `version` in `desktop/package.json`.
+2. Raise `android.versionCode` in `expo/app.json` with every Android release; Android refuses a build whose code is lower than the one installed.
+3. The two apps are released separately on the repository's Releases page, with tags `android-v<version>` and `desktop-v<version>`. Release files carry no stage word in their names.
+
 **When a problem is reported from a phone**
 
 1. Find the rule or screen involved and reproduce it with a test in `sync.test.ts` or `browse.test.ts` first where possible.
@@ -103,7 +109,7 @@ Anything that reads or writes a drive, on any platform, must match this exactly.
   - `hash` is the md5 of the file for picked files, and `<asset id>:<modification time>` for library photos. A library id means nothing on another phone, so `content` (md5 of the readable data) is what proves two photos are the same.
   - `trashedAt` is the trash. Nothing is moved on the drive. `restoredAt` stops another phone's queued deletion from trashing a file that was put back.
 - **Encrypted file, `BKP2`**: the 4 bytes `BKP2`, 16 random bytes (the file's id), then pieces of `[4 bytes big-endian: top bit set on the last piece, low 31 bits the length][sealed piece]`. A sealed piece is AES-256-GCM in expo-crypto's "combined" form: 12-byte nonce, ciphertext, 16-byte tag. Piece 0 is a small JSON note about the file (`path`, `at` in milliseconds, `size` the real length). Pieces 1 to n are the data, up to 4 MB each; when sizes are hidden, zeros follow the data up to a rounded length (Padmé) and `size` says where the data ends. The last piece holds 8 bytes, big-endian: how many data bytes came before it, padding included. Every piece is sealed with additional authenticated data `"BKP2" | id | piece number (8 bytes big-endian) | last (1 byte, 0 or 1)`. A reader must fail when a piece does not open, when the file ends without the last piece, when anything follows the last piece, or when the count does not match. Code: `expo/lib/seal.ts` and `open()` in `desktop/core.cjs`.
-- **Encrypted file, `BKP1`** (read only, from development builds before `BKP2`): the 4 bytes `BKP1`, then repeated pieces of `[4-byte big-endian length][sealed piece]` with no additional data. Nothing ties a piece to its place. Never written, still read.
+- **Encrypted file, `BKP1`** (read only): the 4 bytes `BKP1`, then repeated pieces of `[4-byte big-endian length][sealed piece]` with no additional data. Nothing ties a piece to its place. Never written, still read.
 - **Hidden names**: with file names hidden, an encrypted copy is written to `_data/<first two characters of id>/<id>.flashkeep`, where the id is 32 random hex characters with no meaning. The record's `path` field says where each file is. Its older copies go to `_versions/_data/../<id>.flashkeep/<stamp> <id>.flashkeep`, or `/<another id>.flashkeep` with no stamp when dates are hidden too; such a copy's date is the `at` inside it.
 - **Encrypted record**: `_flashkeep.sealed` at the root is the same JSON as `_flashkeep.json`, sealed as `BKP2`. When it exists it is the record and `_flashkeep.json` is ignored. It is written once any hide option is on, the readable record is then deleted, and a drive that has it keeps it even if the options are switched off later.
 - **Settings**: `_flashkeep.settings.json` at the root, readable JSON, optional: `encrypt`, `trashAuto`, `hideNames`, `hideSizes`, `hideDates` (true or false), `keep` (0 to 10), `trashDays` (30, 60 or 90), `plain` (paths of files and folders left unencrypted), `drive` (a random name the drive is given the first time a phone chooses it; its last 8 characters are the short ID the app shows, and a phone keeps the name a drive already carries when it writes this file). Every field is optional; a reader ignores fields it does not know and treats a missing or invalid one as "not said", never as a conflict. It is never encrypted, so it can be read before a key is entered; it says nothing a look at the drive does not already show. It is not a backed-up file: listings and the desktop app skip it. Someone who can write to the drive can change it, which is why a phone never follows it without asking.
@@ -112,7 +118,7 @@ Anything that reads or writes a drive, on any platform, must match this exactly.
 
 ## Encryption, reviewed
 
-The encryption must be standard and current, with no cipher code of the project's own. What the code does, read from the installed `expo-crypto` sources (December 2026):
+The encryption must be standard and current, with no cipher code of the project's own. What the code does, read from the installed `expo-crypto` sources:
 
 - **Cipher: AES-256-GCM**, the standard authenticated cipher (NIST SP 800-38D), done by the operating system's own library: Apple CryptoKit on iPhone, `javax.crypto` `AES/GCM/NoPadding` on Android, OpenSSL through `node:crypto` on desktop. No cipher code is written in this project.
 - **Key:** 256 random bits from the system's key generator, kept in the iOS Keychain or Android Keystore. It is not derived from a password, so there is nothing to guess; the recovery key IS the key.
@@ -132,7 +138,7 @@ Three switches on the Drives screen, under Encryption, each on its own, all off 
 - **Dates**: older copies of hidden-name files carry no date in their name. The dates of visible-name files stay in their older copies' names, and the drive's own file system still shows when each file was written to it; the app cannot change that.
 - With any of the three on, the record is encrypted (`_flashkeep.sealed`), which is what really hides names, sizes, backup dates and trash dates of everything, since the readable record listed them all.
 - **Every phone and the desktop app must be updated before a switch is turned on.** A build that does not know `BKP2`, `_data/` or `_flashkeep.sealed` would see the drive as empty or unreadable and could write a second, readable record beside the encrypted one.
-- Checked by tests (`sync.test.ts`, `seal.test.ts`, `desktop/core.test.cjs`) and the switches in Quick view. Reported working on a real iPhone with only **File names** hidden; the sizes and dates switches are not tried on a phone.
+- Checked by tests (`sync.test.ts`, `seal.test.ts`, `desktop/core.test.cjs`).
 
 ## The desktop decrypt app (`desktop/`)
 
@@ -141,14 +147,14 @@ Flash Keep Decrypt reads a backup folder on a drive and saves readable copies so
 - It lists what is really on the drive by walking the folder, so it works when `_flashkeep.json` is damaged or gone; the record is only used to mark what is in the trash. Latest copies, older copies (`_versions`) and readable files are all listed; both encrypted forms (`BKP1`, `BKP2`) are read. Files under hidden names show their real names once the key is entered (from the encrypted record, or from the file itself); without the key they are listed as "Hidden name".
 - Saving keeps the folders. An older copy is saved beside the latest as `<name> (older copy <date>)<ext>`. A file already in the output folder is never written over: the new one gets ` (2)`. A wrong key, a damaged file or a file cut short fails for that file only and leaves no half-written copy.
 - **Open** decrypts one file into the computer's temporary folder and opens it; those copies are deleted when the app closes.
-- The **Discord** and **GitHub** buttons in the top bar ask the main process for one of two fixed names (`open-link`); it opens that address in the person's browser with `shell.openExternal`. The window can pass no address of its own, and the app's own network block is unchanged.
+- The **Discord**, **GitHub** and **Sponsors** links at the top of the window ask the main process for one of three fixed names (`open-link`); it opens that address in the person's browser with `shell.openExternal`. The window can pass no address of its own, and the app's own network block is unchanged.
 - Run from source: `cd desktop && npx -y electron .` (add `--no-sandbox` when it refuses to start on Linux). Without a window, needing only Node.js: `node desktop/cli.cjs <backup folder> <output folder> [--older] [--no-trash]`.
 - Build: `./desktop/build.sh` on Linux or macOS makes one download per system in `desktop/release/`; `./desktop/build.sh windows|linux|mac` makes one. It needs Node.js and curl, plus the tool named below for each, and skips a target whose tool is missing. Everything is assembled in a temporary folder; the two downloaded pieces are kept in `desktop/release/.cache/`.
   - `FlashKeepDecrypt.exe` (Windows x64, one file): the packaged app folder as a 7z archive, joined behind 7-Zip's own self-extracting module (`7zSD.sfx` from the LZMA SDK) and a short config naming the program to run. Opening it unpacks to a temporary folder, runs the app, and removes the folder when the app closes. `resedit-cli` gives the module the app's icon and name and a manifest with `asInvoker`, so Windows does not ask for administrator rights. Needs `7z`, `7zz` or `7za` (`brew install sevenzip`). The remembered key lives in the user's profile, not in the temporary folder, so it survives.
   - `FlashKeepDecrypt.AppImage` (Linux x64, one file): an AppDir (`AppRun`, a `.desktop` file, the icon, the packaged app under `app/`) squashed with `mksquashfs` (zstd) and joined behind the AppImage project's static `runtime-x86_64`. `AppRun` passes `--no-sandbox`, since Chromium's own sandbox cannot start from inside an AppImage on many systems and the app only ever loads its own files. Needs `mksquashfs` (`brew install squashfs`, or the `squashfs-tools` package). On a system without FUSE, run it with `--appimage-extract-and-run`.
   - `FlashKeepDecrypt.app` (macOS, Apple chips only): straight from `@electron/packager`.
   - All unsigned: Windows shows "unknown publisher" (More info, Run anyway), and antivirus tools are sometimes wary of self-extracting files; on macOS, if it says the app is damaged or will not open, run `xattr -cr FlashKeepDecrypt.app` and then `codesign --force --deep --sign - FlashKeepDecrypt.app` once (a build made on Linux carries no valid signature, which Apple-chip Macs insist on).
-- Checked by `node --test` (listing, older copies, byte-for-byte decrypting, wrong key, damaged and cut files, refusing to write into the drive) and by opening files laid out by the phone's own code (`expo/lib/seal.ts` run on the computer), hidden names and encrypted record included; tampered ones are refused. What is reported from real computers is in the last section.
+- Checked by `node --test` (listing, older copies, byte-for-byte decrypting, wrong key, damaged and cut files, refusing to write into the drive) and by opening files laid out by the phone's own code (`expo/lib/seal.ts` run on the computer), hidden names and encrypted record included; tampered ones are refused.
 
 ## How the Android side works
 
@@ -162,22 +168,3 @@ Everything Android-specific is in `expo/lib/device.ts`, switched by `SAF` (`Plat
 - **Renaming a drive** is typed on the drive's page (Android has no `Alert.prompt`).
 - `android.allowBackup` is false so Android never uploads the app's data to a Google account. The encryption key is in the Android Keystore through `expo-secure-store`.
 - Sharing drives with an iPhone: same on-drive format, same recovery key typed in on the Drives screen. Photo `hash` values differ per phone by design; `content` settles it. exFAT is the format both write; some Android phones cannot read exFAT or cannot write NTFS.
-
-## Tried and not yet tried on real hardware
-
-**Reported working (December 2026):**
-
-- iPhone with a real drive: backup, skipping unchanged files, older versions, a full photo backup, restoring photos, the trash, the `BKP2` form with file names hidden, and the settings question when a drive holds a different value (answered once, saved on the drive and on the phone), and each drive showing its own short ID, including two drives that had ended up with one ID being separated.
-- Android phone with a USB drive, from an APK made by `expo/build-apk.sh` on a Mac: installing, adding a drive, Recheck the drive. Early use was reported trouble-free without a list of what was used.
-- Desktop: the macOS app on a drive written by an iPhone; the Linux AppImage with no fuse2 installed and the Windows `.exe`, both including remembering the key.
-
-**Not yet tried:**
-
-- The About and help links on a phone, and the Discord and GitHub buttons in a packaged desktop app.
-- An Android phone and an iPhone sharing one drive.
-- Hiding sizes and dates, on a phone.
-- The spinners while a drive is read or rechecked, and the one-pass recheck (added after the last reported build).
-- The settings question after Recheck the drive.
-- `expo/build-apk.sh` on Linux; remembering the key in the macOS desktop app.
-- Checked by tests and the browser preview only, on either platform: the multi-phone screens (Not on this phone, Deleted elsewhere), the photo-library question on "Remove here too", the message setting, bulk restore, deletions noticed in the photo app, and adoption of copies the record lost.
-- On Android, checked on an emulator only (phone storage standing in for the drive): backup, skipping, saving a readable copy, trash and put back, renaming a drive. Not tried on Android at all: a changed file becoming an older copy, the photo library, bulk restore, large files.

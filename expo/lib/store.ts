@@ -80,8 +80,6 @@ export type State = {
   trashDays?: number;
   /** True when a backup deletes for good what has been in the drive's trash that long; otherwise only the person does. */
   trashAuto?: boolean;
-  /** Only true in data saved by early builds, which opened with example files and drives; those are dropped when the app starts. */
-  example: boolean;
   sync: { name: string; done: number; total: number; checking?: boolean } | null;
   lastRun: Run | null;
   /** The name of a drive just chosen while the app reads what is already on it; never saved. */
@@ -97,7 +95,6 @@ let state: State = {
   log: [],
   keep: DEFAULT_KEEP,
   encrypt: true,
-  example: false,
   sync: null,
   lastRun: null,
 };
@@ -121,8 +118,6 @@ function set(patch: Partial<State>) {
 AsyncStorage.getItem(KEY)
   .then((raw) => {
     if (raw) state = { ...state, ...JSON.parse(raw), sync: null, lastRun: null, reading: null };
-    // The app starts empty: examples saved by an early build are dropped.
-    if (state.example) state = { ...state, ...dropExamples() };
     setToastHold(state.toastSeconds);
     device.setRecordSealed(state.encrypt && hidesAny(state.hide));
     // Drives added before nicknames existed: a long id as a name becomes "Drive 1", and the id is kept as the folder's name.
@@ -215,12 +210,9 @@ export function trashWaiting(s: Pick<State, "files" | "deleted">, drive: DriveLi
   return n;
 }
 
-function dropExamples(): Partial<State> {
-  return state.example ? { files: [], drives: [], log: [], example: false, lastRun: null, selected: undefined, plain: [], deleted: {} } : {};
-}
 
 export async function addPicked(picked: device.Picked[]) {
-  const base = { ...state, ...dropExamples() };
+  const base = state;
   const byPath = new Map(base.files.map((f) => [filePath(f), f]));
   // A library photo the drive holds under another name keeps that name, so it is not added a second time.
   const byAsset = new Map(base.files.flatMap((f) => (f.assetId ? [[f.assetId, f] as const] : [])));
@@ -250,7 +242,7 @@ export async function addPicked(picked: device.Picked[]) {
   // Deleted here and added again: the drives take it back out of their trash.
   const kept = [...new Set([...(base.kept ?? []), ...picked.filter((p) => p.path in deleted).map((p) => p.path)])];
   for (const p of picked) delete deleted[p.path];
-  set({ ...dropExamples(), deleted, kept, files: [...fresh.reverse(), ...base.files.map((f) => replaced.get(f.id) ?? f)] });
+  set({ deleted, kept, files: [...fresh.reverse(), ...base.files.map((f) => replaced.get(f.id) ?? f)] });
   return counts;
 }
 
@@ -288,7 +280,7 @@ export async function addFolder(picked: device.Picked[]) {
 
 /** On opening the app: photos taken since last time join the backup without being asked for. */
 export function refreshLibrary() {
-  if (state.library && !state.example && !state.sync) addLibrary(false).catch(() => {});
+  if (state.library && !state.sync) addLibrary(false).catch(() => {});
 }
 
 /** Where a deletion reaches: the app (and, at the next backup, the trash on its drives), the phone's photo library, or both. */
@@ -588,13 +580,13 @@ export async function chooseDrive(replace?: string, sameId?: (known: string) => 
         mark = undefined;
       }
     }
-    const others = (state.example ? [] : state.drives).map((d) => d.name);
+    const others = state.drives.map((d) => d.name);
     link = { id: uid(), name: driveNickname(picked.name, others), folder: picked.name, kind: "folder", uri: picked.uri, manifest, mark };
   } else {
-    const n = (state.example ? [] : state.drives).filter((d) => d.kind === "practice").length + 1;
+    const n = state.drives.filter((d) => d.kind === "practice").length + 1;
     link = { id: uid(), name: `Practice drive ${n}`, kind: "practice", uri: "", manifest: {} };
   }
-  const drives = (state.example ? [] : state.drives).slice();
+  const drives = state.drives.slice();
   // A drive this phone already knows by its name is that drive, whichever row was tapped.
   const known = link.mark ? drives.findIndex((d) => d.mark === link.mark) : -1;
   const at = known >= 0 ? known : replace ? drives.findIndex((d) => d.id === replace) : -1;
@@ -602,7 +594,7 @@ export async function chooseDrive(replace?: string, sameId?: (known: string) => 
   // The name the person knows it by stays.
   if (at >= 0) drives[at] = { ...drives[at], uri: link.uri, folder: link.folder, manifest: link.manifest, mark: link.mark };
   else drives.push(link);
-  set({ ...dropExamples(), drives, selected: at >= 0 ? drives[at].id : link.id });
+  set({ drives, selected: at >= 0 ? drives[at].id : link.id });
   return true;
 }
 
@@ -713,7 +705,7 @@ export async function runSync(): Promise<Run | null> {
   if (state.sync || starting) return null;
   if (!targetDrive(state)) return null;
   // Photos deleted on the phone since the app was opened are noticed first, so this backup moves them to the trash.
-  if (state.library && !state.example) {
+  if (state.library) {
     starting = true;
     try {
       await addLibrary(false);

@@ -20,6 +20,9 @@
   .led.on { background: var(--led); box-shadow: 0 0 10px var(--led); }
   h1 { font-size: 15px; letter-spacing: 3px; margin: 0; font-weight: 700; }
   header p { margin: 0 0 0 auto; color: var(--muted); font-size: 13px; }
+  .links { display: flex; gap: 14px; flex: none; }
+  .links button { border: 0; border-radius: 4px; padding: 2px 0; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+  .links button:hover { color: var(--text); }
   .steps { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 16px 24px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; }
   .card h2 { font-size: 13px; margin: 0 0 8px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 1px; }
@@ -60,8 +63,11 @@
     <span class="led" id="led"></span>
     <h1>FLASH KEEP DECRYPT</h1>
     <p>Reads the drive only. Nothing on it is changed, and nothing goes online.</p>
-    <button id="discord" title="Bug reports and ideas. Opens in your browser.">Discord</button>
-    <button id="github" title="The code and new versions. Opens in your browser.">GitHub</button>
+    <nav class="links" aria-label="Help and support">
+      <button id="discord" title="Bug reports and ideas. Opens in your browser.">Discord</button>
+      <button id="github" title="The code and new versions. Opens in your browser.">GitHub</button>
+      <button id="sponsors" title="Support Flash Keep with a donation. Opens in your browser.">Sponsors</button>
+    </nav>
   </header>
   <section class="steps">
     <div class="card">

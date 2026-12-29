@@ -2,28 +2,25 @@
 
 ## Open
 - [ ] Try an Android phone and an iPhone sharing one drive (same recovery key; the app should offer the drive's settings on the second phone)
-- [ ] Long trial on both Android and iPhone before considering a public release; fix whatever is reported
-- [ ] Before a public release: decide the app's public package id
+- [ ] Long trial on both Android and iPhone before promoting the app; fix whatever is reported
+- [ ] Before a public release: decide the app's public package id (it cannot change afterwards without breaking updates)
 - [ ] Publish the Android APK and the computer apps on the GitHub Releases page (tags `desktop-v…` and `android-v…`; no "alpha" in the APK file name)
-- [ ] Not yet reported from real hardware: hiding sizes and dates; the reading and checking spinners and the one-pass recheck; expo/build-apk.sh on Linux; remembering the key in the macOS computer app (full list at the end of docs/DEVELOPMENT.md)
-
-## Queued: one pass, waiting for the go-ahead (GitHub Sponsors approval)
-- [ ] Version numbers: alpha is 0.0.1, beta will be 0.1.0, stable will be 1.0. Set the phone app to 0.0.1 (`expo/app.json`, `expo/package.json`) and make the docs match
-- [ ] Repository address: `oakdalem/Flash-Keep` becomes `oakdalem/FlashKeep` in the phone app, the computer app and the docs
-- [ ] Sponsors: third link to `https://github.com/sponsors/oakdalem` in both apps, `.github/FUNDING.yml`, README badge
-- [ ] Phone app, Drives screen: About and help at the very bottom under the FLASH KEEP wordmark with three small text links (Discord, GitHub, Sponsors), no big buttons
-- [ ] Phone app, Drives screen: Recent backups as its own row, closed by default, grouped by drive, compact rows
-- [ ] Phone app: remove the leftover early-build example-file check in `expo/lib/store.ts`; rename the package from `lovable-app` to `flashkeep`
-- [ ] Computer app: replace the two top-bar buttons with the same three quiet text links
-- [ ] GitHub social preview image, 1280x640, icon colours, with a short line on what the app does
-- [ ] README: centred icon, title, tagline and badges (Discord, GitHub Sponsors, Stars, Licence; no Issues or Forks); Status table just says the stage; drop "From version 1 on, ", the alpha warning sentence and the "Built with Lovable" line; three links at the bottom of Drives; supported drives (flash drives, SD cards, SSDs, hard drives, anything that holds files and folders; exFAT; hard drives may need their own power); note that outside contributions are not accepted for now
-- [ ] docs/GUIDE.md: drop "from version 1 on", the testing-status wording, the early-build drive-ID backstory and the pre-release testing snapshot; three links; GrapheneOS note (Storage Scopes or folder backup; library scan and gallery restore need full photo access, untried there); supported drives
-- [ ] docs/DEVELOPMENT.md: drop "from version 1", the date tags, "development builds before BKP2" and the pre-release testing history; three links
-- [ ] docs/DECISIONS.md: remove the paid-store sentence, "from version 1", the whole "The name" section, the date tag, the early-build example backstory and the Flatpak / Intel Mac bullet; simplify Stages; "two help links" becomes three
-- [ ] Rule for all docs: keep only what stays true for the current app; no pre-release history
+- [ ] After the trial, once the package id is fixed and the first release is tagged: submit to IzzyOnDroid, then F-Droid (both free; nothing in the app's dependencies stands in the way)
+- [ ] Upload the social preview image in the repository's settings (GitHub → Settings → General → Social preview)
+- [ ] Not yet tried on real hardware:
+  - the three links at the bottom of the Drives screen and at the top of the packaged computer app; Recent backups grouped by drive
+  - hiding sizes and dates
+  - the reading and checking spinners, the one-pass recheck, and the settings question after Recheck the drive
+  - `expo/build-apk.sh` on Linux; remembering the key in the macOS computer app
+  - by tests and Quick view only, on either platform: Not on this phone, Deleted elsewhere, the photo-library question on "Remove here too", the message setting, bulk restore, deletions noticed in the photo app, adoption of copies the record lost
+  - on Android, emulator only: backup, skipping, saving a readable copy, trash and put back, renaming a drive; not at all: a changed file becoming an older copy, the photo library, bulk restore, large files
+  - on GrapheneOS: All photos and putting photos back into the gallery (Storage Scopes)
 
 ## Done
-- [x] GPL version 3 licence; free and donation-funded; Discord and GitHub links in the phone and computer apps; stages stated (computer app stable, phone apps alpha)
+- [x] GPL version 3 licence; free and donation-funded; Discord, GitHub and Sponsors as three small text links in the phone and computer apps; `.github/FUNDING.yml`
+- [x] Versions: phone apps 0.0.1 (alpha), computer app 0.1.0 (beta); 1.0 will be stable
+- [x] Drives screen: Recent backups is one closed row, grouped by drive; version, stage and links sit under the FLASH KEEP name at the bottom
+- [x] Docs keep only what stays true for the current app: no pre-release history, dates or testing snapshots
 - [x] Phone app for iPhone and Android from one codebase: encrypted backup to one drive per run, unchanged data skipped, 0 to 10 older versions per file
 - [x] Photos, folders and files; browse, search, open, restore one or many; select and remove
 - [x] Trash on the drive for 30, 60 or 90 days, by hand or automatic; deletions in the photo app noticed

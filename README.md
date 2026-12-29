@@ -1,40 +1,56 @@
 <p align="center"><img src="desktop/icon.png" width="128" alt="Flash Keep icon"></p>
 
-# Flash Keep
+<h1 align="center">Flash Keep</h1>
 
-A phone app for iOS and Android that backs up files and photos, encrypted, to USB drives plugged in by cable. Each drive keeps its own full copy, up to 10 older versions of every file, and a trash of 30, 60 or 90 days. No account, no network, no server.
+<p align="center">Offline, encrypted backups from your phone to drives you own.<br>No cloud, no account, no server.</p>
+
+<p align="center">
+  <a href="https://discord.gg/WUsvExr7zG"><img alt="Discord" src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
+  <a href="https://github.com/sponsors/oakdalem"><img alt="Sponsor" src="https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white"></a>
+  <a href="https://github.com/oakdalem/FlashKeep/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/oakdalem/FlashKeep?style=for-the-badge&color=f7af31"></a>
+  <a href="LICENSE"><img alt="Licence: GPL-3.0" src="https://img.shields.io/badge/Licence-GPL--3.0-blue?style=for-the-badge"></a>
+</p>
+
+A phone app for iOS and Android that backs up files and photos, encrypted, to drives plugged in by cable: flash drives, SD cards, SSDs, hard drives. Each drive keeps its own full copy, up to 10 older versions of every file, and a trash of 30, 60 or 90 days. No account, no network, no server.
 
 **Documentation**
 
 - [docs/GUIDE.md](docs/GUIDE.md): the user guide. Every part of the app, what never to forget, a new or lost phone, the computer app, building, and what to do when something goes wrong.
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): for contributors. Requirements, where things live, procedures, the exact on-drive format, the encryption review.
 - [docs/DECISIONS.md](docs/DECISIONS.md): why it works the way it does, and ideas turned down.
-- `AGENTS.md`: the architecture rules in short. `roadmap.md`: what is done and what has not been tried on real hardware.
+- `AGENTS.md`: the architecture rules in short. `roadmap.md`: what is done and what is still open.
 
 ## Status
 
 | App | Stage |
 | --- | --- |
-| Flash Keep Decrypt (Windows, Linux, macOS) | **Stable** |
-| Flash Keep for iPhone | **Alpha**, tested intensively on a real iPhone |
-| Flash Keep for Android | **Alpha**, limited testing so far |
+| Flash Keep Decrypt (Windows, Linux, macOS) | **Beta** |
+| Flash Keep for iPhone | **Alpha** |
+| Flash Keep for Android | **Alpha** |
 
-While the phone apps are in alpha, try a small file first and do not make Flash Keep the only copy of anything. What has and has not been tried on real hardware is listed at the end of the [development guide](docs/DEVELOPMENT.md).
+The version number says the stage: 0.0.x is alpha, 0.1.x is beta, 1.0 is stable.
 
 ## Download
 
-From version 1 on, the Android APK and the computer apps are published on the [Releases page](https://github.com/oakdalem/Flash-Keep/releases). The iPhone app is built from source (below). Everything can always be built from this repository.
+The Android APK and the computer apps are published on the [Releases page](https://github.com/oakdalem/FlashKeep/releases). The iPhone app is built from source (below). Everything can always be built from this repository.
 
 ## Help, bug reports and ideas
 
-Joining the [Discord](https://discord.gg/WUsvExr7zG) is recommended: it is the place for bug reports, feature requests, questions and announcements. Both links are also inside the apps (phone: **Drives** → **About and help**; computer: the top bar).
+Joining the [Discord](https://discord.gg/WUsvExr7zG) is recommended: it is the place for bug reports, feature requests, questions and announcements. The Discord, GitHub and Sponsors links are also inside the apps (phone: the bottom of the **Drives** screen; computer: the top of the window).
 
 ## Free, and paid for by donations
 
-Flash Keep is free and is not sold: no price, no subscription, no ads. It relies entirely on donations.
+Flash Keep is free and is not sold: no price, no subscription, no ads. It relies entirely on donations, through [GitHub Sponsors](https://github.com/sponsors/oakdalem).
 
 - Bug fixes and small, obvious improvements continue regardless.
 - A website and releases on the App Store and Google Play happen only if donations cover what they cost (domain, hosting, store fees).
+
+## Drives that work
+
+Anything the phone can read and write when it is plugged in by cable and that holds files and folders: flash drives, SD cards in a reader, SSDs, hard drives.
+
+- Format the drive as exFAT.
+- A hard drive may need its own power (a powered hub or enclosure); a phone often cannot run one by itself.
 
 ## What it does
 
@@ -79,7 +95,7 @@ With a free Apple Account the app runs for 7 days and is then rebuilt; your data
 
 ## Flash Keep Decrypt (computer)
 
-Reads a backup drive with your recovery key and saves readable copies to another folder. It never writes to the drive and never goes online (its Discord and GitHub buttons open in your browser). It can remember the key in the computer's own key store if you tick that box.
+Reads a backup drive with your recovery key and saves readable copies to another folder. It never writes to the drive and never goes online (its Discord, GitHub and Sponsors links open in your browser). It can remember the key in the computer's own key store if you tick that box.
 
 ```sh
 cd desktop
@@ -101,8 +117,6 @@ Flash Keep is free software under the [GNU General Public License, version 3](LI
 
 ## Contributing
 
-Start with [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). After any major or important change, update this file and the three files in `docs/` in the same change.
+Outside contributions (pull requests) are not being accepted for now. Bug reports and ideas are welcome on the [Discord](https://discord.gg/WUsvExr7zG).
 
-Checks: from `expo/`, `bun test`, `tsgo --noEmit` and `bun run lint`; from `desktop/`, `node --test`.
-
-Built with [Lovable](https://lovable.dev).
+To build or change your own copy, start with [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Checks: from `expo/`, `bun test`, `tsgo --noEmit` and `bun run lint`; from `desktop/`, `node --test`.

@@ -4,9 +4,9 @@ How to use every part of Flash Keep. For changing the code, read [DEVELOPMENT.md
 
 ## Before you start
 
-- **Stage:** Flash Keep Decrypt (the computer app) is stable. The phone apps are in alpha: the iPhone app has been tested intensively, the Android app only a little. Try a small file first, and do not make Flash Keep the only copy of anything yet.
-- **Getting it:** from version 1 on, the Android APK and the computer apps are on the [Releases page](https://github.com/oakdalem/Flash-Keep/releases). The iPhone app is built from source (see Building the phone app).
-- **Help, bugs and ideas:** join the [Discord](https://discord.gg/WUsvExr7zG). It is the recommended place for bug reports, feature requests, questions and announcements. The code is at [github.com/oakdalem/Flash-Keep](https://github.com/oakdalem/Flash-Keep). Both links are in the phone app (**Drives** → **About and help**) and in the top bar of the computer app; they open in your browser, the apps themselves never go online.
+- **Stage:** Flash Keep Decrypt (the computer app) is in beta and the phone apps are in alpha. The version number says the stage: 0.0.x is alpha, 0.1.x is beta, 1.0 is stable.
+- **Getting it:** the Android APK and the computer apps are on the [Releases page](https://github.com/oakdalem/FlashKeep/releases). The iPhone app is built from source (see Building the phone app).
+- **Help, bugs and ideas:** join the [Discord](https://discord.gg/WUsvExr7zG). It is the recommended place for bug reports, feature requests, questions and announcements. The code is at [github.com/oakdalem/FlashKeep](https://github.com/oakdalem/FlashKeep), and donations go through [GitHub Sponsors](https://github.com/sponsors/oakdalem). All three links are at the bottom of the phone app's **Drives** screen and at the top of the computer app; they open in your browser, the apps themselves never go online.
 - **Cost:** free, under the GNU General Public License version 3, and paid for by donations only. A website and App Store or Google Play releases depend on donations covering their cost; bug fixes and small improvements continue either way.
 
 ## Six things never to forget
@@ -18,9 +18,13 @@ How to use every part of Flash Keep. For changing the code, read [DEVELOPMENT.md
 5. **Update every phone and the computer app before switching on anything under "Hide on the drives"**, and keep them on the same version when they share a drive.
 6. **Format drives as exFAT.** Both iPhone and Android write it. FAT32 cannot hold a file over 4 GB; NTFS is read-only on phones.
 
+## Drives that work
+
+Anything the phone can read and write when it is plugged in by cable and that holds files and folders: flash drives, SD cards in a reader, SSDs and hard drives. Format it as exFAT. A hard drive may need its own power (a powered hub or enclosure), because a phone often cannot run one by itself.
+
 ## What the app does, in short
 
-- Backs up files, folders and the whole photo library to USB drives plugged into the phone by cable. No account, no internet, no server.
+- Backs up files, folders and the whole photo library to drives plugged into the phone by cable. No account, no internet, no server.
 - One drive per backup. Any number of drives; each holds its own full copy.
 - Unchanged files are skipped. A changed file is written again and the old one is kept as an older version: as many per file as you choose, from 0 to 10. When a file has more older versions than that, the oldest is deleted from the drive for good at once; it does not go to the trash.
 - Encrypted with AES-256-GCM unless a file or folder is set to stay readable.
@@ -33,6 +37,8 @@ How to use every part of Flash Keep. For changing the code, read [DEVELOPMENT.md
 **First time:** the app opens empty, with no files and no drives. Plug in a drive and press **Add a drive** on the first screen (or on the **Drives** screen); the folder picker opens, and you choose the drive or a folder on it. While the app reads what is already there it shows a spinner and "Reading (drive name)". A full drive can take a moment.
 
 **Add things to back up** (first screen, **Add**): **All photos**, **Choose photos**, **A folder**, **Files**.
+
+**GrapheneOS:** **Choose photos** uses the system's own picker and needs no permission. **All photos**, and putting photos back into the gallery, need full access to photos and videos. With Storage Scopes, either give the app the folders that hold your photos or back those folders up with **Add** → **A folder**. **All photos** and putting photos back into the gallery have not been tried on GrapheneOS.
 
 **Back up:** plug in one drive, open the app, press the big button. If it says **Choose the drive again**, press it and pick the drive's folder: iPhone forgets folder access when the app restarts; Android normally remembers.
 
@@ -81,8 +87,9 @@ How to use every part of Flash Keep. For changing the code, read [DEVELOPMENT.md
 | Recovery key | **Show recovery key**; **Enter a key from another phone**. |
 | Hide on the drives | **File names**, **File sizes**, **Dates**: any mix, all off unless switched on. Only affects encrypted files written from then on. See thing 5 above. |
 | Messages | How long in-app messages stay: 10, 20, 30 or 60 seconds, or until closed. 30 unless changed. Every message has an X. |
-| About and help | The version and stage of the app, **Join the Discord** and **Code on GitHub** (both open in the browser). |
-| Recent backups | Each run with its time and which drive. |
+| Recent backups | One row, closed until you tap it. The latest backups are grouped by drive, each with its time and what it did. |
+
+At the very bottom of the screen, under the FLASH KEEP name: the app's version and stage, and three links, **Discord**, **GitHub** and **Sponsors**, which open in the browser.
 
 Under **Settings**, each section is one row showing its current value (for example "90 days, then deleted by hand"); tap it to open it in place.
 
@@ -110,14 +117,14 @@ Deleting things by hand on the drive is allowed; run **Recheck the drive** after
 
 ## Flash Keep Decrypt (the computer app)
 
-Opens a drive and saves readable copies to another folder. It never writes to the drive and never goes online; the **Discord** and **GitHub** buttons in its top bar open those pages in your browser.
+Opens a drive and saves readable copies to another folder. It never writes to the drive and never goes online; the **Discord**, **GitHub** and **Sponsors** links at the top of its window open those pages in your browser.
 
 1. Start it, type the recovery key, choose the drive's backup folder.
 2. Search, tick what is wanted (older copies and trashed files can be shown or hidden), choose an output folder that is not on the drive, save.
 3. **Open** on a row shows one file; that temporary copy is deleted when the app closes.
 4. **Remember the key on this computer** keeps the key in the computer's own key store; **Forget the key** removes it. Only tick it on a computer that is yours.
 
-Getting it: from the [Releases page](https://github.com/oakdalem/Flash-Keep/releases) from version 1 on, or built from this repository: `cd desktop`, then `./build.sh` on Linux or macOS. It makes one thing per system in `desktop/release/`: `FlashKeepDecrypt.exe` for Windows (a single file, nothing to install; it takes a few seconds to open because it unpacks itself each time), `FlashKeepDecrypt.AppImage` for Linux (a single file: allow it to run, then double-click) and `FlashKeepDecrypt.app` for Macs with an Apple chip. It needs Node.js and curl, plus 7-Zip for the Windows file (`brew install sevenzip`) and `mksquashfs` for the Linux file (`brew install squashfs`); `./build.sh windows`, `linux` or `mac` makes just one. If the AppImage will not start, install your system's FUSE package or run it with `--appimage-extract-and-run`. Without building anything: `npx -y electron .` in `desktop/`, or with no window at all `node desktop/cli.cjs <backup folder> <output folder>`.
+Getting it: from the [Releases page](https://github.com/oakdalem/FlashKeep/releases), or built from this repository: `cd desktop`, then `./build.sh` on Linux or macOS. It makes one thing per system in `desktop/release/`: `FlashKeepDecrypt.exe` for Windows (a single file, nothing to install; it takes a few seconds to open because it unpacks itself each time), `FlashKeepDecrypt.AppImage` for Linux (a single file: allow it to run, then double-click) and `FlashKeepDecrypt.app` for Macs with an Apple chip. It needs Node.js and curl, plus 7-Zip for the Windows file (`brew install sevenzip`) and `mksquashfs` for the Linux file (`brew install squashfs`); `./build.sh windows`, `linux` or `mac` makes just one. If the AppImage will not start, install your system's FUSE package or run it with `--appimage-extract-and-run`. Without building anything: `npx -y electron .` in `desktop/`, or with no window at all `node desktop/cli.cjs <backup folder> <output folder>`.
 
 - Windows says "unknown publisher": More info, Run anyway.
 - macOS says the app is damaged: run `xattr -cr FlashKeepDecrypt.app`, then `codesign --force --deep --sign - FlashKeepDecrypt.app`, once.
@@ -129,7 +136,7 @@ Getting it: from the [Releases page](https://github.com/oakdalem/Flash-Keep/rele
 ```sh
 brew install git node openjdk@17 oven-sh/bun/bun
 brew install --cask android-commandlinetools
-git clone https://github.com/oakdalem/Flash-Keep.git     # once; afterwards: git pull
+git clone https://github.com/oakdalem/FlashKeep.git     # once; afterwards: git pull
 ./expo/build-apk.sh            # saves ~/FlashKeep.apk
 ./expo/build-apk.sh install    # also installs on a phone plugged in with USB debugging on
 ```
@@ -155,17 +162,9 @@ Pick the real phone by its name, not a model name (those are simulators). First 
 | A backup stops with an error | The message names the file and the reason. Check the cable and that the drive has power (big spinning drives need a powered hub), then back up again: finished files are skipped. |
 | "That copy couldn't be opened. Check the drive and the recovery key." | The key on this phone is not the one the file was encrypted with, or the file is damaged. Enter the right key on the **Drives** screen. |
 | The app seems stuck after choosing a drive or pressing **Recheck the drive** | It is reading the drive, which takes longer the fuller the drive is. Leave the drive plugged in and wait for the spinner to finish. |
-| Two drives show the same ID, or an unplugged one looked plugged in | The drives and the folders chosen on them have the same names, so the iPhone gives both one address, and an early build could put one drive's ID on the other. Plug in only the drive that shows the wrong ID, tap **Choose again** under its row (or **Add a drive** if it has no row), and when the app asks whether it is the other drive, answer **No, a different drive**. It gets an ID of its own; nothing else on it changes. The nicknames may now sit on the wrong drives: rename them on each drive's page. After that, a drive may show files waiting that the app listed as backed up: during the mix-up they were written to the other drive, and the next backup puts them on this one. |
+| Two drives show the same ID | One drive is a copy of the other, made on a computer, so it carries the same ID. Plug in only the copy, tap **Choose again** under its row (or **Add a drive** if it has no row), and when the app asks whether it is the other drive, answer **No, a different drive**. It gets an ID of its own; nothing else on it changes. |
 | Deleted something on the drive by hand | **Recheck the drive**, then back up. |
 | A file over 4 GB will not copy | The drive is FAT32. Reformat as exFAT (this erases the drive). |
 | A new Android build will not install over the app | It was signed with a different keystore. Use the saved copy of `~/.flashkeep/flashkeep.keystore`. |
 | A build stops with `npm error EACCES: permission denied` under `~/.npm` | Something was once installed with `sudo npm`, which left files there that your user cannot change. Run `sudo chown -R $(id -u):$(id -g) ~/.npm` once, then build again. |
 | iPhone app stops opening after a week | Free signing expired. Build again; data stays. |
-
-## What has and has not been tried for real
-
-Reported working on real hardware: on an iPhone with a real drive, backup, skipping unchanged files, older versions, a full photo backup, restoring photos, the trash, and the encrypted form with file names hidden; on an Android phone with a USB drive, adding a drive and rechecking it; the computer app on macOS, Linux and Windows.
-
-Not yet tried: an Android phone and an iPhone sharing one drive, and hiding sizes and dates. The full list is at the end of [DEVELOPMENT.md](DEVELOPMENT.md).
-
-A safe first test of anything new: one small file, back it up, open it on the other phone and in the computer app, before trusting it with everything.

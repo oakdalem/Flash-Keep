@@ -2,7 +2,7 @@
   "expo": {
     "name": "Flash Keep",
     "slug": "p492d3263277848d09cc61a9ad5686c2e",
-    "version": "1.0.0",
+    "version": "0.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",

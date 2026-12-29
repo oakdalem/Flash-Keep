@@ -18,7 +18,7 @@ import { behind, chooseDrive, driveId, driveOnline, dropPlainRule, removeDrive, 
 import { MAX_KEEP, TRASH_CHOICES, keepOf } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { useDriveWatch } from "@/lib/drive-watch";
-import { DISCORD_URL, GITHUB_URL, STAGE, openLink } from "@/lib/links";
+import { DISCORD_URL, GITHUB_URL, SPONSORS_URL, STAGE, openLink } from "@/lib/links";
 import { hairline, space, useThemeColors } from "@/lib/theme";
 import { wrongPlace } from "@/lib/words";
 
@@ -107,6 +107,15 @@ export default function DrivesScreen() {
   const days = trashDaysOf(s);
   const plainCount = (s.plain ?? []).length;
   const toastSeconds = s.toastSeconds ?? DEFAULT_TOAST_SECONDS;
+  // Recent backups, gathered under the drive each went to; drives and runs keep their newest-first order.
+  const recent: { key: string; name: string; id?: string; runs: typeof s.log }[] = [];
+  for (const run of s.log) {
+    const to = runDrive(run, s.drives);
+    const key = to ? `${to.name}|${to.id ?? ""}` : "";
+    const group = recent.find((g) => g.key === key);
+    if (group) group.runs.push(run);
+    else recent.push({ key, name: to?.name ?? "Unknown drive", id: to?.id, runs: [run] });
+  }
   const hidden = [s.hide?.names ? "Names" : "", s.hide?.sizes ? "Sizes" : "", s.hide?.dates ? "Dates" : ""].filter(Boolean);
 
   return (
@@ -323,40 +332,56 @@ export default function DrivesScreen() {
         />
       </Section>
 
-      <Section title="About and help" summary={`Version ${Constants.expoConfig?.version ?? "1.0.0"}, ${STAGE}`}>
-        <Text className="text-muted-foreground" style={small}>
-          The phone app is in its {STAGE.toLowerCase()} stage: test it with a small file before trusting it with everything. Flash Keep is free and paid for by donations. Bug reports and ideas are welcome on Discord.
-        </Text>
-        <View className="flex-row flex-wrap gap-stack">
-          <Quiet label="Join the Discord" onPress={() => open(DISCORD_URL)} />
-          <Quiet label="Code on GitHub" onPress={() => open(GITHUB_URL)} />
-        </View>
-        <Text className="text-muted-foreground" style={small}>These open in your browser. The app itself never goes online.</Text>
-      </Section>
-
       {s.log.length > 0 ? (
-        <>
-          <Heading>Recent backups</Heading>
-          {s.log.slice(0, 8).map((run, i) => {
-            const to = runDrive(run, s.drives);
-            return (
-            <View key={run.at}>
-              {i > 0 ? line : null}
-              <View className="min-h-[52px] justify-center gap-[2px] py-stack">
-                <Text className="text-foreground" style={{ fontSize: 17, lineHeight: 22 }}>{when(run.at)}</Text>
-                {to ? <Text className="text-foreground" style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{to.name}</Text> : null}
-                {to?.id ? <Text numberOfLines={1} ellipsizeMode="middle" className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>{to.id}</Text> : null}
-                <Text className="text-muted-foreground" style={{ fontSize: 15, lineHeight: 20 }}>{runSummary(run)}</Text>
+        <Section title="Recent backups" summary={`${plural(s.log.length, "backup")}, the last on ${when(s.log[0].at)}`}>
+          {recent.map((group) => (
+            <View key={group.key} className="gap-inline">
+              <View className="gap-[2px]">
+                <Text className="text-foreground" style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{group.name}</Text>
+                {group.id ? <Text numberOfLines={1} ellipsizeMode="middle" className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>{group.id}</Text> : null}
               </View>
+              {group.runs.map((run) => (
+                <View key={run.at} className="flex-row gap-stack">
+                  <Text className="text-foreground" style={{ fontSize: 13, lineHeight: 18, width: 132, fontVariant: ["tabular-nums"] }}>{when(run.at)}</Text>
+                  <Text className="flex-1 text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>{runSummary(run)}</Text>
+                </View>
+              ))}
             </View>
-            );
-          })}
-        </>
+          ))}
+        </Section>
       ) : null}
 
-      <Text className="pt-pause text-center text-muted-foreground" style={{ fontSize: 15, fontWeight: "700", letterSpacing: 3 }}>
-        FLASH KEEP
-      </Text>
+      <View className="items-center gap-inline pt-pause">
+        <Text className="text-center text-muted-foreground" style={{ fontSize: 15, fontWeight: "700", letterSpacing: 3 }}>
+          FLASH KEEP
+        </Text>
+        <Text className="text-center text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>
+          Version {Constants.expoConfig?.version ?? "0.0.1"} · {STAGE}
+        </Text>
+        <Text className="text-center text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>
+          Free, and paid for by donations. Bug reports and ideas are welcome on Discord.
+        </Text>
+        <View className="flex-row flex-wrap justify-center">
+          {[
+            { label: "Discord", url: DISCORD_URL },
+            { label: "GitHub", url: GITHUB_URL },
+            { label: "Sponsors", url: SPONSORS_URL },
+          ].map((link) => (
+            <Pressable
+              key={link.label}
+              accessibilityRole="link"
+              accessibilityLabel={`${link.label}, opens in your browser`}
+              onPress={() => open(link.url)}
+              className="min-h-[44px] min-w-[44px] items-center justify-center px-[14px] active:opacity-60"
+            >
+              <Text style={{ fontSize: 13, lineHeight: 18, color: c.accent, textDecorationLine: "underline" }}>{link.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <Text className="text-center text-muted-foreground" style={{ fontSize: 12, lineHeight: 16 }}>
+          These open in your browser. The app itself never goes online.
+        </Text>
+      </View>
     </ScrollView>
     </KeyboardAvoidingView>
   );
