@@ -211,6 +211,25 @@ export default function VaultScreen() {
     }
   }
 
+  // The drive that is plugged in is the one used, whichever was tapped or used last; the person is told when it turns up.
+  const targetId = target?.id;
+  const had = useRef<string | undefined>(targetId);
+  useEffect(() => {
+    const before = had.current;
+    had.current = targetId;
+    if (!target || s.sync || round) return;
+    if (s.selected !== target.id) selectDrive(target.id);
+    if (!before && folderAccessKept && target.kind === "folder") toast.show({ message: `${target.name} found.`, symbol: "checkmark.circle" });
+  }, [targetId]);
+  function choose(id: string) {
+    const drive = s.drives.find((d) => d.id === id);
+    if (drive && target && drive.id !== target.id && !driveOnline(drive)) {
+      toast.show({ message: `${drive.name} isn't plugged in, so ${target.name} stays the drive in use.` });
+      return;
+    }
+    selectDrive(id);
+  }
+
   const headline = s.reading
     ? `Reading ${s.reading}`
     : s.sync
@@ -218,7 +237,7 @@ export default function VaultScreen() {
     : s.drives.length === 0
       ? "Add a drive to back up to"
       : !target
-        ? again ? (folderAccessKept ? `Plug in ${again.name}` : `Choose ${again.name} again`) : "Plug in a drive"
+        ? again ? (folderAccessKept ? (s.drives.length > 1 ? "Looking for your drives" : `Looking for ${again.name}`) : `Choose ${again.name} again`) : "Plug in a drive"
         : waiting > 0
           ? `${plural(waiting, "file")} waiting for ${target.name}`
           : toTrash > 0
@@ -230,7 +249,7 @@ export default function VaultScreen() {
     ? round ? "Keep every drive plugged in." : "Keep the drive plugged in."
     : !target && again
       ? folderAccessKept
-        ? "The app finds it by itself once it is plugged in. If it doesn't, choose its folder again."
+        ? "Plug a drive in: the app finds it and opens it by itself, whichever one it is. If it doesn't, choose its folder again."
         : "Each time the app starts, the iPhone asks you to pick the drive's folder once more. Plug it in and pick the same folder as before."
     : s.lastRun && s.lastRun.drive === target?.name
       ? runSummary(s.lastRun)
@@ -413,7 +432,7 @@ export default function VaultScreen() {
         contentContainerStyle={{ ...readable, flexGrow: 1, paddingBottom: insets.bottom + barHeight + space.pause + extra }}
         ListHeaderComponent={
           <View className="px-margin pt-stack" style={{ paddingBottom: space.item }}>
-            <Enclosure bays={bays} busy={!!s.sync || !!s.reading} headline={headline} detail={detail} onSelect={selectDrive} />
+            <Enclosure bays={bays} busy={!!s.sync || !!s.reading} headline={headline} detail={detail} onSelect={choose} />
             {s.files.length > 0 ? (
               <Input
                 className="mt-inset"

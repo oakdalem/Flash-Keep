@@ -11,6 +11,7 @@
 - [ ] After the trial, once the package id is fixed and the first release is tagged: submit to IzzyOnDroid, then F-Droid (both free; nothing in the app's dependencies stands in the way)
 - [ ] Upload the social preview image in the repository's settings (GitHub → Settings → General → Social preview)
 - [ ] Not yet tried on real hardware:
+  - Stop during a backup and during Back up all plugged-in drives; on Android, the notice while the app looks for a known drive, the "found" message when one is plugged in, and a second drive at another drive's address not being taken for it
   - the three links at the bottom of the Drives screen and at the top of the packaged computer app; Recent backups grouped by drive, with Clear history, Clear all history and their Undo
   - hiding sizes and dates
   - the screen staying on during a backup, during Back up all plugged-in drives and during Restore many at once, and going back to its normal timeout afterwards, on an iPhone and an Android phone
