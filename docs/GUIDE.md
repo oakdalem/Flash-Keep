@@ -38,7 +38,7 @@ Anything the phone can read and write when it is plugged in by cable and that ho
 
 **Add things to back up** (first screen, **Add**): **All photos**, **Choose photos**, **A folder**, **Files**.
 
-**GrapheneOS:** **Choose photos** uses the system's own picker and needs no permission. **All photos**, and putting photos back into the gallery, need full access to photos and videos. With Storage Scopes, either give the app the folders that hold your photos or back those folders up with **Add** → **A folder**. **All photos** and putting photos back into the gallery have not been tried on GrapheneOS.
+**GrapheneOS:** **Choose photos** uses the system's own picker and needs no permission. **All photos**, and putting photos back into the gallery, need full access to photos and videos. With Storage Scopes, either give the app the folders that hold your photos or back those folders up with **Add** → **A folder**.
 
 **Back up:** plug in one drive, open the app, press the big button. If it says **Choose the drive again**, press it and pick the drive's folder: iPhone forgets folder access when the app restarts; Android normally remembers.
 
@@ -58,7 +58,7 @@ Anything the phone can read and write when it is plugged in by cable and that ho
 - **Delete in the phone's photo app:** noticed at the next backup, and the drive's copy goes to the trash.
 - **Delete from a folder in the Files app:** only noticed when that folder is added again with **Add → A folder**.
 - **Single picked files** must be deleted inside the app.
-- **Trash length:** **Drives** screen → **Trash**: 30, 60 or 90 days (90 unless changed), and **Delete automatically** on or off (off unless changed). The days are counted from a date written on the drive, so two phones agree. Each phone has its own setting for the length.
+- **Trash length:** **Drives** screen → **Trash**: 30, 60 or 90 days (90 unless changed), and **Delete automatically** on or off (off unless changed). The days are counted from a date written on the drive, so two phones agree. The length and **Delete automatically** are settings the drive carries, so phones sharing a drive use the same ones (see Two phones, one drive).
 - **Trash screen:** **Trash** on the first screen or on a drive's page. **Put back** takes the file out of the trash and returns it to the phone (a photo goes back into the photo library).
 - Nothing is moved on the drive when a file is trashed; the drive's record just carries the date. Files in the trash still take up space until deleted for good.
 - On Android, deleting from the gallery through Flash Keep is permanent on the phone (it skips the gallery app's own trash). The drive's trash still holds the backup.

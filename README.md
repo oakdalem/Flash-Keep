@@ -22,7 +22,6 @@ A phone app for iOS and Android that backs up files and photos, encrypted, to dr
 - [docs/GUIDE.md](docs/GUIDE.md): the user guide. Every part of the app, what never to forget, a new or lost phone, the computer app, building, and what to do when something goes wrong.
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): for contributors. Requirements, where things live, procedures, the exact on-drive format, the encryption review.
 - [docs/DECISIONS.md](docs/DECISIONS.md): why it works the way it does, and ideas turned down.
-- `AGENTS.md`: the architecture rules in short. `roadmap.md`: what is done and what is still open.
 
 ## Status
 
@@ -37,17 +36,6 @@ The version number says the stage: 0.0.x is alpha, 0.1.x is beta, 1.0 is stable.
 ## Download
 
 The Android APK and the computer apps are published on the [Releases page](https://github.com/oakdalem/FlashKeep/releases). The iPhone app is built from source (below). Everything can always be built from this repository.
-
-## Help, bug reports and ideas
-
-Joining the [Discord](https://discord.gg/WUsvExr7zG) is recommended: it is the place for bug reports, feature requests, questions and announcements. The Discord, GitHub and Sponsors links are also inside the apps (phone: the bottom of the **Drives** screen; computer: the top of the window).
-
-## Free, and paid for by donations
-
-Flash Keep is free and is not sold: no price, no subscription, no ads. It relies entirely on donations, through [GitHub Sponsors](https://github.com/sponsors/oakdalem).
-
-- Bug fixes and small, obvious improvements continue regardless.
-- A website and releases on the App Store and Google Play happen only if donations cover what they cost (domain, hosting, store fees).
 
 ## Drives that work
 
@@ -119,12 +107,23 @@ One download per system: a single `.exe` for Windows, a single `.AppImage` for L
 
 AES-256-GCM from the operating system's own library, a random 256-bit key (your recovery key), a fresh random nonce for every 4 MB piece, and every piece tied to its file and place so a tampered copy is refused. File contents are always encrypted; names, sizes and dates are hidden when you switch that on. Keep every phone and the computer app on the same version before switching it on. Details and known limits: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Encryption, reviewed".
 
+## Help, bug reports and ideas
+
+Joining the [Discord](https://discord.gg/WUsvExr7zG) is recommended: it is the place for bug reports, feature requests, questions and announcements. The Discord, GitHub and Sponsors links are also inside the apps (phone: the bottom of the **Drives** screen; computer: the top of the window).
+
+## Free, and paid for by donations
+
+Flash Keep is free and is not sold: no price, no subscription, no ads. It relies entirely on donations, through [GitHub Sponsors](https://github.com/sponsors/oakdalem).
+
+- Bug fixes and small, obvious improvements continue regardless.
+- A website and releases on the App Store and Google Play happen only if donations cover what they cost (domain, hosting, store fees).
+
 ## Licence
 
 Flash Keep is free software under the [GNU General Public License, version 3](LICENSE). You may use, study, share and change it; a changed version you share must be published under the same licence. The name Flash Keep and its icon are not covered: a changed version must use another name.
 
 ## Contributing
 
-Outside contributions (pull requests) are not being accepted for now. Bug reports and ideas are welcome on the [Discord](https://discord.gg/WUsvExr7zG).
+Outside contributions (pull requests) are not being accepted for now.
 
 To build or change your own copy, start with [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Checks: from `expo/`, `bun test`, `tsgo --noEmit` and `bun run lint`; from `desktop/`, `node --test`.
