@@ -627,3 +627,19 @@ test("on Android only the camera, picture and video folders count as the gallery
   // An address that names no storage folder is left in.
   expect(inGallery("ph://ABC/L0/001")).toBe(true);
 });
+
+test("a backup that is stopped finishes the file in hand, leaves the rest, and the next backup carries on", async () => {
+  const drive = memoryDrive();
+  const files = [file("a.pdf", "h1"), file("b.jpg", "h2"), file("c.mov", "h3")];
+  let written = 0;
+  const first = await syncToDrive(files, drive, { onFile: () => written++, stop: () => written >= 1, purgeAfterDays: 30 });
+  expect(first.stopped).toBe(true);
+  expect(first.steps).toEqual({ "a.pdf": "new" });
+  expect(drive.files.get("a.pdf")).toBe("local:h1");
+  expect(drive.files.has("b.jpg")).toBe(false);
+  expect(Object.keys(parseManifest(drive.files.get(MANIFEST_PATH)!))).toEqual(["a.pdf"]);
+
+  const second = await syncToDrive(files, drive);
+  expect(second.stopped).toBeFalsy();
+  expect(second.steps).toEqual({ "a.pdf": "same", "b.jpg": "new", "c.mov": "new" });
+});

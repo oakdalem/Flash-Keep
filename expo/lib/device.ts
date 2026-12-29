@@ -789,9 +789,9 @@ export function driveReachable(uri: string, mark?: string): boolean {
       ok = true;
     }
   } catch {}
-  // The iPhone gives two drives with the same volume and folder names one address, so the drive at it also has to be
-  // the one meant. Android's address carries the volume's own id, and its files are not read this way.
-  if (ok && mark && !SAF) {
+  // Two drives can sit at one address: the iPhone names it after the volume and folder, and Android after the volume's
+  // serial number, which two drives formatted alike can share. So the drive at it also has to be the one meant.
+  if (ok && mark) {
     let text: string | null = null;
     try {
       const file = fileIn(uri, SETTINGS);

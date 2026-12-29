@@ -56,7 +56,7 @@ While something is being added, the bottom of the first screen says so, with a r
 
 Deleting one of these in the app removes that copy from the phone.
 
-**Back up:** plug in one drive, open the app, press the big button. The screen stays on by itself until the backup ends, so the phone does not lock and stop it part way; keep the app open, do not press the power button, and for a long first backup keep the phone charged. If it says **Choose the drive again**, press it and pick the drive's folder: iPhone forgets folder access when the app restarts; Android normally remembers.
+**Back up:** plug in one drive, open the app, press the big button. The screen stays on by itself until the backup ends, so the phone does not lock and stop it part way; keep the app open, do not press the power button, and for a long first backup keep the phone charged. **Stop**, under the progress bar, ends a backup early, for instance when the wrong drive is plugged in: the file being copied is finished first, so nothing is left half written, what was copied stays on the drive, and the next backup carries on from there. With **Back up all plugged-in drives** it also leaves the remaining drives alone. If it says **Choose the drive again**, press it and pick the drive's folder: iPhone forgets folder access when the app restarts; Android normally remembers.
 
 **Find things:** the search field and folders on the first screen. Folders open in place.
 
@@ -187,6 +187,7 @@ Pick the real phone by its name, not a model name (those are simulators). First 
 | "This drive's list of files is encrypted with another phone's key." when adding a drive | The drive hides file names, sizes or dates, so its list of files is encrypted, and this phone has a different key. **Drives** → **Recovery key** → **Enter a key from another phone**, type the key of the phone that made the drive, then add the drive again. |
 | "That copy couldn't be opened. Check the drive and the recovery key." | The key on this phone is not the one the file was encrypted with, or the file is damaged. Enter the right key on the **Drives** screen. |
 | The app seems stuck after choosing a drive or pressing **Recheck the drive** | It is reading the drive, which takes longer the fuller the drive is. Leave the drive plugged in and wait for the spinner to finish. |
+| A drive shows as another drive, or lights up under another drive's name | It carries that drive's ID in its `_flashkeep.settings.json`. Tap **Add a drive**, pick it, and answer **No, a different drive**: it gets an ID and a row of its own. |
 | Two drives show the same ID | One drive is a copy of the other, made on a computer, so it carries the same ID. Plug in only the copy, tap **Choose again** under its row (or **Add a drive** if it has no row), and when the app asks whether it is the other drive, answer **No, a different drive**. It gets an ID of its own; nothing else on it changes. |
 | Deleted something on the drive by hand | **Recheck the drive**, then back up. |
 | A file over 4 GB will not copy | The drive is FAT32. Reformat as exFAT (this erases the drive). |

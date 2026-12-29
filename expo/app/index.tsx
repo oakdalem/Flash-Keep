@@ -2,7 +2,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -18,7 +18,7 @@ import { plural, when } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
 import { askSameId, askWhere, deletedMessage, settleDriveSettings } from "@/lib/ask";
-import { addFolder, foldersToChoose, addLibrary, addPicked, behind, chooseDrive, driveOnline, refreshLibrary, deleteFiles, photosAmong, runSummary, runSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, driveOnly, deletedElsewhere, useStore } from "@/lib/store";
+import { addFolder, foldersToChoose, addLibrary, addPicked, behind, chooseDrive, driveOnline, refreshLibrary, deleteFiles, photosAmong, runSummary, runSync, stopSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, driveOnly, deletedElsewhere, useStore } from "@/lib/store";
 import { backupQueue, filePath, formatBytes, isPlain, type Step, type VaultFile } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { useDriveWatch } from "@/lib/drive-watch";
@@ -308,21 +308,36 @@ export default function VaultScreen() {
       return;
     }
     const run = await runSync();
-    if (run && !run.failed) success();
+    if (run && !run.failed && !run.stopped) success();
   }
 
   // Every plugged-in drive with something waiting, one after another. A drive that stops does not hold up the rest.
+  // Set by Stop during a round of drives, so the drives still waiting are left alone too.
+  const halt = useRef(false);
+  const [halting, setHalting] = useState(false);
+  function stop() {
+    halt.current = true;
+    setHalting(true);
+    stopSync();
+  }
+  useEffect(() => {
+    if (!s.sync && !round) setHalting(false);
+  }, [s.sync, round]);
+
   async function syncAll() {
     if (round || s.sync || due.length === 0) return;
     const queue = due;
     const first = s.selected;
     const stopped: string[] = [];
     let finished = 0;
+    let halted = false;
+    halt.current = false;
     // Held for the whole round, so the screen does not time out in the gap between two drives.
     keepScreenOn("round", true);
     try {
       for (let i = 0; i < queue.length; i++) {
         const drive = queue[i];
+        if (halt.current) break;
         if (!driveOnline(drive)) {
           stopped.push(drive.name);
           continue;
@@ -338,15 +353,20 @@ export default function VaultScreen() {
         }
         const run = await runSync();
         if (!run) break;
-        if (run.failed) stopped.push(drive.name);
+        if (run.stopped) halt.current = true;
+        else if (run.failed) stopped.push(drive.name);
         else finished++;
       }
     } finally {
+      halted = halt.current;
+      halt.current = false;
       keepScreenOn("round", false);
       setRound(null);
       if (first) selectDrive(first);
     }
-    if (finished === queue.length) {
+    if (halted) {
+      toast.show({ message: `You stopped the backup. ${finished} of ${plural(queue.length, "drive")} finished; what was copied is kept.` });
+    } else if (finished === queue.length) {
       success();
       toast.show({ message: `Backed up to all ${queue.length} drives.` });
     } else {
@@ -554,6 +574,15 @@ export default function VaultScreen() {
                   max={Math.max(1, s.sync?.total ?? 1)}
                   valueText={`${s.sync?.done ?? 0} of ${s.sync?.total ?? 0} copies written`}
                 />
+                {halting || s.sync?.stopping ? (
+                  <Text className="text-muted-foreground" style={{ fontSize: 14, lineHeight: 19 }}>
+                    Stopping once this file is finished, so nothing is left half written. A big video can take a moment.
+                  </Text>
+                ) : (
+                  <View className="items-center">
+                    <Quiet label="Stop" onPress={stop} />
+                  </View>
+                )}
               </View>
             ) : !target ? (
               <GlassButton prominent fullWidth tint={c.primary} label={s.drives.length === 0 ? "Add a drive" : again ? "Choose the drive again" : "Check drives"} onPress={again || s.drives.length === 0 ? reconnect : () => router.push("/drives")} />

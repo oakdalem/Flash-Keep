@@ -294,6 +294,8 @@ export type SyncResult = {
   asked: string[];
   /** Files deleted for good because their time in the trash was up and the person chose automatic deleting. */
   purged: number;
+  /** True when the person stopped the backup: the files after the one being written were left for next time. */
+  stopped?: boolean;
 };
 
 /** New files are recorded in batches; a changed file is recorded at once, because its old copy has just moved. */
@@ -302,7 +304,7 @@ const SAVE_EVERY = 25;
 export async function syncToDrive(
   files: readonly VaultFile[],
   drive: Drive,
-  options: { keep?: number; now?: () => number; onFile?: (file: VaultFile, step: Step) => void; onLook?: (file: VaultFile) => void; deleted?: Readonly<Record<string, number>>; untrash?: ReadonlySet<string> | "all"; hide?: Hide; newId?: () => string; purgeAfterDays?: number } = {},
+  options: { keep?: number; now?: () => number; onFile?: (file: VaultFile, step: Step) => void; onLook?: (file: VaultFile) => void; stop?: () => boolean; deleted?: Readonly<Record<string, number>>; untrash?: ReadonlySet<string> | "all"; hide?: Hide; newId?: () => string; purgeAfterDays?: number } = {},
 ): Promise<SyncResult> {
   const keep = keepOf(options.keep);
   const now = options.now ?? Date.now;
@@ -340,8 +342,14 @@ export async function syncToDrive(
   }
   if (trashed > 0 || unsaved > 0) await save();
 
+  let stopped = false;
   try {
     for (const listed of files) {
+      // Stopping is only looked at between two files, so a copy is never left half written on the drive.
+      if (options.stop?.()) {
+        stopped = true;
+        break;
+      }
       let file = listed;
       let key = filePath(file);
       let entry = manifest[key];
@@ -494,7 +502,7 @@ export async function syncToDrive(
     }
     // Automatic deleting: what has been in this drive's trash long enough, by the drive's own date, goes for good.
     // A file this phone still holds is never taken this way: it waits for the person's choice.
-    if (options.purgeAfterDays) {
+    if (options.purgeAfterDays && !stopped) {
       for (const [path, entry] of Object.entries(manifest)) {
         if (!entry.trashedAt || held.has(path) || !canPurge(entry, now(), options.purgeAfterDays)) continue;
         for (const v of entry.versions) await drive.remove(v.path);
@@ -510,7 +518,7 @@ export async function syncToDrive(
     throw error;
   }
   if (unsaved > 0) await save();
-  return { manifest, steps, bytes, missing, trashed, moved, asked, purged };
+  return { manifest, steps, bytes, missing, trashed, moved, asked, purged, stopped };
 }
 
 /** Adds older copies found on the drive to the record in place. Returns how many; a drive that can't be listed adds none. */

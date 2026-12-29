@@ -54,7 +54,7 @@ export type DriveLink = {
   lastSyncAt?: number;
 };
 
-export type Run = { purged?: number; asked?: number; at: number; written: number; updated: number; skipped: number; trashed?: number; failed?: "drive" | "encryption"; missing?: number; drive?: string; driveId?: string; stoppedAt?: string; reason?: string };
+export type Run = { purged?: number; asked?: number; at: number; written: number; updated: number; skipped: number; trashed?: number; failed?: "drive" | "encryption"; missing?: number; drive?: string; driveId?: string; stoppedAt?: string; reason?: string; stopped?: boolean };
 
 export type State = {
   files: VaultFile[];
@@ -83,7 +83,7 @@ export type State = {
   trashDays?: number;
   /** True when a backup deletes for good what has been in the drive's trash that long; otherwise only the person does. */
   trashAuto?: boolean;
-  sync: { name: string; done: number; total: number; checking?: boolean } | null;
+  sync: { name: string; done: number; total: number; checking?: boolean; stopping?: boolean } | null;
   lastRun: Run | null;
   /** The name of a drive just chosen while the app reads what is already on it; never saved. */
   reading?: string | null;
@@ -806,6 +806,17 @@ export async function answerDriveSettings(q: SettingsQuestion, useDrive: boolean
   return true;
 }
 
+let stopAsked = false;
+/**
+ * Stops the backup that is running. The file being written is finished first, so nothing half written is left on the
+ * drive; the rest waits for the next backup.
+ */
+export function stopSync() {
+  if (!state.sync || stopAsked) return;
+  stopAsked = true;
+  set({ sync: { ...state.sync, stopping: true } });
+}
+
 /** One backup to the chosen drive. The screen is held on until it ends, however it ends, so the phone does not lock and stop it. */
 export async function runSync(): Promise<Run | null> {
   if (state.sync || starting) return null;
@@ -848,7 +859,9 @@ async function backup(): Promise<Run | null> {
   let reason: string | undefined;
   let current = "";
   let writing = false;
-  set({ sync: { name: "", done: 0, total } });
+  let stopped = false;
+  stopAsked = false;
+  set({ sync: { stopping: stopAsked || undefined, name: "", done: 0, total } });
 
   let key: device.Key | null = null;
   if (encrypt && target.kind === "folder") {
@@ -866,24 +879,26 @@ async function backup(): Promise<Run | null> {
         untrash,
         hide: encrypt ? state.hide : undefined,
         purgeAfterDays: state.trashAuto ? trashDaysOf(state) : undefined,
+        stop: () => stopAsked,
         onLook: (file) => {
           current = file.name;
           writing = false;
-          set({ sync: { name: file.name, done, total, checking: true } });
+          set({ sync: { stopping: stopAsked || undefined, name: file.name, done, total, checking: true } });
         },
         onFile: (file, step) => {
           seen.push(step);
           current = file.name;
           writing = step !== "same";
-          if (step !== "same") set({ sync: { name: file.name, done: done++, total } });
+          if (step !== "same") set({ sync: { stopping: stopAsked || undefined, name: file.name, done: done++, total } });
           // A photo that turned out to be on the drive already still counts as dealt with.
-          else if (planFile(target.manifest[filePath(file)], file) !== "same") set({ sync: { name: file.name, done: done++, total, checking: true } });
+          else if (planFile(target.manifest[filePath(file)], file) !== "same") set({ sync: { stopping: stopAsked || undefined, name: file.name, done: done++, total, checking: true } });
         },
       });
       missing = result.missing.length;
       trashed = result.trashed;
       asked = result.asked.length;
       purged = result.purged;
+      stopped = !!result.stopped;
       // A photo the drive already holds under another name takes that name in the app.
       const moved = result.moved;
       if (Object.keys(moved).length > 0) {
@@ -913,6 +928,7 @@ async function backup(): Promise<Run | null> {
     failed,
     stoppedAt,
     reason,
+    stopped: stopped || undefined,
     missing: missing || undefined,
     trashed: trashed || undefined,
     asked: asked || undefined,
@@ -920,6 +936,7 @@ async function backup(): Promise<Run | null> {
     drive: target.name,
     driveId: target.id,
   };
+  stopAsked = false;
   set({ sync: null, lastRun: run, log: trimLog([run, ...state.log]) });
   return run;
 }
@@ -950,6 +967,7 @@ export function runSummary(run: Run): string {
     run.purged ? `${run.purged} deleted for good from the trash` : "",
   ].filter(Boolean);
   const text = parts.length ? parts.join(", ") : "Nothing to write";
+  if (run.stopped) return `You stopped this backup. ${text}. What was copied is kept; back up again to carry on.`;
   if (!run.failed) return `${text}.`;
   const where = run.stoppedAt ? `The backup stopped at “${run.stoppedAt}”` : "The drive couldn't be read";
   return `${where}. ${text}.${run.reason ? ` (${run.reason})` : ""}`;
