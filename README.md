@@ -13,6 +13,16 @@
 
 A phone app for iOS and Android that backs up files and photos, encrypted, to drives plugged in by cable: flash drives, SD cards, SSDs, hard drives. Each drive keeps its own full copy, up to 10 older versions of every file, and a trash of 30, 60 or 90 days. No account, no network, no server.
 
+<p align="center">
+  <img src="docs/screenshots/phone-vault.png" width="240" alt="The Vault screen: two drives, the chosen one up to date, and the files and folders in the app">
+  <img src="docs/screenshots/phone-file.png" width="240" alt="A file's screen: its copy on each drive and the older copies kept">
+  <img src="docs/screenshots/phone-trash.png" width="240" alt="A drive's trash: deleted files and when each can be deleted for good">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/desktop.png" width="720" alt="Flash Keep Decrypt on a computer, listing the encrypted files on a drive">
+</p>
+
 **Documentation**
 
 - [docs/GUIDE.md](docs/GUIDE.md): the user guide. Every part of the app, what never to forget, a new or lost phone, the computer app, building, and what to do when something goes wrong.
