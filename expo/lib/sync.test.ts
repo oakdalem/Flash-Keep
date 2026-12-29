@@ -543,3 +543,15 @@ test("the trash can be 30, 60 or 90 days; by hand it is refused before then, and
   expect(drive.files.has("recent.pdf")).toBe(true);
   expect(result.asked).toEqual(["mine.pdf"]);
 });
+
+test("the history keeps the last 10 backups of each drive, however often another drive is backed up", () => {
+  const { trimLog } = require("./sync") as typeof import("./sync");
+  const log = [
+    ...Array.from({ length: 25 }, (_, i) => ({ at: 1000 - i, driveId: "a" })),
+    ...Array.from({ length: 3 }, (_, i) => ({ at: 500 - i, driveId: "b" })),
+  ];
+  const kept = trimLog(log);
+  expect(kept.filter((r) => r.driveId === "a").map((r) => r.at)).toEqual([1000, 999, 998, 997, 996, 995, 994, 993, 992, 991]);
+  expect(kept.filter((r) => r.driveId === "b").length).toBe(3);
+  expect(trimLog([{ at: 2, drive: "Old" }, { at: 1, drive: "Old" }], 1)).toEqual([{ at: 2, drive: "Old" }]);
+});

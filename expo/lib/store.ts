@@ -35,6 +35,7 @@ import {
   type Manifest,
   type Step,
   type VaultFile,
+  trimLog,
 } from "./sync";
 
 export type DriveLink = {
@@ -804,7 +805,7 @@ export async function runSync(): Promise<Run | null> {
     drive: target.name,
     driveId: target.id,
   };
-  set({ sync: null, lastRun: run, log: [run, ...state.log].slice(0, 30) });
+  set({ sync: null, lastRun: run, log: trimLog([run, ...state.log]) });
   return run;
 }
 

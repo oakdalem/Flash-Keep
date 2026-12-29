@@ -684,3 +684,20 @@ export function formatBytes(bytes: number): string {
   }
   return `${value >= 100 ? Math.round(value) : value.toFixed(1).replace(/\.0$/, "")} ${units[i]}`;
 }
+
+/** How many backups the history keeps for each drive. */
+export const LOG_PER_DRIVE = 10;
+
+/**
+ * The backup history, newest first, cut to the last LOG_PER_DRIVE backups of each drive: a drive backed up often
+ * never pushes another drive's backups out.
+ */
+export function trimLog<T extends { driveId?: string; drive?: string }>(log: readonly T[], perDrive = LOG_PER_DRIVE): T[] {
+  const seen = new Map<string, number>();
+  return log.filter((run) => {
+    const key = run.driveId ?? run.drive ?? "";
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    return n <= perDrive;
+  });
+}
