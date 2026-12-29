@@ -102,7 +102,7 @@ With a free Apple Account the app runs for 7 days and is then rebuilt; your data
 Reads a backup drive with your recovery key and saves readable copies to another folder. It never writes to the drive and never goes online (its Discord, GitHub and Sponsors links open in your browser). It can remember the key in the computer's own key store if you tick that box.
 
 <p align="center">
-  <img src="docs/screenshots/desktop.png" width="720" alt="Flash Keep Decrypt on a computer, listing the encrypted files on a drive">
+  <img src="docs/screenshots/desktop.png" width="520" alt="Flash Keep Decrypt on a computer, listing the encrypted files on a drive">
 </p>
 
 ```sh
