@@ -13,7 +13,7 @@ import { GlassButton } from "@/components/ui/GlassButton";
 import { Input } from "@/components/ui/Input";
 import { useToast, useToastClearance } from "@/components/ui/Toast";
 import { listFiles } from "@/lib/browse";
-import { folderAccessKept, libraryAvailable, photosAvailable, WrongPlace, pickFiles, pickFolder, pickPhotos, thumbUri } from "@/lib/device";
+import { folderAccessKept, keepScreenOn, libraryAvailable, photosAvailable, WrongPlace, pickFiles, pickFolder, pickPhotos, thumbUri } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
@@ -305,6 +305,8 @@ export default function VaultScreen() {
     const first = s.selected;
     const stopped: string[] = [];
     let finished = 0;
+    // Held for the whole round, so the screen does not time out in the gap between two drives.
+    keepScreenOn("round", true);
     try {
       for (let i = 0; i < queue.length; i++) {
         const drive = queue[i];
@@ -327,6 +329,7 @@ export default function VaultScreen() {
         else finished++;
       }
     } finally {
+      keepScreenOn("round", false);
       setRound(null);
       if (first) selectDrive(first);
     }

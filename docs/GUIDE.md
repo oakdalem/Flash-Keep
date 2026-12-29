@@ -40,7 +40,7 @@ There is no limit on the number of drives: as many as the phone shows at once ca
 
 **Add things to back up** (first screen, **Add**): **All photos**, **Choose photos**, **A folder**, **Files**.
 
-**Back up:** plug in one drive, open the app, press the big button. If it says **Choose the drive again**, press it and pick the drive's folder: iPhone forgets folder access when the app restarts; Android normally remembers.
+**Back up:** plug in one drive, open the app, press the big button. The screen stays on by itself until the backup ends, so the phone does not lock and stop it part way; keep the app open, do not press the power button, and for a long first backup keep the phone charged. If it says **Choose the drive again**, press it and pick the drive's folder: iPhone forgets folder access when the app restarts; Android normally remembers.
 
 **Find things:** the search field and folders on the first screen. Folders open in place.
 

@@ -702,7 +702,18 @@ export async function answerDriveSettings(q: SettingsQuestion, useDrive: boolean
   return true;
 }
 
+/** One backup to the chosen drive. The screen is held on until it ends, however it ends, so the phone does not lock and stop it. */
 export async function runSync(): Promise<Run | null> {
+  if (state.sync || starting) return null;
+  device.keepScreenOn("backup", true);
+  try {
+    return await backup();
+  } finally {
+    device.keepScreenOn("backup", false);
+  }
+}
+
+async function backup(): Promise<Run | null> {
   if (state.sync || starting) return null;
   if (!targetDrive(state)) return null;
   // Photos deleted on the phone since the app was opened are noticed first, so this backup moves them to the trash.

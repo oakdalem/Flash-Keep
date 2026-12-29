@@ -4,6 +4,7 @@ import { requireOptionalNativeModule } from "expo";
 import type * as CryptoModule from "expo-crypto";
 import { Directory, File, FileMode, Paths } from "expo-file-system";
 import type * as ImagePickerModule from "expo-image-picker";
+import type * as KeepAwakeModule from "expo-keep-awake";
 import type * as LocalizationModule from "expo-localization";
 
 import type * as MediaLibraryModule from "expo-media-library/legacy";
@@ -26,6 +27,21 @@ const MediaLibrary: typeof MediaLibraryModule | null = requireOptionalNativeModu
 const Localization: typeof LocalizationModule | null = requireOptionalNativeModule("ExpoLocalization")
   ? require("expo-localization")
   : null;
+
+const KeepAwake: typeof KeepAwakeModule | null = requireOptionalNativeModule("ExpoKeepAwake") ? require("expo-keep-awake") : null;
+
+/**
+ * Holds the screen on, or lets it time out again. A phone that locks itself suspends the app and stops a backup part way,
+ * so a backup holds the screen on for as long as it runs. Each reason is held separately: the screen may sleep again
+ * only when every reason has been let go. Where the phone cannot do this the backup simply runs as before.
+ */
+export function keepScreenOn(reason: string, on: boolean) {
+  if (!KeepAwake) return;
+  try {
+    const done = on ? KeepAwake.activateKeepAwakeAsync(reason) : KeepAwake.deactivateKeepAwake(reason);
+    Promise.resolve(done).catch(() => {});
+  } catch {}
+}
 
 /**
  * How this phone is set to write times and dates. The 12 or 24-hour switch is read from the phone itself, because the
