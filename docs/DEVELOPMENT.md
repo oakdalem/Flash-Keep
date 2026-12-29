@@ -173,6 +173,9 @@ The phone app keeps no copy of what it backs up. A `VaultFile` is read from one 
 
 Rules that follow:
 
+- On Android the library is what sits under `DCIM`, `Pictures` or `Movies` (`inGallery()` in `sync.ts`, applied in `scanLibrary()`). Android's media index lists every picture and video on the phone, so without this a picture inside an added folder, or a file brought back into one, would be backed up a second time under `Photos/`.
+- A library item is read through `source()`: `localUri` from `getAssetInfoAsync`, or on Android its `uri` when that is a `file://` address. Android fills `localUri` for pictures only; a video has just `uri`, and without the fallback every video counts as unreadable at each backup.
+
 - Picking never reads file data. `describe()` takes size and modification time only. Reading a whole folder at pick time (the old md5) is what closed the app on a few gigabytes.
 - md5 is worked out at backup time with `file.digest("MD5")` (`dataPrint()`), which runs off the JS thread.
 - Adding shows that it is working: `pickFolder(found)` reports the number of files listed so far (every 100, when the screen gets its turn), and the first screen (`adding` in `app/index.tsx`) shows it in the bottom bar until the files are in the list. A second add is ignored until then.

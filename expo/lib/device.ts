@@ -14,7 +14,7 @@ import { Platform } from "react-native";
 
 import { readAbout, sealStream, unsealStream, type About, type Box } from "./seal";
 import { styleOf, type TimeStyle } from "./format";
-import type { Drive } from "./sync";
+import { inGallery, type Drive } from "./sync";
 
 const Crypto: typeof CryptoModule | null = requireOptionalNativeModule("ExpoCryptoAES") ? require("expo-crypto") : null;
 const SecureStore: typeof SecureStoreModule | null = requireOptionalNativeModule("ExpoSecureStore")
@@ -671,6 +671,8 @@ export async function scanLibrary(ask = true): Promise<LibraryScan> {
     // Oldest first, so a photo keeps its place on the drive when a newer one has the same name.
     const page = await MediaLibrary.getAssetsAsync({ first: 500, after, mediaType: ["photo", "video"], sortBy: [["creationTime", true]] });
     for (const asset of page.assets) {
+      // Android lists every picture and video on the phone, the ones lying in Documents or Download included.
+      if (Platform.OS === "android" && !inGallery(asset.uri)) continue;
       let path = `Photos/${asset.filename}`;
       if (taken.has(path.toLowerCase())) {
         const dot = asset.filename.lastIndexOf(".");
@@ -750,8 +752,10 @@ async function source(uri: string): Promise<File> {
   const hit = resolved.get(uri);
   if (hit) return hit;
   const info = await MediaLibrary!.getAssetInfoAsync(uri.slice(6), { shouldDownloadFromNetwork: true });
-  if (!info.localUri) throw new Error("photo unavailable");
-  const file = new File(info.localUri.split("#")[0]);
+  // Android gives a video no localUri, only the file's own address in `uri`; without it no video could be read.
+  const local = info.localUri ?? (info.uri?.startsWith("file://") ? info.uri : undefined);
+  if (!local) throw new Error("photo unavailable");
+  const file = new File(local.split("#")[0]);
   resolved.clear();
   resolved.set(uri, file);
   return file;

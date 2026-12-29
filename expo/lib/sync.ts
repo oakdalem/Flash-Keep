@@ -220,6 +220,21 @@ const isDataPrint = (hash: string) => /^[0-9a-f]{32}$/.test(hash);
 /** The photo library's id inside a library photo's fingerprint ("<id>:<changed at>"). */
 const assetOf = (hash: string) => hash.slice(0, Math.max(0, hash.lastIndexOf(":")));
 
+/**
+ * Whether a picture or video Android lists belongs to the gallery: it sits in the phone's camera, picture or video
+ * folder (DCIM, Pictures, Movies) on the phone or a card. One in Documents, Download or an app's own folder is an
+ * ordinary file, added with its folder. An address that names no storage folder is taken as it is.
+ */
+export function inGallery(uri: string): boolean {
+  let path = uri.replace(/^file:\/\//, "");
+  try {
+    path = decodeURIComponent(path);
+  } catch {}
+  const at = /^\/storage\/(?:emulated\/\d+|[^/]+)\/(.*)$/.exec(path) ?? /^\/sdcard\/(.*)$/.exec(path);
+  if (!at) return true;
+  return /^(DCIM|Pictures|Movies)\//i.test(at[1]);
+}
+
 /** Where a photo goes when another photo already holds its name: "Photos/IMG_1 (3F2A91BC).HEIC". */
 export function besidePath(path: string, assetId: string): string {
   const dot = path.lastIndexOf(".");

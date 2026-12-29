@@ -44,6 +44,7 @@ There is no limit on the number of drives: as many as the phone shows at once ca
 
 While something is being added, the bottom of the first screen says so, with a running count of files for a folder. A big folder can take a moment; keep the app open until the message goes away.
 
+- **All photos:** on iPhone this is the whole photo library. On Android it is the pictures and videos in the phone's camera, picture and video folders (**DCIM**, **Pictures**, **Movies**, on the phone or a card). A picture or video kept anywhere else, such as **Documents** or **Download**, is an ordinary file: add its folder with **A folder**, and it is backed up there, once.
 - **A folder:** if the first screen says **Choose the folder again**, press **Choose** and pick the same folder. iPhone forgets a chosen folder when the app closes; Android normally remembers. Until then the folder's files are listed but a backup skips them and says they couldn't be read.
 
 **What the app holds itself.** Only these, each as a single copy that takes its own size in space on the phone:

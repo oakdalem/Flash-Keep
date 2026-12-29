@@ -613,3 +613,17 @@ test("a file brought back off a drive goes to the photo library, its own folder 
   expect(homeFor("b.txt", { library: true, keepsAccess: true })).toBe("folder");
   expect(homeFor("b.txt", { library: true, keepsAccess: false })).toBe("app");
 });
+
+test("on Android only the camera, picture and video folders count as the gallery", () => {
+  const { inGallery } = require("./sync") as typeof import("./sync");
+  expect(inGallery("file:///storage/emulated/0/DCIM/Camera/IMG_1.jpg")).toBe(true);
+  expect(inGallery("file:///storage/emulated/0/Pictures/Screenshots/s.png")).toBe(true);
+  expect(inGallery("file:///storage/emulated/0/Movies/clip.mp4")).toBe(true);
+  expect(inGallery("file:///storage/1A2B-3C4D/DCIM/100ANDRO/v.mp4")).toBe(true);
+  // A picture lying among documents or downloads is a file of its folder, not a gallery photo.
+  expect(inGallery("file:///storage/emulated/0/Documents/Taxes/scan.jpg")).toBe(false);
+  expect(inGallery("file:///storage/emulated/0/Download/v.mp4")).toBe(false);
+  expect(inGallery("file:///storage/emulated/0/Documents/My%20Pictures/a.jpg")).toBe(false);
+  // An address that names no storage folder is left in.
+  expect(inGallery("ph://ABC/L0/001")).toBe(true);
+});
