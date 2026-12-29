@@ -9,6 +9,7 @@ export const keepScreenOn = (_reason: string, _on: boolean) => {};
 export const foldersAvailable = false;
 export const folderAccessKept = false;
 export class WrongPlace extends Error {}
+export class KeyNeeded extends Error {}
 export const setRecordSealed = () => {};
 
 async function fingerprint(file: File) {

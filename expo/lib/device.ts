@@ -92,6 +92,9 @@ export const folderAccessKept = SAF;
 /** Thrown when the chosen folder is somewhere the app can't write files by name. */
 export class WrongPlace extends Error {}
 
+/** Thrown when a drive's list of files is encrypted and this phone's key is missing or is not the one that locked it. */
+export class KeyNeeded extends Error {}
+
 const trim = (uri: string) => uri.replace(/\/+$/, "");
 
 function docId(uri: string): string {
@@ -797,12 +800,12 @@ export function openDrive(uri: string, key: Key | null): Drive {
       const locked = path === RECORD ? at(SEALED_RECORD) : null;
       if (locked?.exists) {
         const k = key ?? (await encryptionKey(false));
-        if (!k) throw new Error("this drive's list is encrypted and this phone has no key for it");
+        if (!k) throw new KeyNeeded("this drive's list is encrypted and this phone has no key for it");
         const local = new File(Paths.cache, `record-${Date.now()}.tmp`);
         await locked.copy(local, { overwrite: true });
         try {
           const opened = await unseal(local, k).catch(() => {
-            throw new Error("this phone's key does not open this drive's list");
+            throw new KeyNeeded("this phone's key does not open this drive's list");
           });
           try {
             return await opened.text();

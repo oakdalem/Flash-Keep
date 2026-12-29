@@ -11,7 +11,7 @@ import { SegmentedControl, Stepper, Toggle } from "@/components/native";
 import { DEFAULT_TOAST_SECONDS, TOAST_SECONDS } from "@/lib/toast-hold";
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
-import { encryptionAvailable, folderAccessKept, foldersAvailable, importKey, recoveryKey, WrongPlace } from "@/lib/device";
+import { encryptionAvailable, folderAccessKept, foldersAvailable, importKey, KeyNeeded, recoveryKey, WrongPlace } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
 import { behind, chooseDrive, clearHistory, driveId, driveOnline, dropPlainRule, removeDrive, runDrive, runSummary, setEncrypt, setHide, setKeep, setToastSeconds, setTrashAuto, setTrashDays, trashDaysOf, useStore } from "@/lib/store";
@@ -114,7 +114,9 @@ export default function DrivesScreen() {
       // A new or replacement phone is offered the drive's settings straight away; backing out leaves it for the next backup.
       if (await chooseDrive(replace, askSameId)) await settleDriveSettings();
     } catch (e) {
-      toast.show({ message: e instanceof WrongPlace ? wrongPlace : "That folder couldn't be opened. Try again." });
+      // A drive whose list of files is encrypted opens only with the key of the phone that made it.
+      const keyNeeded = "This drive's list of files is encrypted with another phone's key. Under Recovery key, tap Enter a key from another phone, type that phone's key, then add the drive again.";
+      toast.show({ message: e instanceof WrongPlace ? wrongPlace : e instanceof KeyNeeded ? keyNeeded : "That folder couldn't be opened. Try again." });
     }
   }
 
