@@ -38,8 +38,6 @@ Anything the phone can read and write when it is plugged in by cable and that ho
 
 **Add things to back up** (first screen, **Add**): **All photos**, **Choose photos**, **A folder**, **Files**.
 
-**GrapheneOS:** **Choose photos** uses the system's own picker and needs no permission. **All photos**, and putting photos back into the gallery, need full access to photos and videos. With Storage Scopes, either give the app the folders that hold your photos or back those folders up with **Add** → **A folder**.
-
 **Back up:** plug in one drive, open the app, press the big button. If it says **Choose the drive again**, press it and pick the drive's folder: iPhone forgets folder access when the app restarts; Android normally remembers.
 
 **Find things:** the search field and folders on the first screen. Folders open in place.
