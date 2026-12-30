@@ -306,7 +306,8 @@ export default function VaultScreen() {
       const found = await recheckPhone();
       if (!found) return;
       const parts = [found.added > 0 ? `${plural(found.added, "file")} added` : "", found.gone > 0 ? `${plural(found.gone, "file")} no longer on this phone` : ""].filter(Boolean);
-      toast.show({ message: parts.join(", ") || "Nothing new or deleted on this phone" });
+      const unread = found.unread.length > 0 ? `Couldn't read ${found.unread.length === 1 ? "the folder" : "these folders"}: ${found.unread.join(", ")}. ${found.unread.length === 1 ? "Its" : "Their"} files are left as they are.` : "";
+      toast.show({ message: [parts.join(", ") || (unread ? "" : "Nothing new or deleted on this phone"), unread].filter(Boolean).join(". ").replace(/\.\.$/, ".") });
     } finally {
       setChecking(false);
     }
@@ -489,7 +490,13 @@ export default function VaultScreen() {
                 className="mt-inset min-h-[52px] flex-row items-center gap-stack rounded-control bg-secondary px-4 py-stack active:opacity-70"
               >
                 <Text className="flex-1 text-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
-                  {reopen.length === 1 ? `Choose the folder “${reopen[0]}” again so its files can be backed up` : `Choose ${reopen.length} folders again so their files can be backed up: ${reopen.join(", ")}`}
+                  {folderAccessKept
+                    ? reopen.length === 1
+                      ? `The folder “${reopen[0]}” can't be read, so its files are left as they are and a backup skips them. If it is on a memory card, put the card back and pull down; if it was moved or deleted, choose it again.`
+                      : `${reopen.length} folders can't be read, so their files are left as they are and a backup skips them: ${reopen.join(", ")}. If they are on a memory card, put the card back and pull down; if they were moved or deleted, choose them again.`
+                    : reopen.length === 1
+                      ? `Choose the folder “${reopen[0]}” again so its files can be backed up`
+                      : `Choose ${reopen.length} folders again so their files can be backed up: ${reopen.join(", ")}`}
                 </Text>
                 <Text style={{ fontSize: 15, fontWeight: "600", color: c.accent }}>Choose</Text>
               </Pressable>

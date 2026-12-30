@@ -91,6 +91,8 @@ export type State = {
   sources?: Record<string, string>;
   /** Paths that left the list because their file had gone from its folder, not because someone deleted them here. */
   vanished?: string[];
+  /** Followed folders that couldn't be read, or read as empty, at the last look; never saved. */
+  unread?: string[];
 };
 
 const KEY = "flashkeep/v1";
@@ -114,10 +116,10 @@ function set(patch: Partial<State>) {
   state = { ...state, ...patch };
   listeners.forEach((l) => l());
   // Progress ticks are not worth saving, and a big library is not written out on every one of them.
-  if (!hydrated || Object.keys(patch).every((k) => k === "sync" || k === "reading")) return;
+  if (!hydrated || Object.keys(patch).every((k) => k === "sync" || k === "reading" || k === "unread")) return;
   clearTimeout(saving);
   saving = setTimeout(() => {
-    const { sync: _sync, lastRun: _lastRun, reading: _reading, ...saved } = state;
+    const { sync: _sync, lastRun: _lastRun, reading: _reading, unread: _unread, ...saved } = state;
     AsyncStorage.setItem(KEY, JSON.stringify(saved)).catch(() => {});
   }, 300);
 }
@@ -291,7 +293,10 @@ export async function addLibrary(ask = true) {
 export async function addFolder(pick: device.FolderPick) {
   const picked = pick.items;
   const counts = await addPicked(picked);
-  if (pick.source) set({ sources: { ...(state.sources ?? {}), [pick.source.name]: pick.source.uri } });
+  if (pick.source) {
+    const name = pick.source.name;
+    set({ sources: { ...(state.sources ?? {}), [name]: pick.source.uri }, unread: (state.unread ?? []).filter((n) => n !== name) });
+  }
   const lost = goneFromPhone(state.files, picked, "folder");
   const removed = lost.length > 0 ? await deleteFiles(lost.map((f) => f.id), { app: true, library: false }) : null;
   return { counts, removed };
@@ -304,7 +309,8 @@ export async function addFolder(pick: device.FolderPick) {
 export function foldersToChoose(s: State): string[] {
   const sources = s.sources ?? {};
   const used = new Set(s.files.filter((f) => f.ref).map((f) => filePath(f).split("/")[0]));
-  return Object.keys(sources).filter((name) => used.has(name) && !device.folderReachable(sources[name]));
+  const unread = new Set(s.unread ?? []);
+  return Object.keys(sources).filter((name) => used.has(name) && (unread.has(name) || !device.folderReachable(sources[name])));
 }
 
 let looking: Promise<void> | null = null;
@@ -318,11 +324,17 @@ export function refreshFolders(): Promise<void> {
   if (!device.folderAccessKept || state.sync) return Promise.resolve();
   looking ??= (async () => {
     try {
+      const unread: string[] = [];
       for (const [name, uri] of Object.entries(state.sources ?? {})) {
         // A folder with nothing left in the app is no longer followed.
         if (!state.files.some((f) => f.ref && filePath(f).startsWith(`${name}/`))) continue;
         const pick = await device.rereadFolder(name, uri);
-        if (!pick || pick.items.length === 0 || state.sync) continue;
+        if (state.sync) return;
+        // Left alone, and named on the first screen: a folder that can't be read is not taken as a folder emptied by hand.
+        if (!pick || pick.items.length === 0) {
+          unread.push(name);
+          continue;
+        }
         const vanished = state.vanished ?? [];
         await addPicked(rejoining(pick.items, state.deleted ?? {}, vanished));
         const lost = goneFromPhone(state.files, pick.items, "folder");
@@ -331,6 +343,7 @@ export function refreshFolders(): Promise<void> {
         const next = [...vanished.filter((p) => !here.has(p)), ...lost.map(filePath)];
         if (next.length > 0 || vanished.length > 0) set({ vanished: next });
       }
+      if (unread.join("\n") !== (state.unread ?? []).join("\n")) set({ unread });
     } catch {
     } finally {
       looking = null;
@@ -341,9 +354,9 @@ export function refreshFolders(): Promise<void> {
 
 /**
  * Asked for by pulling the first screen down: the same look at the photo library and the followed folders that
- * opening the app does, waited for. Says how many files joined and how many left; null while a backup runs.
+ * opening the app does, waited for. Says how many files joined, how many left and which folders couldn't be read; null while a backup runs.
  */
-export async function recheckPhone(): Promise<{ added: number; gone: number } | null> {
+export async function recheckPhone(): Promise<{ added: number; gone: number; unread: string[] } | null> {
   if (state.sync) return null;
   const before = new Set(state.files.map(filePath));
   if (state.library) await addLibrary(false).catch(() => {});
@@ -353,7 +366,7 @@ export async function recheckPhone(): Promise<{ added: number; gone: number } | 
   let gone = 0;
   for (const path of after) if (!before.has(path)) added++;
   for (const path of before) if (!after.has(path)) gone++;
-  return { added, gone };
+  return { added, gone, unread: foldersToChoose(state) };
 }
 
 /** On opening the app: photos taken since last time join the backup without being asked for. */
