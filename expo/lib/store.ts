@@ -339,6 +339,23 @@ export function refreshFolders(): Promise<void> {
   return looking;
 }
 
+/**
+ * Asked for by pulling the first screen down: the same look at the photo library and the followed folders that
+ * opening the app does, waited for. Says how many files joined and how many left; null while a backup runs.
+ */
+export async function recheckPhone(): Promise<{ added: number; gone: number } | null> {
+  if (state.sync) return null;
+  const before = new Set(state.files.map(filePath));
+  if (state.library) await addLibrary(false).catch(() => {});
+  await refreshFolders();
+  const after = new Set(state.files.map(filePath));
+  let added = 0;
+  let gone = 0;
+  for (const path of after) if (!before.has(path)) added++;
+  for (const path of before) if (!after.has(path)) gone++;
+  return { added, gone };
+}
+
 /** On opening the app: photos taken since last time join the backup without being asked for. */
 export function refreshLibrary() {
   if (state.library && !state.sync) addLibrary(false).catch(() => {});

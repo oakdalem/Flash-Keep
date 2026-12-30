@@ -3,7 +3,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Enclosure, type Bay } from "@/components/Enclosure";
@@ -18,7 +18,7 @@ import { plural, when } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
 import { askSameId, askWhere, deletedMessage, settleDriveSettings } from "@/lib/ask";
-import { addFolder, foldersToChoose, addLibrary, addPicked, behind, chooseDrive, driveOnline, refreshLibrary, refreshFolders, deleteFiles, photosAmong, runSummary, runSync, stopSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, driveOnly, deletedElsewhere, useStore } from "@/lib/store";
+import { addFolder, foldersToChoose, addLibrary, addPicked, behind, chooseDrive, driveOnline, refreshLibrary, refreshFolders, recheckPhone, deleteFiles, photosAmong, runSummary, runSync, stopSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, driveOnly, deletedElsewhere, useStore } from "@/lib/store";
 import { backupQueue, filePath, formatBytes, isPlain, type Step, type VaultFile } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { useDriveWatch } from "@/lib/drive-watch";
@@ -129,6 +129,7 @@ export default function VaultScreen() {
   const [round, setRound] = useState<{ n: number; of: number } | null>(null);
   // What is being added right now, shown while a big folder or a long list of files is taken in.
   const [adding, setAdding] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const listed = useMemo(() => listFiles(rows, query, open), [rows, query, open]);
@@ -297,6 +298,20 @@ export default function VaultScreen() {
     }
   }
 
+  // Pulling the list down looks at the phone again: photos taken since, and on Android the added folders.
+  async function pulled() {
+    if (checking) return;
+    setChecking(true);
+    try {
+      const found = await recheckPhone();
+      if (!found) return;
+      const parts = [found.added > 0 ? `${plural(found.added, "file")} added` : "", found.gone > 0 ? `${plural(found.gone, "file")} no longer on this phone` : ""].filter(Boolean);
+      toast.show({ message: parts.join(", ") || "Nothing new or deleted on this phone" });
+    } finally {
+      setChecking(false);
+    }
+  }
+
   async function allPhotos() {
     if (!libraryAvailable) {
       toast.show({ message: "Your whole photo library can only be added on your phone" });
@@ -429,6 +444,7 @@ export default function VaultScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         initialNumToRender={12}
+        refreshControl={<RefreshControl refreshing={checking} onRefresh={pulled} tintColor={c.mutedForeground} colors={[c.mutedForeground]} progressBackgroundColor={c.card} />}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ ...readable, flexGrow: 1, paddingBottom: insets.bottom + barHeight + space.pause + extra }}
         ListHeaderComponent={
