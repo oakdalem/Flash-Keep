@@ -147,9 +147,9 @@ Deleting things by hand on the drive is allowed; run **Recheck the drive** after
 Opens a drive and saves readable copies to another folder. It never writes to the drive and never goes online; the **Discord**, **GitHub** and **Sponsors** links at the top of its window open those pages in your browser.
 
 1. Start it, type the recovery key, choose the drive's backup folder.
-2. Search, tick what is wanted (older copies and trashed files can be shown or hidden), choose an output folder that is not on the drive, save.
+2. The drive is shown as its folders, each with how many files it holds and their size. Click a folder to open or close it (**Open all folders** does them all; a drive with one folder starts with it open). Tick a folder to take everything in it, or tick single files; search opens every folder it finds something in. Older copies and trashed files can be shown or hidden. Then choose an output folder that is not on the drive and save.
 3. **Open** on a row shows one file; that temporary copy is deleted when the app closes.
-4. **Remember the key on this computer** keeps the key in the computer's own key store; **Forget the key** removes it. Only tick it on a computer that is yours.
+4. **Remember** keeps the key in the computer's own key store; **Forget** removes it. Only tick it on a computer that is yours.
 
 Getting it: from the [Releases page](https://github.com/oakdalem/FlashKeep/releases), or built from this repository: `cd desktop`, then `./build.sh` on Linux or macOS. It makes one thing per system in `desktop/release/`: `FlashKeepDecrypt.exe` for Windows (a single file, nothing to install; it takes a few seconds to open because it unpacks itself each time), `FlashKeepDecrypt.AppImage` for Linux (a single file: allow it to run, then double-click) and `FlashKeepDecrypt.app` for Macs with an Apple chip. It needs Node.js and curl, plus 7-Zip for the Windows file (`brew install sevenzip`) and `mksquashfs` for the Linux file (`brew install squashfs`); `./build.sh windows`, `linux` or `mac` makes just one. If the AppImage will not start, install your system's FUSE package or run it with `--appimage-extract-and-run`. Without building anything: `npx -y electron .` in `desktop/`, or with no window at all `node desktop/cli.cjs <backup folder> <output folder>`.
 

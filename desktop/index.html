@@ -14,8 +14,8 @@
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
-  body { background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; }
-  header { padding: 18px 24px 14px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+  body { background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; }
+  header { padding: 10px 20px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
   .led { width: 10px; height: 10px; border-radius: 50%; background: var(--line); flex: none; }
   .led.on { background: var(--led); box-shadow: 0 0 10px var(--led); }
   h1 { font-size: 15px; letter-spacing: 3px; margin: 0; font-weight: 700; }
@@ -23,38 +23,47 @@
   .links { display: flex; gap: 14px; flex: none; }
   .links button { border: 0; border-radius: 4px; padding: 2px 0; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
   .links button:hover { color: var(--text); }
-  .steps { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 16px 24px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; }
-  .card h2 { font-size: 13px; margin: 0 0 8px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 1px; }
-  .row { display: flex; gap: 8px; align-items: center; }
-  input[type=text], input[type=search] { flex: 1; min-width: 0; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; font: inherit; }
-  #key { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; }
+  .steps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px 20px; }
+  @media (max-width: 860px) { .steps { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; min-width: 0; }
+  .card h2 { font-size: 12px; margin: 0; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 1px; flex: none; }
+  .row { display: flex; gap: 10px; align-items: center; min-width: 0; }
+  .row .note { margin: 0; flex: 1; min-width: 0; }
+  input[type=text], input[type=search] { flex: 1; min-width: 0; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 5px 9px; font: inherit; }
+  #key { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12px; }
   input:focus-visible, button:focus-visible { outline: 2px solid var(--led); outline-offset: 2px; }
-  button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text); padding: 9px 14px; cursor: pointer; white-space: nowrap; }
+  button { font: inherit; border-radius: 7px; border: 1px solid var(--line); background: transparent; color: var(--text); padding: 5px 11px; cursor: pointer; white-space: nowrap; }
   button:hover { border-color: var(--muted); }
   button.main { background: var(--led); color: var(--led-ink); border-color: var(--led); font-weight: 600; }
   button:disabled { opacity: .45; cursor: default; }
-  .note { margin: 8px 0 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .note { margin: 5px 0 0; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
   .note.ok { color: var(--ok); } .note.warn { color: var(--warn); } .note.bad { color: var(--bad); }
-  .bar { display: flex; gap: 12px; align-items: center; padding: 0 24px 10px; flex-wrap: wrap; }
+  .bar { display: flex; gap: 10px; align-items: center; padding: 0 20px 8px; flex-wrap: wrap; }
   .check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
   .bar label { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; }
   .bar .count { margin-left: auto; color: var(--muted); font-size: 13px; }
-  main { flex: 1; overflow: auto; margin: 0 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+  main { flex: 1; overflow: auto; margin: 0 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
   .empty { padding: 48px 24px; text-align: center; color: var(--muted); }
-  .file { display: flex; gap: 12px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--line); }
-  .file:last-child { border-bottom: 0; }
-  .file .name { flex: 1; min-width: 0; }
-  .file .name b { display: block; font-weight: 600; overflow-wrap: anywhere; }
-  .file .name span { display: block; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
-  .tag { font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; color: var(--muted); white-space: nowrap; }
+  .folder, .file { display: flex; gap: 8px; align-items: center; min-height: 30px; padding: 2px 12px 2px calc(12px + var(--depth, 0) * 20px); border-bottom: 1px solid var(--line); }
+  .folder { cursor: pointer; font-weight: 600; position: sticky; top: calc(var(--depth, 0) * 31px); z-index: calc(20 - var(--depth, 0)); background-color: var(--panel); background-image: linear-gradient(color-mix(in srgb, var(--line) 28%, transparent), color-mix(in srgb, var(--line) 28%, transparent)); }
+  .folder:hover .fname { text-decoration: underline; text-underline-offset: 3px; }
+  .twist { width: 14px; flex: none; border: 0; padding: 0; background: none; color: var(--muted); font-size: 11px; line-height: 1; }
+  .twist:hover { border: 0; }
+  .fname, .file .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file { padding-left: calc(34px + var(--depth, 0) * 20px); }
+  .file:hover { background: color-mix(in srgb, var(--line) 18%, transparent); }
+  .file .name.unknown { color: var(--muted); font-style: italic; }
+  .meta { color: var(--muted); font-size: 12.5px; font-weight: 400; white-space: nowrap; flex: none; }
+  .tag { font-size: 11.5px; border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; color: var(--muted); white-space: nowrap; font-weight: 400; }
   .tag.trash { color: var(--warn); border-color: var(--warn); }
-  .size { width: 76px; text-align: right; color: var(--muted); font-size: 13px; flex: none; }
-  .more { padding: 12px; text-align: center; color: var(--muted); font-size: 13px; }
-  footer { padding: 12px 24px 16px; display: flex; gap: 14px; align-items: center; }
+  .size { width: 70px; text-align: right; color: var(--muted); font-size: 12.5px; flex: none; font-weight: 400; }
+  .file button { padding: 1px 9px; font-size: 12.5px; }
+  .folder .size { margin-right: 62px; }
+  .more { padding: 6px calc(34px + var(--depth, 0) * 20px); color: var(--muted); font-size: 12.5px; border-bottom: 1px solid var(--line); }
+  footer { padding: 8px 20px 12px; display: flex; gap: 14px; align-items: center; }
   footer .status { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
   footer .status.bad { color: var(--bad); } footer .status.ok { color: var(--ok); }
-  input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--led); flex: none; }
+  input[type=checkbox] { width: 15px; height: 15px; margin: 0; accent-color: var(--led); flex: none; }
 </style>
 </head>
 <body>
@@ -71,18 +80,20 @@
   </header>
   <section class="steps">
     <div class="card">
-      <h2>1. Recovery key</h2>
-      <div class="row"><input id="key" type="text" spellcheck="false" autocomplete="off" aria-label="Recovery key" placeholder="A1B2 C3D4 … (64 letters and digits)"></div>
-      <p class="note" id="keyNote">The key you wrote down from the phone app.</p>
-      <div class="row" style="margin-top:10px">
-        <label class="check"><input type="checkbox" id="remember"> <span>Remember the key on this computer</span></label>
-        <button id="forget" hidden style="margin-left:auto">Forget the key</button>
+      <div class="row">
+        <h2>1. Key</h2>
+        <input id="key" type="text" spellcheck="false" autocomplete="off" aria-label="Recovery key" placeholder="A1B2 C3D4 … (64 letters and digits)">
+        <label class="check" id="rememberLabel"><input type="checkbox" id="remember"> <span>Remember</span></label>
+        <button id="forget" hidden>Forget</button>
       </div>
-      <p class="note" id="rememberNote"></p>
+      <p class="note" id="keyNote">The key you wrote down from the phone app.</p>
     </div>
     <div class="card">
-      <h2>2. Backup drive</h2>
-      <div class="row"><button id="choose" class="main">Choose the backup folder…</button></div>
+      <div class="row">
+        <h2>2. Drive</h2>
+        <button id="choose" class="main">Choose the backup folder…</button>
+        <p class="note" id="drivePath"></p>
+      </div>
       <p class="note" id="driveNote">Plug the drive in and choose the folder the phone backs up to.</p>
     </div>
   </section>
@@ -92,6 +103,7 @@
     <label><input type="checkbox" id="showTrash" checked> Trash</label>
     <button id="all">Select all</button>
     <button id="none">Select none</button>
+    <button id="unfold">Open all folders</button>
     <span class="count" id="count"></span>
   </div>
   <main id="list"><div class="empty">Choose the backup folder to see what is on the drive.</div></main>

@@ -1,8 +1,10 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-const SHOWN = 400; // rows drawn at once; search narrows a long list
+const SHOWN = 400; // files drawn at once in one folder; search narrows a long one
 let items = [];
 let picked = new Set();
+// Folders shown open, by path. A search shows every folder it finds something in.
+let opened = new Set();
 let keyState = "missing";
 let outFolder = null;
 let working = false;
@@ -45,46 +47,127 @@ function el(tag, cls, text) {
   return node;
 }
 
+const HIDDEN_FOLDER = "Hidden names";
+
+/** The files to show, as folders holding folders and files, each folder knowing everything under it. */
+function tree(rows) {
+  const top = { path: "", folders: new Map(), files: [], all: [], size: 0 };
+  for (const item of rows) {
+    const parts = item.hidden ? [HIDDEN_FOLDER] : item.path.split("/").slice(0, -1);
+    let at = top;
+    at.all.push(item);
+    at.size += item.size;
+    for (const part of parts) {
+      let next = at.folders.get(part);
+      if (!next) at.folders.set(part, (next = { name: part, path: at.path ? `${at.path}/${part}` : part, folders: new Map(), files: [], all: [], size: 0 }));
+      at = next;
+      at.all.push(item);
+      at.size += item.size;
+    }
+    at.files.push(item);
+  }
+  return top;
+}
+
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+
+function fileRow(item, depth) {
+  const row = el("div", "file");
+  row.style.setProperty("--depth", depth);
+  const box = el("input");
+  box.type = "checkbox";
+  box.checked = picked.has(item.id);
+  box.setAttribute("aria-label", `Select ${item.path}`);
+  box.addEventListener("change", () => {
+    if (box.checked) picked.add(item.id);
+    else picked.delete(item.id);
+    draw();
+  });
+  const name = el("span", item.hidden ? "name unknown" : "name", item.hidden ? "Hidden name: enter the recovery key to see what this is" : item.path.slice(item.path.lastIndexOf("/") + 1));
+  name.title = item.hidden ? "" : item.path;
+  row.append(box, name);
+  if (item.older) row.append(el("span", "tag", olderLabel(item.older)));
+  if (item.trashedAt) row.append(el("span", "tag trash", `In trash since ${day(item.trashedAt)}`));
+  if (!item.sealed) row.append(el("span", "tag", "Not encrypted"));
+  row.append(el("span", "size", size(item.size)));
+  const open = el("button", "", "Open");
+  open.addEventListener("click", async () => {
+    if (item.sealed && keyState !== "ok") return say("Enter the recovery key first.", "bad");
+    say(`Opening ${item.path}…`);
+    const problem = await window.fk.open(item.id);
+    say(problem ? `Could not open ${item.path}: ${problem}` : "", problem ? "bad" : "");
+  });
+  row.append(open);
+  return row;
+}
+
+function folderRows(list, node, depth, searching) {
+  for (const folder of [...node.folders.values()].sort(byName)) {
+    const isOpen = searching || opened.has(folder.path);
+    const row = el("div", "folder");
+    row.style.setProperty("--depth", depth);
+    const twist = el("button", "twist", isOpen ? "▾" : "▸");
+    twist.setAttribute("aria-expanded", String(isOpen));
+    twist.setAttribute("aria-label", `${isOpen ? "Close" : "Open"} the folder ${folder.path}`);
+    const box = el("input");
+    box.type = "checkbox";
+    const chosen = folder.all.filter((i) => picked.has(i.id)).length;
+    box.checked = chosen === folder.all.length;
+    box.indeterminate = chosen > 0 && chosen < folder.all.length;
+    box.setAttribute("aria-label", `Select everything in ${folder.path}`);
+    box.addEventListener("click", (event) => event.stopPropagation());
+    box.addEventListener("change", () => {
+      for (const item of folder.all) {
+        if (box.checked) picked.add(item.id);
+        else picked.delete(item.id);
+      }
+      draw();
+    });
+    const name = el("span", "fname", folder.name);
+    name.title = folder.path;
+    row.append(twist, box, name, el("span", "meta", plural(folder.all.length, "file")), el("span", "size", size(folder.size)));
+    row.addEventListener("click", () => {
+      if (searching) return;
+      if (opened.has(folder.path)) opened.delete(folder.path);
+      else opened.add(folder.path);
+      draw();
+    });
+    list.append(row);
+    if (isOpen) folderRows(list, folder, depth + 1, searching);
+  }
+  for (const item of node.files.slice(0, SHOWN)) list.append(fileRow(item, depth));
+  if (node.files.length > SHOWN) {
+    const more = el("div", "more", `Showing the first ${SHOWN} of ${plural(node.files.length, "file")} here. Search to narrow the list; ticking the folder still takes all of them.`);
+    more.style.setProperty("--depth", depth);
+    list.append(more);
+  }
+}
+
+function everyFolder(node, out = []) {
+  for (const folder of node.folders.values()) {
+    out.push(folder.path);
+    everyFolder(folder, out);
+  }
+  return out;
+}
+
 function draw() {
   const list = $("list");
   const rows = visible();
+  const top = tree(rows);
+  const folders = everyFolder(top);
+  const searching = $("search").value.trim() !== "";
+  const scroll = list.scrollTop;
   list.replaceChildren();
   if (items.length === 0 || rows.length === 0) {
     list.append(el("div", "empty", items.length === 0 ? "Choose the backup folder to see what is on the drive." : "Nothing matches."));
   }
-  for (const item of rows.slice(0, SHOWN)) {
-    const row = el("div", "file");
-    const box = el("input");
-    box.type = "checkbox";
-    box.checked = picked.has(item.id);
-    box.setAttribute("aria-label", `Select ${item.path}`);
-    box.addEventListener("change", () => {
-      if (box.checked) picked.add(item.id);
-      else picked.delete(item.id);
-      footer();
-    });
-    const cut = item.path.lastIndexOf("/");
-    const name = el("div", "name");
-    name.append(
-      el("b", "", item.hidden ? "Hidden name" : item.path.slice(cut + 1)),
-      el("span", "", item.hidden ? "Enter the recovery key to see what this is" : cut < 0 ? "Top of the drive" : item.path.slice(0, cut)),
-    );
-    row.append(box, name);
-    if (item.older) row.append(el("span", "tag", olderLabel(item.older)));
-    if (item.trashedAt) row.append(el("span", "tag trash", `In trash since ${day(item.trashedAt)}`));
-    row.append(el("span", "tag", item.sealed ? "Encrypted" : "Readable"), el("span", "size", size(item.size)));
-    const open = el("button", "", "Open");
-    open.addEventListener("click", async () => {
-      if (item.sealed && keyState !== "ok") return say("Enter the recovery key first.", "bad");
-      say(`Opening ${item.path}…`);
-      const problem = await window.fk.open(item.id);
-      say(problem ? `Could not open ${item.path}: ${problem}` : "", problem ? "bad" : "");
-    });
-    row.append(open);
-    list.append(row);
-  }
-  if (rows.length > SHOWN) list.append(el("div", "more", `Showing the first ${SHOWN} of ${rows.length.toLocaleString("en-US")}. Search to narrow the list; Select all still takes all of them.`));
-  $("count").textContent = items.length ? `${plural(rows.length, "file")} shown` : "";
+  folderRows(list, top, 0, searching);
+  list.scrollTop = scroll;
+  $("count").textContent = items.length ? `${plural(rows.length, "file")} in ${plural(folders.length, "folder")}` : "";
+  const allOpen = folders.length > 0 && folders.every((f) => opened.has(f));
+  $("unfold").textContent = allOpen ? "Close all folders" : "Open all folders";
+  $("unfold").disabled = searching || folders.length === 0;
   footer();
 }
 
@@ -105,7 +188,7 @@ function footer() {
 function keyNote() {
   const note = $("keyNote");
   const text = {
-    missing: ["The key you wrote down from the phone app.", ""],
+    missing: [remembered ? "Using the key saved on this computer. Choose the drive to try it." : "The key you wrote down from the phone app.", ""],
     short: ["That is not a whole key yet: it has 64 letters and digits.", "warn"],
     unchecked: ["Looks like a whole key. Choose the drive to try it.", ""],
     ok: ["This key opens the files on this drive.", "ok"],
@@ -114,6 +197,7 @@ function keyNote() {
   }[keyState];
   note.textContent = text[0];
   note.className = `note ${text[1]}`;
+  if (remembered && keyState === "ok") note.textContent += " It is remembered on this computer.";
   rememberNote();
   footer();
 }
@@ -123,17 +207,20 @@ function rememberNote() {
   $("remember").checked = remembered;
   $("forget").hidden = !remembered;
   $("key").placeholder = remembered && $("key").value.trim() === "" ? "Using the key saved on this computer" : "A1B2 C3D4 … (64 letters and digits)";
-  $("rememberNote").textContent = !canRemember
-    ? "This computer has no secure key store available, so the key can't be saved here. It is forgotten when you close the app."
+  $("rememberLabel").title = $("forget").title = !canRemember
+    ? "This computer has no secure key store, so the key can't be saved here. It is forgotten when you close the app."
     : remembered
       ? "Saved in this computer's own key store, encrypted. Anyone who can sign in to your account here can open your drives."
-      : "Off: the key is forgotten when you close the app.";
+      : "Tick to keep the key in this computer's own key store. Unticked, it is forgotten when you close the app.";
 }
 
 function loaded(result) {
   if (!result) return;
   items = result.items;
   picked = new Set();
+  // A drive with a single folder at its top shows that folder open; more than one start closed, as an overview.
+  const tops = new Set(items.map((i) => (i.hidden ? HIDDEN_FOLDER : i.path.includes("/") ? i.path.slice(0, i.path.indexOf("/")) : null)).filter(Boolean));
+  if (opened.size === 0 && tops.size === 1) opened = new Set(tops);
   outFolder = null;
   $("showOut").hidden = true;
   if (result.key !== "missing") keyState = result.key;
@@ -143,8 +230,10 @@ function loaded(result) {
   const note = $("driveNote");
   note.className = `note ${result.record || items.length ? "" : "warn"}`;
   const olderCount = items.length - latest;
+  $("drivePath").textContent = result.folder;
+  $("drivePath").title = result.folder;
   note.textContent =
-    `${result.folder}: ${plural(latest, "file")} (${sealed.toLocaleString("en-US")} encrypted), ${olderCount.toLocaleString("en-US")} older ${olderCount === 1 ? "copy" : "copies"}` +
+    `${plural(latest, "file")} (${sealed.toLocaleString("en-US")} encrypted), ${olderCount.toLocaleString("en-US")} older ${olderCount === 1 ? "copy" : "copies"}` +
     (result.recordState === "locked"
       ? ". This drive's list is encrypted: enter the recovery key to see names and the trash."
       : result.record
@@ -157,7 +246,11 @@ function loaded(result) {
   draw();
 }
 
-$("choose").addEventListener("click", async () => loaded(await window.fk.chooseDrive()));
+$("choose").addEventListener("click", async () => {
+  const result = await window.fk.chooseDrive();
+  if (result) opened = new Set();
+  loaded(result);
+});
 
 let typing;
 $("key").addEventListener("input", () => {
@@ -191,6 +284,11 @@ $("all").addEventListener("click", () => {
 });
 $("none").addEventListener("click", () => {
   picked = new Set();
+  draw();
+});
+$("unfold").addEventListener("click", () => {
+  const folders = everyFolder(tree(visible()));
+  opened = folders.every((f) => opened.has(f)) ? new Set() : new Set(folders);
   draw();
 });
 
@@ -231,7 +329,7 @@ $("remember").addEventListener("change", async () => {
     await window.fk.remember(false);
     remembered = false;
   }
-  rememberNote();
+  keyNote();
 });
 $("forget").addEventListener("click", async () => {
   const drive = await window.fk.forgetKey();
