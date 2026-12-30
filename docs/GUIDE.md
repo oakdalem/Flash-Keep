@@ -27,7 +27,7 @@ There is no limit on the number of drives: as many as the phone shows at once ca
 ## What the app does, in short
 
 - Backs up files, folders and the whole photo library to drives plugged into the phone by cable. No account, no internet, no server.
-- One drive at a time. Any number of drives; each holds its own full copy. With several plugged in at once (through a hub), **Back up all plugged-in drives** does them one after another.
+- One drive at a time. Any number of drives; each holds its own full copy. With several plugged in at once (through a hub), **Back up all plugged-in drives** (the button says how many) does them one after another.
 - Unchanged files are skipped. A changed file is written again and the old one is kept as an older version: as many per file as you choose, from 0 to 10. When a file has more older versions than that, the oldest is deleted from the drive for good at once; it does not go to the trash.
 - Encrypted with AES-256-GCM unless a file or folder is set to stay readable.
 - Deleted files go to a trash on the drive for 30, 60 or 90 days.
@@ -46,7 +46,7 @@ While something is being added, the bottom of the first screen says so, with a r
 
 - **All photos:** on iPhone this is the whole photo library. On Android it is the pictures and videos in the phone's camera, picture and video folders (**DCIM**, **Pictures**, **Movies**, on the phone or a card). A picture or video kept anywhere else, such as **Documents** or **Download**, is an ordinary file: add its folder with **A folder**, and it is backed up there, once.
 - **A folder** on Android is followed: when the app opens and before each backup it is looked at again, so files new or changed in it join the backup and files deleted from it leave. A folder with none of its files left in the app is no longer followed. To have it looked at right now, pull the first screen down. A folder that can't be read (its memory card is out, or the folder was moved, deleted or emptied) is named on the first screen and in the message after a pull; its files stay listed and nothing on any drive goes to the trash because of it. On iPhone, add the folder again to pick up new files.
-- **A folder:** if the first screen says **Choose the folder again**, press **Choose** and pick the same folder. iPhone forgets a chosen folder when the app closes; Android normally remembers. Until then the folder's files are listed but a backup skips them and says they couldn't be read.
+- **A folder:** if a notice on the first screen asks you to choose a folder again (it names the folder), press **Choose** on it and pick the same folder. iPhone forgets a chosen folder when the app closes; Android normally remembers. Until then the folder's files are listed but a backup skips them and says they couldn't be read.
 
 **What the app holds itself.** Only these, each as a single copy that takes its own size in space on the phone:
 
@@ -94,7 +94,7 @@ Deleting one of these in the app removes that copy from the phone.
   - With several drives, each drive carries its own copy, updated when you back up to it.
 - **Not on this phone:** files the other phone backed up are listed and can be added here with **Add**. Files in the trash are never offered. Where an added file goes:
   - A photo or video from the photo library goes into the phone's photo library; the phone asks for access to it first. Without that access it is treated like any other file.
-  - A file from a folder this phone already added goes back into that folder. If the first screen says **Choose the folder again** for it, do that first; until then the file is counted as not added.
+  - A file from a folder this phone already added goes back into that folder. If the first screen asks you to choose that folder again, do that first; until then the file is counted as not added.
   - Any other file goes into a folder you choose, once for all the files being added, with its folders kept. The app then reads it from there, like a folder added with **Add → A folder**. On Android, choose a folder in the phone's storage or on a card.
   - A file already there under the same name is never replaced: one of the same size is taken to be that file and listed, a different one is counted as not added.
   - The screen stays on until the last file is added. Backing out of the folder choice adds nothing and changes nothing.

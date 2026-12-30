@@ -50,6 +50,8 @@ Anything the phone can read and write when it is plugged in by cable and that ho
 
 - Backs up files, folders and the whole photo library to one drive at a time (several plugged-in drives can be done in a row with one tap); unchanged data is skipped, changed data is kept as an older version (you choose how many, 0 to 10 per file).
 - Photos and folders are never copied onto the phone: they are read from where they are, so a backup needs no extra space on the phone. The one exception is **Add → Files**: on iPhone a file picked on its own is always copied into the app, and on Android only when it is picked from another app, such as a cloud drive.
+- On Android an added folder is followed: files added to it, changed or deleted in it are picked up by themselves. On iPhone the folder is added again to pick them up.
+- A running backup can be stopped; the file being copied is finished first, and the next backup carries on from there.
 - Encrypted with AES-256-GCM and a recovery key you can write down; chosen files or folders can be left readable.
 - Trash on the drive: deleted files stay there for 30, 60 or 90 days (your choice, counted from the date recorded on the drive), then are deleted for good by hand or automatically, as you choose.
 - You choose what a drive hides besides file contents: file names, sizes, dates, any mix or none.
