@@ -51,6 +51,7 @@ export const pickFolder = async (found?: (count: number) => void) => {
   return { items };
 };
 export const folderReachable = () => false;
+export const rereadFolder = async (): Promise<null> => null;
 export const libraryAvailable = false;
 export const scanLibrary = async () => ({ status: "unavailable", items: [] });
 export const importKey = async (text: string) => {

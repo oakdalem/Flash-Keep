@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { backupQueue, keepOf, aboutsFor, canPurge, deletedElsewhere, onDriveOnly, goneFromPhone, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
+import { backupQueue, keepOf, aboutsFor, canPurge, deletedElsewhere, onDriveOnly, goneFromPhone, rejoining, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
 
 const file = (name: string, hash: string): VaultFile => ({
   id: name, name, kind: "file", size: 100, hash, uri: `local:${hash}`, addedAt: 0, updatedAt: 0,
@@ -642,4 +642,12 @@ test("a backup that is stopped finishes the file in hand, leaves the rest, and t
   const second = await syncToDrive(files, drive);
   expect(second.stopped).toBeFalsy();
   expect(second.steps).toEqual({ "a.pdf": "same", "b.jpg": "new", "c.mov": "new" });
+});
+
+test("a folder looked at by itself keeps out files deleted in the app, and takes back files the folder lost and has again", () => {
+  const found = [{ path: "Docs/a.txt" }, { path: "Docs/b.txt" }, { path: "Docs/c.txt" }];
+  // b was deleted in the app; c left because the folder lost it, and is there again.
+  const deleted = { "Docs/b.txt": 1, "Docs/c.txt": 2 };
+  expect(rejoining(found, deleted, ["Docs/c.txt"]).map((f) => f.path)).toEqual(["Docs/a.txt", "Docs/c.txt"]);
+  expect(rejoining(found, {}, []).length).toBe(3);
 });

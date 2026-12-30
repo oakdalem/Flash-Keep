@@ -45,6 +45,7 @@ There is no limit on the number of drives: as many as the phone shows at once ca
 While something is being added, the bottom of the first screen says so, with a running count of files for a folder. A big folder can take a moment; keep the app open until the message goes away.
 
 - **All photos:** on iPhone this is the whole photo library. On Android it is the pictures and videos in the phone's camera, picture and video folders (**DCIM**, **Pictures**, **Movies**, on the phone or a card). A picture or video kept anywhere else, such as **Documents** or **Download**, is an ordinary file: add its folder with **A folder**, and it is backed up there, once.
+- **A folder** on Android is followed: when the app opens and before each backup it is looked at again, so files new or changed in it join the backup and files deleted from it leave. A folder with none of its files left in the app is no longer followed. On iPhone, add the folder again to pick up new files.
 - **A folder:** if the first screen says **Choose the folder again**, press **Choose** and pick the same folder. iPhone forgets a chosen folder when the app closes; Android normally remembers. Until then the folder's files are listed but a backup skips them and says they couldn't be read.
 
 **What the app holds itself.** Only these, each as a single copy that takes its own size in space on the phone:
@@ -72,8 +73,10 @@ Deleting one of these in the app removes that copy from the phone.
 
 - **Delete in the app:** the file leaves the app's list and, at the next backup to each drive, moves to that drive's trash together with its older copies. For a photo or video the app asks: **From the app only**, **From Photos only** (the backup stays, good for freeing space) or **From both**.
 - **Delete in the phone's photo app:** noticed at the next backup, and the drive's copy goes to the trash.
-- **Delete from a folder in the Files app:** only noticed when that folder is added again with **Add → A folder**.
-- **A file that stays in its folder** is not deleted from the folder when it is deleted in the app; only the app stops backing it up. Adding that folder again brings it back.
+- **Delete from a folder in the Files app:**
+  - Android: noticed by itself when the app opens and at the next backup. The file leaves the app's list and the drive's copy goes to the trash. A folder that can't be read at that moment (a card taken out, the folder itself deleted or moved) changes nothing: its files stay listed and a backup says they couldn't be read.
+  - iPhone: only noticed when that folder is added again with **Add → A folder**, because the iPhone forgets a chosen folder when the app closes.
+- **A file that stays in its folder** is not deleted from the folder when it is deleted in the app; only the app stops backing it up. Adding that folder again with **Add → A folder** brings it back; on Android the app does not bring it back by itself.
 - **Single picked files** must be deleted inside the app.
 - **Trash length:** **Drives** screen → **Trash**: 30, 60 or 90 days (90 unless changed), and **Delete automatically** on or off (off unless changed). The days are counted from a date written on the drive, so two phones agree. The length and **Delete automatically** are settings the drive carries, so phones sharing a drive use the same ones (see Two phones, one drive).
 - **Trash screen:** **Trash** on the first screen or on a drive's page. **Put back** takes the file out of the trash and returns it to the phone, to the same places as **Not on this phone** below.

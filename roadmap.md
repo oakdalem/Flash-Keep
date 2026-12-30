@@ -10,6 +10,7 @@
 - [ ] Publish the Android APK and the computer apps on the GitHub Releases page (tags `desktop-v…` and `android-v…`; no "alpha" in the APK file name)
 - [ ] After the trial, once the package id is fixed and the first release is tagged: submit to IzzyOnDroid, then F-Droid (both free; nothing in the app's dependencies stands in the way)
 - [ ] Upload the social preview image in the repository's settings (GitHub → Settings → General → Social preview)
+- [ ] Try on a real Android phone: delete a file from an added folder in the Files app and add a new one; open the app and back up (the deleted one should go to the drive's trash, the new one should be backed up); delete a file in the app and check it does not come back by itself; take the card or folder away and check nothing leaves the list
 - [ ] Not yet tried on real hardware:
   - Stop during a backup and during Back up all plugged-in drives; on Android, the notice while the app looks for a known drive, the "found" message when one is plugged in, and a second drive at another drive's address not being taken for it
   - the three links at the bottom of the Drives screen and at the top of the packaged computer app; Recent backups grouped by drive, with Clear history, Clear all history and their Undo

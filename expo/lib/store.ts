@@ -14,7 +14,7 @@ import {
   TRASH_CHOICES,
   TRASH_DAYS,
   type Hide,
-  goneFromPhone, dueForTrash, besidePath,
+  goneFromPhone, rejoining, dueForTrash, besidePath,
   purgeTrash,
   putBack,
   homeFor,
@@ -89,6 +89,8 @@ export type State = {
   reading?: string | null;
   /** Folders files were added from, by name, with where each is: the files stay there and are read in place. */
   sources?: Record<string, string>;
+  /** Paths that left the list because their file had gone from its folder, not because someone deleted them here. */
+  vanished?: string[];
 };
 
 const KEY = "flashkeep/v1";
@@ -305,6 +307,38 @@ export function foldersToChoose(s: State): string[] {
   return Object.keys(sources).filter((name) => used.has(name) && !device.folderReachable(sources[name]));
 }
 
+let looking: Promise<void> | null = null;
+
+/**
+ * Where the phone keeps access to a chosen folder (Android): each added folder is looked at again by itself, on
+ * opening the app and before a backup. New and changed files join, and files gone from the folder leave the list,
+ * so the drives move their copies to the trash. A folder that can't be read, or reads as empty, changes nothing.
+ */
+export function refreshFolders(): Promise<void> {
+  if (!device.folderAccessKept || state.sync) return Promise.resolve();
+  looking ??= (async () => {
+    try {
+      for (const [name, uri] of Object.entries(state.sources ?? {})) {
+        // A folder with nothing left in the app is no longer followed.
+        if (!state.files.some((f) => f.ref && filePath(f).startsWith(`${name}/`))) continue;
+        const pick = await device.rereadFolder(name, uri);
+        if (!pick || pick.items.length === 0 || state.sync) continue;
+        const vanished = state.vanished ?? [];
+        await addPicked(rejoining(pick.items, state.deleted ?? {}, vanished));
+        const lost = goneFromPhone(state.files, pick.items, "folder");
+        if (lost.length > 0) await deleteFiles(lost.map((f) => f.id), { app: true, library: false });
+        const here = new Set(pick.items.map((p) => p.path));
+        const next = [...vanished.filter((p) => !here.has(p)), ...lost.map(filePath)];
+        if (next.length > 0 || vanished.length > 0) set({ vanished: next });
+      }
+    } catch {
+    } finally {
+      looking = null;
+    }
+  })();
+  return looking;
+}
+
 /** On opening the app: photos taken since last time join the backup without being asked for. */
 export function refreshLibrary() {
   if (state.library && !state.sync) addLibrary(false).catch(() => {});
@@ -338,6 +372,8 @@ export async function deleteFiles(ids: readonly string[], where: Where = { app: 
     kept: where.app ? keptBefore.filter((p) => !removed.some((f) => filePath(f) === p)) : keptBefore,
     files: before.filter((f) => !drop.has(f.id)),
     deleted,
+    // Deleted here by hand: a look at its folder must not bring it back.
+    vanished: where.app && state.vanished ? state.vanished.filter((p) => !removed.some((f) => filePath(f) === p)) : state.vanished,
     // A photo kept in the library must not come straight back into the app.
     skipAssets: fromLibrary ? skipBefore : [...new Set([...skipBefore, ...assets])],
   });
@@ -832,14 +868,16 @@ async function backup(): Promise<Run | null> {
   if (state.sync || starting) return null;
   if (!targetDrive(state)) return null;
   // Photos deleted on the phone since the app was opened are noticed first, so this backup moves them to the trash.
-  if (state.library) {
-    starting = true;
-    try {
-      await addLibrary(false);
-    } catch {
-    } finally {
-      starting = false;
-    }
+  // So are files deleted from an added folder, and files new in it, where the phone still has the folder.
+  starting = true;
+  try {
+    if (state.library) await addLibrary(false);
+  } catch {}
+  try {
+    await refreshFolders();
+  } catch {
+  } finally {
+    starting = false;
   }
   const target = targetDrive(state);
   if (!target) return null;

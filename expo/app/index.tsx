@@ -18,7 +18,7 @@ import { plural, when } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
 import { askSameId, askWhere, deletedMessage, settleDriveSettings } from "@/lib/ask";
-import { addFolder, foldersToChoose, addLibrary, addPicked, behind, chooseDrive, driveOnline, refreshLibrary, deleteFiles, photosAmong, runSummary, runSync, stopSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, driveOnly, deletedElsewhere, useStore } from "@/lib/store";
+import { addFolder, foldersToChoose, addLibrary, addPicked, behind, chooseDrive, driveOnline, refreshLibrary, refreshFolders, deleteFiles, photosAmong, runSummary, runSync, stopSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, driveOnly, deletedElsewhere, useStore } from "@/lib/store";
 import { backupQueue, filePath, formatBytes, isPlain, type Step, type VaultFile } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { useDriveWatch } from "@/lib/drive-watch";
@@ -110,6 +110,7 @@ export default function VaultScreen() {
   const toast = useToast();
 
   useEffect(refreshLibrary, []);
+  useEffect(() => void refreshFolders(), []);
 
   const online = s.drives.filter(driveOnline);
   const target = targetDrive(s);

@@ -154,6 +154,16 @@ export function goneFromPhone<T extends { path?: string; name: string; assetId?:
   return have.filter((f) => !f.assetId && filePath(f).startsWith(root) && !paths.has(filePath(f)));
 }
 
+/**
+ * A look at a folder the app took by itself (no one chose it again): the files that may join or update the list.
+ * A file deleted in the app stays out although it is still in its folder; one that only left the list because it
+ * had gone from the folder (`vanished`) comes back when the folder has it again.
+ */
+export function rejoining<T extends { path: string }>(found: readonly T[], deleted: Readonly<Record<string, number>>, vanished: readonly string[]): T[] {
+  const lost = new Set(vanished);
+  return found.filter((f) => !(f.path in deleted) || lost.has(f.path));
+}
+
 /** Encrypted copies carry this ending on the drive, so nobody mistakes them for the readable file. */
 export const SEALED_SUFFIX = ".flashkeep";
 
