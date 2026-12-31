@@ -247,7 +247,7 @@ export default function TrashScreen() {
               <Text style={{ fontSize: 13, lineHeight: 18, color: due ? c.destructive : c.mutedForeground }}>
                 {s.trashAuto
                   ? due ? "Deleted for good at the next backup" : `Deleted for good in ${plural(days, "day")}`
-                  : due ? `Past its ${trashDays} days` : `${plural(days, "day")} left of its ${trashDays}`}
+                  : due ? `Past its ${trashDays} days` : `${plural(days, "day")} left`}
               </Text>
             </Pressable>
             {usable ? <Quiet label="Put back" onPress={() => back([item])} /> : null}
