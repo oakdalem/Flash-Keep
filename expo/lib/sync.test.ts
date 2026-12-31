@@ -362,6 +362,27 @@ test("an older copy that is on the drive but missing from its record is listed a
   expect(parseManifest(drive.files.get(MANIFEST_PATH)!)["Photos/a.jpg"].versions).toHaveLength(1);
 });
 
+test("after a drive's list is rebuilt, files with the same data are skipped, not written again", async () => {
+  const drive = memoryDrive();
+  const held = [{ ...file("doc.pdf", "h1"), sealed: true }, { ...file("Trip/notes.txt", "h2"), path: "Trip/notes.txt", name: "notes.txt", sealed: true }];
+  await syncToDrive(held, drive, { now: () => 1000 });
+  // The list is made again from the drive's files: no fingerprints, and the sizes of the encrypted copies.
+  const rebuilt = adoptVersions({}, (await drive.listAll!()).map((f) => ({ ...f, size: 164 }))).manifest;
+  await drive.writeText(MANIFEST_PATH, JSON.stringify(rebuilt));
+  const before = new Map(drive.files);
+  before.delete(MANIFEST_PATH);
+
+  const again = await syncToDrive(held, drive, { now: () => 2000 });
+  expect(again.bytes).toBe(0);
+  expect(Object.values(again.steps)).toEqual(["same", "same"]);
+  expect(again.manifest["doc.pdf"]).toMatchObject({ hash: "h1", size: 100, versions: [] });
+  const after = new Map(drive.files);
+  after.delete(MANIFEST_PATH);
+  expect(after).toEqual(before);
+  // From then on it is skipped without the data being read.
+  expect((await syncToDrive(held, drive)).steps).toEqual({ "doc.pdf": "same", "Trip/notes.txt": "same" });
+});
+
 test("an encrypted file the drive's record lost is listed again and never overwritten", async () => {
   const drive = memoryDrive();
   await syncToDrive([{ ...file("doc.pdf", "h1"), sealed: true }, file("plain.txt", "p1")], drive, { now: () => 1000 });

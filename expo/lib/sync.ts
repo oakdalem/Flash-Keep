@@ -483,7 +483,7 @@ export async function syncToDrive(
           const found = manifest[at];
           // The fingerprint it went by before is kept, so the phone it came from still skips it without reading the data.
           const also = [found.hash, ...(found.also ?? [])].filter((h) => h && h !== file.hash).slice(0, 3);
-          manifest[at] = { ...found, hash: file.hash, also, content, trashedAt: undefined, restoredAt: found.trashedAt ? now() : found.restoredAt };
+          manifest[at] = { ...found, hash: file.hash, size: found.hash ? found.size : file.size, also, content, trashedAt: undefined, restoredAt: found.trashedAt ? now() : found.restoredAt };
           byContent.set(content, at);
           if (at !== key) {
             moved[file.id] = at;
@@ -516,14 +516,16 @@ export async function syncToDrive(
       }
       // A file is told apart by its size and date, so a new date alone looks like a change. When the size is the same
       // the data decides: the same data is never written again, on this phone or on another that holds the same file.
-      if (!file.assetId && step === "changed" && entry && !entry.missing && !!entry.sealed === !!file.sealed && entry.size === file.size && drive.fingerprint) {
+      // An entry of a rebuilt list has no fingerprint, and carries the size of the encrypted copy rather than the file's:
+      // for it the data decides whatever the size says, so rebuilding a drive's list never has its files written again.
+      if (!file.assetId && step === "changed" && entry && !entry.missing && !!entry.sealed === !!file.sealed && (entry.size === file.size || !entry.hash) && drive.fingerprint) {
         options.onLook?.(file);
         content = (await drive.fingerprint(file.uri)) ?? undefined;
         // Copies written before this went by the fingerprint of their data.
         const known = entry.content ?? (isDataPrint(entry.hash) ? entry.hash : drive.contentOf ? await drive.contentOf(entry.path ?? key, !!entry.sealed).catch(() => null) : null);
         if (content && known === content) {
           const also = [entry.hash, ...(entry.also ?? [])].filter((h) => h && h !== file.hash).slice(0, 3);
-          manifest[key] = { ...entry, hash: file.hash, also, content, trashedAt: undefined, restoredAt: entry.trashedAt ? now() : entry.restoredAt };
+          manifest[key] = { ...entry, hash: file.hash, size: file.size, also, content, trashedAt: undefined, restoredAt: entry.trashedAt ? now() : entry.restoredAt };
           steps[file.id] = "same";
           options.onFile?.(file, "same");
           if (++unsaved >= SAVE_EVERY) await save();
