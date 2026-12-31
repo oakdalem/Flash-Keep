@@ -227,6 +227,58 @@ async function put(from: File, root: string, path: string) {
   else await from.copy(blank(root, path), { overwrite: true });
 }
 
+/**
+ * Brings a small drive file into the app's working space and says how many bytes arrived. On Android it is read
+ * through an open file, piece by piece: the system's own copy can hand back an empty file off a chosen folder
+ * without saying so. Only when nothing arrives that way is the system's copy tried.
+ */
+async function bring(from: File, to: File): Promise<number> {
+  if (!SAF) {
+    await from.copy(to, { overwrite: true });
+    return to.size ?? 0;
+  }
+  let got = 0;
+  to.create({ overwrite: true });
+  const reader = from.open(FileMode.ReadOnly);
+  try {
+    const writer = to.open(FileMode.WriteOnly);
+    try {
+      for (;;) {
+        const chunk = await reader.readBytes(CHUNK);
+        if (chunk.length === 0) break;
+        await writer.writeBytes(chunk);
+        got += chunk.length;
+      }
+    } finally {
+      writer.close();
+    }
+  } finally {
+    reader.close();
+  }
+  if (got > 0) return got;
+  try {
+    await from.copy(to, { overwrite: true });
+  } catch {
+    return 0;
+  }
+  return to.size ?? 0;
+}
+
+/** The first four bytes of a file, written out, for a message about a file that is not what it should be. */
+function opening(file: File): string {
+  try {
+    const handle = file.open(FileMode.ReadOnly);
+    try {
+      const bytes = handle.readBytesSync(4);
+      return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(" ") || "nothing";
+    } finally {
+      handle.close();
+    }
+  } catch {
+    return "unreadable";
+  }
+}
+
 type Place = File | { root: string; path: string };
 const land = (from: File, to: Place) => (to instanceof File ? from.copy(to, { overwrite: true }) : put(from, to.root, to.path));
 
@@ -872,14 +924,23 @@ export function openDrive(uri: string, key: Key | null): Drive {
         const k = key ?? (await encryptionKey(false));
         if (!k) throw new KeyNeeded("this drive's list is encrypted and this phone has no key for it");
         const local = new File(Paths.cache, `record-${Date.now()}-${++tempCount}.tmp`);
-        await locked.copy(local, { overwrite: true });
         try {
-          // A list that came across short is a drive that could not be read, never a wrong key.
-          if (locked.size && local.size !== locked.size) throw new Error("the drive's list did not come across whole");
+          const got = await bring(locked, local);
+          const said = locked.size ?? 0;
+          // A list that is empty or came across short is a drive that could not be read, never a wrong key.
+          if (got === 0) {
+            throw new Error(
+              said
+                ? `the drive's list did not come across (0 of ${said} bytes read)`
+                : `the drive's list (${SEALED_RECORD}) is an empty file on the drive`,
+            );
+          }
+          if (said && got !== said) throw new Error(`the drive's list did not come across whole (${got} of ${said} bytes)`);
           // Only a first piece that will not open means another key: a cut-short or damaged list says so itself.
           const opened = await unseal(local, k).catch((error) => {
             if (error instanceof WrongKey) throw new KeyNeeded("this phone's key does not open this drive's list");
-            throw new Error(`the drive's encrypted list could not be opened: ${String((error as Error)?.message ?? error)}`);
+            const why = String((error as Error)?.message ?? error);
+            throw new Error(`the drive's encrypted list could not be opened: ${why} (${got} bytes, starting ${opening(local)})`);
           });
           try {
             return await opened.text();
@@ -887,7 +948,7 @@ export function openDrive(uri: string, key: Key | null): Drive {
             opened.delete();
           }
         } finally {
-          local.delete();
+          if (local.exists) local.delete();
         }
       }
       const file = at(path);
