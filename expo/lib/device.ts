@@ -571,7 +571,7 @@ async function dataPrint(file: File): Promise<string | null> {
   return file.info({ md5: true }).md5 ?? null;
 }
 
-const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
+const breathe = (ms = 0) => new Promise<void>((r) => setTimeout(r, ms));
 
 export async function pickFiles(): Promise<Picked[]> {
   const picked = await File.pickFileAsync({ multipleFiles: true });
@@ -609,28 +609,36 @@ export async function pickFolder(found?: (count: number) => void): Promise<Folde
   const root = await chooseFolder();
   if (!root) return { items: [] };
   found?.(0);
-  await breathe();
+  // Long enough for the screen to come back from the picker and draw that it is working, before the folder is read.
+  await breathe(80);
   return listFolder(root, nameOf(root) || "Folder", found);
 }
 
 async function listFolder(root: Directory, top: string, found?: (count: number) => void): Promise<FolderPick> {
   const items: Picked[] = [];
+  // The screen gets a turn by the clock, not by the count: on a slow drive or card a hundred files can take seconds,
+  // and one folder of folders can take as long without a single file being counted.
+  let turn = Date.now();
+  const yielded = async () => {
+    if (Date.now() - turn < 120) return;
+    found?.(items.length);
+    await breathe(16);
+    turn = Date.now();
+  };
   const walk = async (dir: Directory, prefix: string) => {
+    await yielded();
     for (const item of dir.list()) {
       const name = nameOf(item);
       if (name.startsWith(".")) continue;
       if (item instanceof Directory) await walk(item, `${prefix}/${name}`);
       else {
         items.push({ ...describe(item, `${prefix}/${name}`), ref: item.uri });
-        // The screen gets a turn now and then, so a folder of thousands of files never looks frozen.
-        if (items.length % 100 === 0) {
-          found?.(items.length);
-          await breathe();
-        }
+        await yielded();
       }
     }
   };
   await walk(root, top);
+  found?.(items.length);
   reach.clear();
   return { items, source: { name: top, uri: root.uri } };
 }

@@ -242,7 +242,13 @@ async function addPickedNow(picked: device.Picked[]) {
   const fresh: VaultFile[] = [];
   const replaced = new Map<string, VaultFile>();
   const counts = { added: 0, changed: 0, unchanged: 0 };
+  // The screen gets a turn by the clock, so the "Adding" notice keeps moving through thousands of files.
+  let turn = Date.now();
   for (let p of picked) {
+    if (Date.now() - turn >= 120) {
+      await breathe(16);
+      turn = Date.now();
+    }
     let old = (p.assetId ? byAsset.get(p.assetId) : undefined) ?? byPath.get(p.path);
     // Another library photo already holds this name: this one gets a place of its own beside it.
     if (p.assetId && old?.assetId && old.assetId !== p.assetId) {
