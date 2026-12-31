@@ -2,7 +2,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -27,7 +27,8 @@ import { gallery, wrongPlace } from "@/lib/words";
 
 const isImage = (name: string) => /\.(jpe?g|png|heic|heif|gif|webp)$/i.test(name);
 
-function Row({ file, step, inFolder, plain, older, picked, onPress, onLongPress }: { file: VaultFile; step: Step; inFolder?: boolean; plain?: boolean; older?: number; picked?: boolean; onPress: () => void; onLongPress?: () => void }) {
+// Rows are remembered between redraws: opening a folder or a tick of backup progress redraws only the rows that changed.
+const Row = memo(function Row({ file, step, inFolder, plain, older, picked, onPress, onLongPress }: { file: VaultFile; step: Step; inFolder?: boolean; plain?: boolean; older?: number; picked?: boolean; onPress: (file: VaultFile) => void; onLongPress?: (file: VaultFile) => void }) {
   const c = useThemeColors();
   const state = step === "same" ? "backed up" : step === "changed" ? "changed, waiting" : "waiting";
   const folder = !inFolder && file.path && file.path.includes("/") ? file.path.slice(0, file.path.lastIndexOf("/")) : "";
@@ -36,8 +37,8 @@ function Row({ file, step, inFolder, plain, older, picked, onPress, onLongPress 
       accessibilityRole={picked === undefined ? "button" : "checkbox"}
       aria-checked={picked}
       accessibilityLabel={`${file.name}, ${state}${plain ? ", not encrypted" : ""}`}
-      onPress={onPress}
-      onLongPress={onLongPress}
+      onPress={() => onPress(file)}
+      onLongPress={onLongPress ? () => onLongPress(file) : undefined}
       className="min-h-[64px] flex-row items-center gap-item px-margin active:bg-secondary"
     >
       <View
@@ -45,7 +46,7 @@ function Row({ file, step, inFolder, plain, older, picked, onPress, onLongPress 
         style={{ width: 40, height: 40, borderRadius: radius.control }}
       >
         {file.uri && (file.assetId || isImage(file.name)) ? (
-          <Image source={{ uri: thumbUri(file) }} style={{ width: 40, height: 40 }} contentFit="cover" transition={200} />
+          <Image source={{ uri: thumbUri(file) }} recyclingKey={file.id} priority="low" style={{ width: 40, height: 40 }} contentFit="cover" transition={100} />
         ) : (
           <SymbolView {...symbolProps(file.kind === "photo" ? "photo" : "doc")} size={22} tintColor={c.mutedForeground} />
         )}
@@ -67,9 +68,9 @@ function Row({ file, step, inFolder, plain, older, picked, onPress, onLongPress 
       )}
     </Pressable>
   );
-}
+});
 
-function FolderRow({ name, count, waiting, open, plain, picked, onPress, onLongPress }: { name: string; count: number; waiting: number; open: boolean; plain?: boolean; picked?: boolean; onPress: () => void; onLongPress?: () => void }) {
+const FolderRow = memo(function FolderRow({ name, count, waiting, open, plain, picked, onPress, onLongPress }: { name: string; count: number; waiting: number; open: boolean; plain?: boolean; picked?: boolean; onPress: (name: string) => void; onLongPress?: (name: string) => void }) {
   const c = useThemeColors();
   return (
     <Pressable
@@ -77,12 +78,13 @@ function FolderRow({ name, count, waiting, open, plain, picked, onPress, onLongP
       aria-checked={picked}
       accessibilityState={picked === undefined ? { expanded: open } : undefined}
       accessibilityLabel={`${name}, ${plural(count, "file")}, ${waiting ? `${waiting} waiting` : "all backed up"}${plain ? ", not encrypted" : ""}`}
-      onPress={onPress}
-      onLongPress={onLongPress}
+      onPress={() => onPress(name)}
+      onLongPress={onLongPress ? () => onLongPress(name) : undefined}
       className="min-h-[64px] flex-row items-center gap-item px-margin active:bg-secondary"
     >
       <View className="items-center justify-center bg-secondary" style={{ width: 40, height: 40, borderRadius: radius.control }}>
-        <SymbolView {...symbolProps(open ? "folder.fill" : "folder")} size={22} tintColor={c.mutedForeground} />
+        {/* Drawn afresh (the key) when the folder opens or closes: Android can drop an icon that is changed in place. */}
+        <SymbolView key={open ? "open" : "closed"} {...symbolProps(open ? "folder.fill" : "folder")} size={22} tintColor={c.mutedForeground} />
       </View>
       <View className="flex-1 gap-[2px]">
         <Text numberOfLines={1} ellipsizeMode="middle" className="text-foreground" style={{ fontSize: 17, lineHeight: 22, fontWeight: "600" }}>
@@ -95,11 +97,11 @@ function FolderRow({ name, count, waiting, open, plain, picked, onPress, onLongP
       {picked !== undefined ? (
         <SymbolView {...symbolProps(picked ? "checkmark.circle.fill" : "circle")} size={24} tintColor={picked ? c.destructive : c.mutedForeground} />
       ) : (
-        <SymbolView {...symbolProps(open ? "chevron.down" : "chevron.right")} size={16} tintColor={c.mutedForeground} />
+        <SymbolView key={open ? "open" : "closed"} {...symbolProps(open ? "chevron.down" : "chevron.right")} size={16} tintColor={c.mutedForeground} />
       )}
     </Pressable>
   );
-}
+});
 
 export default function VaultScreen() {
   const s = useStore();
@@ -187,6 +189,19 @@ export default function VaultScreen() {
       if (!next.delete(name)) next.add(name);
       return next;
     });
+
+  // The rows keep the same tap handlers from one redraw to the next, so they are not redrawn for nothing; the ref holds what a tap does right now.
+  const taps = useRef({ file: (_: VaultFile) => {}, holdFile: (_: VaultFile) => {}, folder: (_: string) => {}, holdFolder: (_: string) => {} });
+  taps.current = {
+    file: (f) => (picked ? pick([f.id]) : router.push(`/file/${f.id}`)),
+    holdFile: (f) => startPicking([f.id]),
+    folder: (name) => (picked ? pick(inFolder(name)) : toggle(name)),
+    holdFolder: (name) => startPicking(inFolder(name)),
+  };
+  const tapFile = useCallback((f: VaultFile) => taps.current.file(f), []);
+  const holdFile = useCallback((f: VaultFile) => taps.current.holdFile(f), []);
+  const tapFolder = useCallback((name: string) => taps.current.folder(name), []);
+  const holdFolder = useCallback((name: string) => taps.current.holdFolder(name), []);
 
   const bays: Bay[] = s.drives.map((d) => ({
     id: d.id,
@@ -455,6 +470,8 @@ export default function VaultScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         initialNumToRender={12}
+        maxToRenderPerBatch={8}
+        windowSize={7}
         refreshControl={<RefreshControl refreshing={checking} onRefresh={pulled} tintColor={c.mutedForeground} colors={[c.mutedForeground]} progressBackgroundColor={c.card} />}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ ...readable, flexGrow: 1, paddingBottom: insets.bottom + barHeight + space.pause + extra }}
@@ -547,8 +564,8 @@ export default function VaultScreen() {
               open={item.open}
               plain={s.encrypt && isPlain(item.name, s.plain ?? [])}
               picked={picked ? inFolder(item.name).every((id) => picked.has(id)) : undefined}
-              onPress={() => (picked ? pick(inFolder(item.name)) : toggle(item.name))}
-              onLongPress={() => startPicking(inFolder(item.name))}
+              onPress={tapFolder}
+              onLongPress={holdFolder}
             />
           ) : (
             <Row
@@ -558,8 +575,8 @@ export default function VaultScreen() {
               plain={s.encrypt && !sealedOf(s, item.row.file)}
               older={Math.max(0, ...s.drives.map((d) => d.manifest[item.row.file.path ?? item.row.file.name]?.versions.length ?? 0))}
               picked={picked ? picked.has(item.row.file.id) : undefined}
-              onPress={() => (picked ? pick([item.row.file.id]) : router.push(`/file/${item.row.file.id}`))}
-              onLongPress={() => startPicking([item.row.file.id])}
+              onPress={tapFile}
+              onLongPress={holdFile}
             />
           )
         }
@@ -632,7 +649,7 @@ export default function VaultScreen() {
                     Stopping once this file is finished, so nothing is left half written. A big video can take a moment.
                   </Text>
                 ) : (
-                  <View className="items-center">
+                  <View className="items-end">
                     <Quiet label="Stop" onPress={stop} />
                   </View>
                 )}
