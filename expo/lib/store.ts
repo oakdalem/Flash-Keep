@@ -14,7 +14,7 @@ import {
   TRASH_CHOICES,
   TRASH_DAYS,
   type Hide,
-  goneFromPhone, foldersUnread, dueForTrash, besidePath,
+  goneFromPhone, deletedBefore, foldersUnread, dueForTrash, besidePath,
   purgeTrash,
   putBack,
   homeFor,
@@ -310,10 +310,19 @@ export async function addLibrary(ask = true) {
   return { status: scan.status, counts, gone, held: scan.items.length - wanted.length };
 }
 
-/** Adds a folder. Chosen again, the files that are no longer in it are deleted from the app, and go to the trash on the drives. */
-export async function addFolder(pick: device.FolderPick) {
+/** Files in a folder being added that were deleted in the app earlier: the screen asks before they come back. */
+export function deletedInFolder(pick: device.FolderPick): string[] {
+  return deletedBefore(pick.items, new Set(state.files.map(filePath)), state.deleted);
+}
+
+/**
+ * Adds a folder. Chosen again, the files that are no longer in it are deleted from the app, and go to the trash on the drives.
+ * Files deleted in the app earlier come back only with `bringBack`; without it they stay deleted and the rest is added.
+ */
+export async function addFolder(pick: device.FolderPick, bringBack = true) {
   const picked = pick.items;
-  const counts = await addPicked(picked);
+  const leave = new Set(bringBack ? [] : deletedInFolder(pick));
+  const counts = await addPicked(leave.size > 0 ? picked.filter((p) => !leave.has(p.path)) : picked);
   if (pick.source) {
     const name = pick.source.name;
     set({ sources: { ...(state.sources ?? {}), [name]: pick.source.uri } });

@@ -114,6 +114,26 @@ export function askRelink(row: string, blank: boolean): Promise<"new" | "replace
   });
 }
 
+/**
+ * Asked when a folder being added still holds files that were deleted in the app earlier.
+ * True to bring them back, false to leave them deleted (also when the person backs out); the rest of the folder is added either way.
+ */
+export function askBringBack(count: number): Promise<boolean> {
+  if (Platform.OS === "web") return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const one = count === 1;
+    Alert.alert(
+      one ? "1 file here was deleted in the app" : `${count} files here were deleted in the app`,
+      `${one ? "It is" : "They are"} still in this folder. Keep deleted: ${one ? "it stays" : "they stay"} out of the backup, and ${one ? "its copy" : "their copies"} on your drives ${one ? "stays" : "stay"} in the trash or ${one ? "goes" : "go"} there at the next backup. Bring back: ${one ? "it is" : "they are"} backed up again, and a copy in a drive's trash comes back out at the next backup without being copied again. The rest of the folder is added either way.`,
+      [
+        { text: "Keep deleted", onPress: () => resolve(false) },
+        { text: "Bring back", onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    );
+  });
+}
+
 /** Asked when a drive's list of files is empty or cut off: true to make the list again from the files on the drive. */
 export function askRebuild(drive: string): Promise<boolean> {
   if (Platform.OS === "web") return Promise.resolve(false);

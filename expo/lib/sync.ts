@@ -134,6 +134,14 @@ export function dueForTrash(entry: Entry | undefined, at: number): boolean {
 }
 
 /**
+ * Files found in a folder that was added again which this phone deleted in the app earlier and no longer holds.
+ * They are not brought back without asking: the person may have forgotten deleting them.
+ */
+export function deletedBefore(found: readonly { path: string }[], held: ReadonlySet<string>, deleted: Readonly<Record<string, number>> = {}): string[] {
+  return [...new Set(found.map((f) => f.path).filter((path) => path in deleted && !held.has(path)))];
+}
+
+/**
  * Files the app holds that are no longer where they came from, so they count as deleted on the phone.
  * `found` is a fresh look at the photo library, or at a folder chosen again (its first path names the folder).
  * An empty look proves nothing and deletes nothing.

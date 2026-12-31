@@ -17,8 +17,8 @@ import { folderAccessKept, keepScreenOn, libraryAvailable, photosAvailable, Wron
 import { plural, when } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
-import { askRelink, askSameId, askWhere, deletedMessage, settleDriveSettings } from "@/lib/ask";
-import { driveTrouble, addFolder, foldersToChoose, addLibrary, addPicked, behind, chooseDrive, driveOnline, refreshLibrary, recheckPhone, deleteFiles, photosAmong, runSummary, runSync, stopSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, driveOnly, deletedElsewhere, useStore } from "@/lib/store";
+import { askBringBack, askRelink, askSameId, askWhere, deletedMessage, settleDriveSettings } from "@/lib/ask";
+import { driveTrouble, addFolder, deletedInFolder, foldersToChoose, addLibrary, addPicked, behind, chooseDrive, driveOnline, refreshLibrary, recheckPhone, deleteFiles, photosAmong, runSummary, runSync, stopSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, driveOnly, deletedElsewhere, useStore } from "@/lib/store";
 import { backupQueue, filePath, formatBytes, isPlain, type Step, type VaultFile } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { useDriveWatch } from "@/lib/drive-watch";
@@ -302,10 +302,14 @@ export default function VaultScreen() {
       const folder = await pickFolder((n) => setAdding(n > 0 ? `Reading the folder: ${plural(n, "file")} so far` : "Reading the folder"));
       if (folder.items.length === 0) return;
       setAdding(`Adding ${plural(folder.items.length, "file")}`);
-      const { counts, removed } = await addFolder(folder);
+      // Files deleted in the app earlier that are still in the folder do not come back without a question.
+      const doubted = deletedInFolder(folder).length;
+      const bringBack = doubted > 0 ? await askBringBack(doubted) : true;
+      const { counts, removed } = await addFolder(folder, bringBack);
+      const left = doubted > 0 && !bringBack ? `${plural(doubted, "file")} you deleted earlier ${doubted === 1 ? "stays" : "stay"} deleted` : "";
       const gone = removed ? `${plural(removed.count, "file")} no longer in the folder ${removed.count === 1 ? "moves" : "move"} to the trash at the next backup` : "";
       toast.show({
-        message: [counted(counts), gone].filter(Boolean).join(". ") || "Nothing new",
+        message: [counted(counts), left, gone].filter(Boolean).join(". ") || "Nothing new",
         action: removed?.undo ? { label: "Undo", onPress: removed.undo } : undefined,
       });
     } catch (e) {

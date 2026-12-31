@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { readList, writeList, foldersUnread, backupQueue, keepOf, aboutsFor, canPurge, deletedElsewhere, onDriveOnly, goneFromPhone, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, RecordDamaged, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
+import { readList, writeList, foldersUnread, backupQueue, keepOf, aboutsFor, canPurge, deletedElsewhere, onDriveOnly, goneFromPhone, deletedBefore, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, RecordDamaged, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
 
 const file = (name: string, hash: string): VaultFile => ({
   id: name, name, kind: "file", size: 100, hash, uri: `local:${hash}`, addedAt: 0, updatedAt: 0,
@@ -819,4 +819,13 @@ test("the spare copy of the list is only replaced once the list itself is saved"
   expect(kept).toEqual([]);
   // The list is saved even when the spare then can't be.
   await writeList(async () => {}, async () => { throw new Error("unplugged"); });
+});
+
+test("a folder added again asks about files deleted in the app earlier, not about the rest", () => {
+  const found = [{ path: "Docs/a.txt" }, { path: "Docs/b.txt" }, { path: "Docs/c.txt" }];
+  // a.txt was deleted in the app and is still in the folder; b.txt is held; c.txt is new.
+  expect(deletedBefore(found, new Set(["Docs/b.txt"]), { "Docs/a.txt": 5 })).toEqual(["Docs/a.txt"]);
+  // Added back since (held again): nothing to ask.
+  expect(deletedBefore(found, new Set(["Docs/a.txt", "Docs/b.txt"]), { "Docs/a.txt": 5 })).toEqual([]);
+  expect(deletedBefore(found, new Set(), {})).toEqual([]);
 });
