@@ -10,6 +10,7 @@
 - [ ] Publish the Android APK and the computer apps on the GitHub Releases page (tags `desktop-v…` and `android-v…`; no "alpha" in the APK file name)
 - [ ] After the trial, once the package id is fixed and the first release is tagged: submit to IzzyOnDroid, then F-Droid (both free; nothing in the app's dependencies stands in the way)
 - [ ] Upload the social preview image in the repository's settings (GitHub → Settings → General → Social preview)
+- [ ] Later, for anyone who wants to take it on: bring back automatic checking of added folders on Android (removed because a folder chosen earlier was never read again on a pull, with no reason shown; reported on GrapheneOS). First step: show the exact reason the phone gives when a saved folder can't be reopened, then test on stock Android and on GrapheneOS. Until then, adding the folder again picks up its changes and skips what is unchanged
 - [ ] Not yet tried on real hardware:
   - Stop during a backup and during Back up all plugged-in drives; on Android, the notice while the app looks for a known drive, the "found" message when one is plugged in, and a second drive at another drive's address not being taken for it
   - the three links at the bottom of the Drives screen and at the top of the packaged computer app; Recent backups grouped by drive, with Clear history, Clear all history and their Undo
