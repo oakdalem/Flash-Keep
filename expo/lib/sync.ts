@@ -307,6 +307,47 @@ export function parseManifest(text: string | null): Manifest {
   return parsed as Manifest;
 }
 
+const isList = (text: string) => {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return !!parsed && typeof parsed === "object";
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Reads the drive's list of files, falling back on the spare copy the drive keeps of it. The spare is used when the
+ * list is damaged (empty, or cut off while being saved) or gone, so the trash and everything else the list says
+ * survive. Any other failure, such as a key that does not open the list, is passed on: the spare is never a way round it.
+ */
+export async function readList(main: () => Promise<string | null>, spare: () => Promise<string | null>): Promise<string | null> {
+  const backup = async () => {
+    const text = await spare().catch(() => null);
+    return text !== null && isList(text) ? text : null;
+  };
+  let text: string | null;
+  try {
+    text = await main();
+    if (text !== null && !isList(text)) throw new RecordDamaged(DAMAGED);
+  } catch (error) {
+    if (!(error instanceof RecordDamaged)) throw error;
+    const saved = await backup();
+    if (saved === null) throw error;
+    return saved;
+  }
+  return text ?? (await backup());
+}
+
+/**
+ * Saves the drive's list of files, then its spare copy. The spare is only replaced once the list itself is safely
+ * written, so a cable pulled during either write always leaves one whole list on the drive.
+ */
+export async function writeList(main: () => Promise<void>, spare: () => Promise<void>): Promise<void> {
+  await main();
+  await spare().catch(() => {});
+}
+
 export type SyncResult = {
   manifest: Manifest;
   steps: Record<string, Step>;
@@ -829,7 +870,7 @@ export function memoryDrive(seed?: Manifest, delayMs = 0): Drive & { files: Map<
     remove: async (path) => void files.delete(path),
     exists: async (path) => files.has(path),
     listVersions: async () => [...files.keys()].filter((p) => p.startsWith(`${VERSIONS_DIR}/`)).map((path) => ({ path, size: 0 })),
-    listAll: async () => [...files.keys()].filter((p) => p !== MANIFEST_PATH && p !== "_flashkeep.settings.json").map((path) => ({ path, size: 0 })),
+    listAll: async () => [...files.keys()].filter((p) => p !== MANIFEST_PATH && p !== "_flashkeep.settings.json" && !p.startsWith("_flashkeep.spare.")).map((path) => ({ path, size: 0 })),
     fingerprint: async (localUri) => localUri,
     contentOf: async (path) => files.get(path) ?? null,
   };

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { foldersUnread, backupQueue, keepOf, aboutsFor, canPurge, deletedElsewhere, onDriveOnly, goneFromPhone, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, RecordDamaged, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
+import { readList, writeList, foldersUnread, backupQueue, keepOf, aboutsFor, canPurge, deletedElsewhere, onDriveOnly, goneFromPhone, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, RecordDamaged, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
 
 const file = (name: string, hash: string): VaultFile => ({
   id: name, name, kind: "file", size: 100, hash, uri: `local:${hash}`, addedAt: 0, updatedAt: 0,
@@ -786,4 +786,37 @@ test("a drive's list that is empty or cut off is never read as an empty drive", 
   await expect(syncToDrive([file], drive)).rejects.toThrow(RecordDamaged);
   expect([...drive.files.keys()]).toEqual([MANIFEST_PATH]);
   expect(drive.files.get(MANIFEST_PATH)).toBe("");
+});
+
+test("a damaged or missing list is read from the drive's spare copy, and a wrong key is never worked around", async () => {
+  const good = JSON.stringify({ "a.txt": { hash: "h", size: 1, syncedAt: 1, versions: [], trashedAt: 5 } });
+  const damaged = async (): Promise<string | null> => {
+    throw new RecordDamaged("empty");
+  };
+  expect(await readList(async () => good, async () => "old")).toBe(good);
+  // Cut off while being saved, empty, or gone: the spare answers, trash dates and all.
+  expect(parseManifest(await readList(damaged, async () => good))["a.txt"].trashedAt).toBe(5);
+  expect(await readList(async () => "", async () => good)).toBe(good);
+  expect(await readList(async () => null, async () => good)).toBe(good);
+  // No list and no spare is a new drive; a damaged list with no usable spare is still damaged, never empty.
+  expect(await readList(async () => null, async () => null)).toBeNull();
+  await expect(readList(damaged, async () => null)).rejects.toBeInstanceOf(RecordDamaged);
+  await expect(readList(damaged, async () => "{cut")).rejects.toBeInstanceOf(RecordDamaged);
+  await expect(readList(damaged, damaged)).rejects.toBeInstanceOf(RecordDamaged);
+  const refused = async (): Promise<string | null> => {
+    throw new Error("key");
+  };
+  await expect(readList(refused, async () => good)).rejects.toThrow("key");
+});
+
+test("the spare copy of the list is only replaced once the list itself is saved", async () => {
+  const order: string[] = [];
+  await writeList(async () => void order.push("list"), async () => void order.push("spare"));
+  expect(order).toEqual(["list", "spare"]);
+  // The list could not be saved: the spare, still whole, is left as it is.
+  const kept: string[] = [];
+  await expect(writeList(async () => { throw new Error("unplugged"); }, async () => void kept.push("spare"))).rejects.toThrow("unplugged");
+  expect(kept).toEqual([]);
+  // The list is saved even when the spare then can't be.
+  await writeList(async () => {}, async () => { throw new Error("unplugged"); });
 });

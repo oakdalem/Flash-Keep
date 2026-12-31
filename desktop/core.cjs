@@ -18,6 +18,10 @@ const LARGEST_PIECE = 64 * 1024 * 1024; // pieces are 4 MB; anything far beyond 
 const RECORD = "_flashkeep.json";
 // The settings phones sharing the drive agree on; not a backed-up file.
 const SETTINGS = "_flashkeep.settings.json";
+// The spare copy of the record, read when the record itself is damaged or gone.
+const SPARE = "_flashkeep.spare.json";
+const SPARE_SEALED = "_flashkeep.spare.sealed";
+const NOT_FILES = new Set([RECORD, SEALED_RECORD, SETTINGS, SPARE, SPARE_SEALED]);
 const VERSIONS = "_versions";
 const ENDING = ".flashkeep";
 const STAMP = /^(\d{4})-(\d\d)-(\d\d) (\d\d)\.(\d\d)\.(\d\d) /;
@@ -67,7 +71,15 @@ function stampOf(ms) {
 
 /** The drive's own record: readable, or encrypted when the owner hides names, sizes or dates. */
 async function readRecord(root, key) {
-  const sealedFile = path.join(root, SEALED_RECORD);
+  const main = await readOne(root, key, SEALED_RECORD, RECORD);
+  if (main.record || main.state === "locked") return main;
+  // Damaged or gone: the spare copy the phone keeps of the record answers, when it is whole.
+  const spare = await readOne(root, key, SPARE_SEALED, SPARE);
+  return spare.record || spare.state === "locked" ? spare : main;
+}
+
+async function readOne(root, key, sealedName, plainName) {
+  const sealedFile = path.join(root, sealedName);
   if (fs.existsSync(sealedFile)) {
     // An empty list is one that was cut off while being saved: no key opens it, and the files are found by walking the drive.
     if ((await fsp.stat(sealedFile)).size === 0) return { state: "damaged", record: null };
@@ -83,7 +95,7 @@ async function readRecord(root, key) {
     }
   }
   try {
-    const parsed = JSON.parse(await fsp.readFile(path.join(root, RECORD), "utf8"));
+    const parsed = JSON.parse(await fsp.readFile(path.join(root, plainName), "utf8"));
     if (parsed && typeof parsed === "object") return { state: "plain", record: parsed };
   } catch {}
   return { state: "none", record: null };
@@ -109,7 +121,7 @@ async function scan(root, key = null) {
       if (SKIP.has(e.name) || e.name.startsWith("._")) continue;
       const r = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) await walk(r);
-      else if (e.isFile() && r !== RECORD && r !== SEALED_RECORD && r !== SETTINGS) {
+      else if (e.isFile() && !NOT_FILES.has(r)) {
         try {
           items.push(describe(r, (await fsp.stat(path.join(root, r))).size));
         } catch {

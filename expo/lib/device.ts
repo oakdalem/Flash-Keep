@@ -14,7 +14,7 @@ import { Platform } from "react-native";
 
 import { readAbout, sealStream, unsealStream, WrongKey, type About, type Box } from "./seal";
 import { styleOf, type TimeStyle } from "./format";
-import { inGallery, RecordDamaged, type Drive } from "./sync";
+import { inGallery, readList, RecordDamaged, writeList, type Drive } from "./sync";
 
 const Crypto: typeof CryptoModule | null = requireOptionalNativeModule("ExpoCryptoAES") ? require("expo-crypto") : null;
 const SecureStore: typeof SecureStoreModule | null = requireOptionalNativeModule("ExpoSecureStore")
@@ -97,8 +97,12 @@ const CHUNK = 4 * 1024 * 1024;
 const RECORD = "_flashkeep.json";
 // The drive's record, encrypted, once the person hides anything about their files. It then replaces the readable one.
 const SEALED_RECORD = "_flashkeep.sealed";
+// A second copy of the record, written after each save of the record itself and read when the record is damaged or gone.
+const SPARE = "_flashkeep.spare.json";
+const SPARE_SEALED = "_flashkeep.spare.sealed";
 /** The drive's copy of the settings phones share; see lib/drive-settings.ts. */
 const SETTINGS = "_flashkeep.settings.json";
+const NOT_FILES = new Set([RECORD, SEALED_RECORD, SETTINGS, SPARE, SPARE_SEALED]);
 
 let sealRecord = false;
 /** Whether the record written to a drive is encrypted from now on. A drive whose record is already encrypted keeps it so. */
@@ -896,6 +900,84 @@ function walkDrive(dir: Directory, prefix: string, out: { path: string; size: nu
 export function openDrive(uri: string, key: Key | null): Drive {
   const root = dirIn(uri, "");
   const at = (path: string) => fileIn(uri, path);
+  // One copy of the drive's record, encrypted (`sealedName`) or readable (`plainName`): the record itself or its spare.
+  const readRecord = async (sealedName: string, plainName: string): Promise<string | null> => {
+    const locked = at(sealedName);
+    if (locked.exists) {
+      const k = key ?? (await encryptionKey(false));
+      if (!k) throw new KeyNeeded("this drive's list is encrypted and this phone has no key for it");
+      const local = new File(Paths.cache, `record-${Date.now()}-${++tempCount}.tmp`);
+      try {
+        const got = await bring(locked, local);
+        const said = locked.size ?? 0;
+        // A list that is empty or came across short is a drive that could not be read, never a wrong key.
+        if (got === 0) {
+          if (said) throw new Error(`the drive's list did not come across (0 of ${said} bytes read)`);
+          throw new RecordDamaged(`this drive's list of files (${sealedName}) is empty. Open the drive and tap Recheck the drive to rebuild it`);
+        }
+        if (said && got !== said) throw new Error(`the drive's list did not come across whole (${got} of ${said} bytes)`);
+        // Only a first piece that will not open means another key: a cut-short or damaged list says so itself.
+        const opened = await unseal(local, k).catch((error) => {
+          if (error instanceof WrongKey) throw new KeyNeeded("this phone's key does not open this drive's list");
+          const why = String((error as Error)?.message ?? error);
+          // It came across whole and the key was not refused, so the list itself is cut short or changed.
+          throw new RecordDamaged(`this drive's list of files is damaged: ${why} (${got} bytes, starting ${opening(local)}). Recheck the drive to rebuild it`);
+        });
+        try {
+          return await opened.text();
+        } finally {
+          opened.delete();
+        }
+      } finally {
+        if (local.exists) local.delete();
+      }
+    }
+    const file = at(plainName);
+    if (file.exists) return await file.text();
+    // "Not there" must never be confused with "can't look": that would make every file seem new.
+    root.list();
+    return null;
+  };
+  const writeSealed = async (sealedName: string, plainName: string, text: string) => {
+    const k = key ?? (await encryptionKey(false));
+    if (!k) throw new Error("this drive's list is encrypted and this phone has no key for it");
+    const temp = new File(Paths.cache, `record-${Date.now()}-${++tempCount}.txt`);
+    temp.create({ overwrite: true });
+    await temp.write(text);
+    try {
+      const lockedCopy = await seal(temp, k);
+      try {
+        // Nothing on the drive is touched for a list that did not seal properly.
+        const whole = lockedCopy.size ?? 0;
+        if (whole === 0) throw new Error("the list of files could not be encrypted");
+        // Replacing the list clears the old one first, so a write that fails is tried once more rather than leaving it empty.
+        const landed = async () => {
+          await put(lockedCopy, uri, sealedName);
+          const there = at(sealedName).size ?? 0;
+          if (there !== whole) throw new Error(`the drive's list was written short (${there} of ${whole} bytes)`);
+        };
+        await landed().catch(() => landed());
+      } finally {
+        lockedCopy.delete();
+      }
+    } finally {
+      temp.delete();
+    }
+    // The readable record goes only once the encrypted one is safely written.
+    const readable = at(plainName);
+    if (readable.exists) readable.delete();
+  };
+  // Android leaves the old tail in place when a shorter text is written over a longer one, so there the file is made afresh.
+  // Replacing a file clears the old one first, so what landed is checked and a failed write is tried once more.
+  const writePlain = async (path: string, text: string) => {
+    const write = async () => {
+      const file = blank(uri, path);
+      if (!SAF && !file.exists) file.create({ overwrite: true });
+      await file.write(text);
+      if (text.length > 0 && (at(path).size ?? 0) === 0) throw new Error(`${path} was written empty`);
+    };
+    await write().catch(() => write());
+  };
   made.clear();
   return {
     canRead: async (uri) => {
@@ -910,7 +992,7 @@ export function openDrive(uri: string, key: Key | null): Drive {
       const top = dirIn(uri, "_versions");
       return top.exists ? walkDrive(top, "_versions/") : [];
     },
-    listAll: async () => walkDrive(root, "").filter((f) => f.path !== RECORD && f.path !== SEALED_RECORD && f.path !== SETTINGS),
+    listAll: async () => walkDrive(root, "").filter((f) => !NOT_FILES.has(f.path)),
     aboutOf: async (path) => {
       const k = key ?? (await encryptionKey(false));
       if (!k) return null;
@@ -941,36 +1023,7 @@ export function openDrive(uri: string, key: Key | null): Drive {
       }
     },
     readText: (path) => inTurn(uri, path, async () => {
-      const locked = path === RECORD ? at(SEALED_RECORD) : null;
-      if (locked?.exists) {
-        const k = key ?? (await encryptionKey(false));
-        if (!k) throw new KeyNeeded("this drive's list is encrypted and this phone has no key for it");
-        const local = new File(Paths.cache, `record-${Date.now()}-${++tempCount}.tmp`);
-        try {
-          const got = await bring(locked, local);
-          const said = locked.size ?? 0;
-          // A list that is empty or came across short is a drive that could not be read, never a wrong key.
-          if (got === 0) {
-            if (said) throw new Error(`the drive's list did not come across (0 of ${said} bytes read)`);
-            throw new RecordDamaged(`this drive's list of files (${SEALED_RECORD}) is empty. Open the drive and tap Recheck the drive to rebuild it`);
-          }
-          if (said && got !== said) throw new Error(`the drive's list did not come across whole (${got} of ${said} bytes)`);
-          // Only a first piece that will not open means another key: a cut-short or damaged list says so itself.
-          const opened = await unseal(local, k).catch((error) => {
-            if (error instanceof WrongKey) throw new KeyNeeded("this phone's key does not open this drive's list");
-            const why = String((error as Error)?.message ?? error);
-            // It came across whole and the key was not refused, so the list itself is cut short or changed.
-            throw new RecordDamaged(`this drive's list of files is damaged: ${why} (${got} bytes, starting ${opening(local)}). Recheck the drive to rebuild it`);
-          });
-          try {
-            return await opened.text();
-          } finally {
-            opened.delete();
-          }
-        } finally {
-          if (local.exists) local.delete();
-        }
-      }
+      if (path === RECORD) return readList(() => readRecord(SEALED_RECORD, RECORD), () => readRecord(SPARE_SEALED, SPARE));
       const file = at(path);
       if (file.exists) return await file.text();
       // "Not there" must never be confused with "can't look": that would make every file seem new.
@@ -978,45 +1031,13 @@ export function openDrive(uri: string, key: Key | null): Drive {
       return null;
     }),
     writeText: (path, text) => inTurn(uri, path, async () => {
-      if (path === RECORD && (sealRecord || at(SEALED_RECORD).exists)) {
-        const k = key ?? (await encryptionKey(false));
-        if (!k) throw new Error("this drive's list is encrypted and this phone has no key for it");
-        const temp = new File(Paths.cache, `record-${Date.now()}-${++tempCount}.txt`);
-        temp.create({ overwrite: true });
-        await temp.write(text);
-        try {
-          const lockedCopy = await seal(temp, k);
-          try {
-            // Nothing on the drive is touched for a list that did not seal properly.
-            const whole = lockedCopy.size ?? 0;
-            if (whole === 0) throw new Error("the list of files could not be encrypted");
-            // Replacing the list clears the old one first, so a write that fails is tried once more rather than leaving it empty.
-            const landed = async () => {
-              await put(lockedCopy, uri, SEALED_RECORD);
-              const there = at(SEALED_RECORD).size ?? 0;
-              if (there !== whole) throw new Error(`the drive's list was written short (${there} of ${whole} bytes)`);
-            };
-            await landed().catch(() => landed());
-          } finally {
-            lockedCopy.delete();
-          }
-        } finally {
-          temp.delete();
-        }
-        // The readable record goes only once the encrypted one is safely written.
-        const readable = at(RECORD);
-        if (readable.exists) readable.delete();
-        return;
+      if (path !== RECORD) return writePlain(path, text);
+      // Once the record is encrypted it stays so, in both copies.
+      if (sealRecord || at(SEALED_RECORD).exists || at(SPARE_SEALED).exists) {
+        await writeList(() => writeSealed(SEALED_RECORD, RECORD, text), () => writeSealed(SPARE_SEALED, SPARE, text));
+      } else {
+        await writeList(() => writePlain(RECORD, text), () => writePlain(SPARE, text));
       }
-      // Android leaves the old tail in place when a shorter text is written over a longer one, so there the file is made afresh.
-      // Replacing a file clears the old one first, so what landed is checked and a failed write is tried once more.
-      const write = async () => {
-        const file = blank(uri, path);
-        if (!SAF && !file.exists) file.create({ overwrite: true });
-        await file.write(text);
-        if (text.length > 0 && (at(path).size ?? 0) === 0) throw new Error(`${path} was written empty`);
-      };
-      await write().catch(() => write());
     }),
     copyIn: async (from, path, sealed, wrap) => {
       if (!sealed) {

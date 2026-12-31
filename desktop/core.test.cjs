@@ -195,6 +195,15 @@ test("a drive written by the phone with names, sizes and dates hidden opens here
   const empty = await core.scan(d.root, key);
   assert.equal(empty.recordState, "damaged");
   assert.ok(empty.items.some((i) => i.path === "Photos/IMG_1.HEIC"));
+
+  // With the spare copy of the list on the drive, a damaged list costs nothing: the trash is still known,
+  // and the spare is never shown as a backed-up file.
+  d.put("_flashkeep.spare.sealed", whole);
+  const spared = await core.scan(d.root, key);
+  assert.equal(spared.recordState, "sealed");
+  assert.equal(spared.items.find((i) => i.path === "Vault/Tax return.pdf" && !i.older).trashedAt, 77);
+  assert.ok(!spared.items.some((i) => i.path.includes("_flashkeep.spare")));
+  assert.equal((await core.scan(d.root)).recordState, "locked");
 });
 
 test("a phone-written file that was cut short, or had two pieces swapped, is refused", async () => {
