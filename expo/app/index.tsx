@@ -309,7 +309,15 @@ export default function VaultScreen() {
       const unread = found.unread.length > 0 ? `Couldn't read ${found.unread.length === 1 ? "the folder" : "these folders"}: ${found.unread.join(", ")}. ${found.unread.length === 1 ? "Its" : "Their"} files are left as they are.` : "";
       // Removed in the app but still on the phone: a pull leaves them out, and says so instead of looking like it missed them.
       const held = found.held > 0 ? `${plural(found.held, "file")} you removed in the app ${found.held === 1 ? "is" : "are"} still on this phone and ${found.held === 1 ? "stays" : "stay"} out. Add ${found.held === 1 ? "it" : "them"} again with the + button` : "";
-      toast.show({ message: [parts.join(", ") || (unread ? "" : "Nothing new, changed or deleted on this phone"), held, unread].filter(Boolean).join(". ").replace(/\.\.$/, ".") });
+      // What was looked at, so "nothing new" never covers photos or folders that weren't checked.
+      const looked = [found.photos === "looked" ? "your photos" : "", found.folders > 0 ? (found.folders === 1 ? "1 added folder" : `${found.folders} added folders`) : ""].filter(Boolean).join(" and ");
+      const nothing = looked ? `Nothing new, changed or deleted in ${looked}` : unread ? "" : "Nothing is followed yet. Add All photos or a folder with the + button once, and pulling down looks at them again";
+      const photos =
+        found.photos === "denied" ? "Photos weren't looked at: photo access is off in Settings"
+        : found.photos === "failed" ? "Your photos couldn't be read. Try again"
+        : found.photos === "off" && looked ? "Photos aren't followed: add All photos with the + button once"
+        : "";
+      toast.show({ message: [parts.join(", ") || nothing, photos, held, unread].filter(Boolean).join(". ").replace(/\.\.$/, ".") });
     } finally {
       setChecking(false);
     }
