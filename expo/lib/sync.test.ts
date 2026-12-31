@@ -651,3 +651,21 @@ test("a folder looked at by itself keeps out files deleted in the app, and takes
   expect(rejoining(found, deleted, ["Docs/c.txt"]).map((f) => f.path)).toEqual(["Docs/a.txt", "Docs/c.txt"]);
   expect(rejoining(found, {}, []).length).toBe(3);
 });
+
+test("a file another phone backed up can be sent to the trash instead of added here, and the rest stay on offer", async () => {
+  const drive = memoryDrive();
+  // Another phone backed up three files this phone has never held.
+  await syncToDrive([file("Trip/a.jpg", "h1"), file("Trip/b.jpg", "h2"), file("c.pdf", "h3")], drive, { now: () => 1000 });
+  const before = parseManifest(await drive.readText(MANIFEST_PATH));
+  expect(onDriveOnly(before, new Set())).toEqual(["c.pdf", "Trip/a.jpg", "Trip/b.jpg"]);
+  // This phone marks one for the trash: it leaves the list at once, and the others can still be added.
+  const marked = { "Trip/b.jpg": 2000 };
+  expect(onDriveOnly(before, new Set(), marked)).toEqual(["c.pdf", "Trip/a.jpg"]);
+  // Its next backup, after adding the other two, dates the marked one into the drive's trash and leaves its data there.
+  const after = await syncToDrive([file("Trip/a.jpg", "h1"), file("c.pdf", "h3")], drive, { now: () => 3000, deleted: marked });
+  expect(after.trashed).toBe(1);
+  expect(after.manifest["Trip/b.jpg"].trashedAt).toBe(3000);
+  expect(after.manifest["Trip/a.jpg"].trashedAt).toBeUndefined();
+  expect(drive.files.has("Trip/b.jpg")).toBe(true);
+  expect(onDriveOnly(after.manifest, new Set(["Trip/a.jpg", "c.pdf"]), marked)).toEqual([]);
+});

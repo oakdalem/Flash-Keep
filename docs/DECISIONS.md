@@ -65,6 +65,7 @@ Why Flash Keep works the way it does, and the ideas that were turned down. The r
 
 - **RAID and network sync:** see Storage.
 - **A trash folder on the drive:** see Trash.
+- **A file this phone never held can be sent to the trash from Not on this phone.** A file deleted on one phone before the other ever added it would otherwise be offered there for good, with adding it as the only way to clear it. It is marked the same way as a file deleted in the app, so nothing is written until a backup and every drive that holds it trashes it in turn.
 - **A password-derived key:** weaker than a random key, and one more thing to forget.
 - **A cipher or container format of the project's own beyond the thin piece layout:** see Encryption.
 - **Automatically resolving another phone's deletions:** see Several phones.

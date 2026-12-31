@@ -606,6 +606,30 @@ export async function addFromDrive(id: string, paths: readonly string[], onProgr
 }
 
 /**
+ * Sends files a drive holds, and this phone does not, to the trash instead of adding them here: they count as deleted
+ * on this phone from now, so every drive moves its copy to the trash at its next backup. Nothing is written now.
+ * Returns the undo, which works until a backup has moved them.
+ */
+export function trashFromDrive(paths: readonly string[]): () => void {
+  const held = new Set(state.files.map(filePath));
+  const mine = paths.filter((p) => !held.has(p));
+  const before = state.deleted ?? {};
+  const at = Date.now();
+  const deleted = { ...before };
+  for (const p of mine) deleted[p] = at;
+  set({ deleted });
+  return () => {
+    const now = { ...(state.deleted ?? {}) };
+    for (const p of mine) {
+      if (now[p] !== at) continue;
+      if (p in before) now[p] = before[p];
+      else delete now[p];
+    }
+    set({ deleted: now });
+  };
+}
+
+/**
  * Takes files out of a drive's trash and brings them back onto this phone. "phone" when they are on the phone again,
  * "drive" when they only left the trash, "canceled" or "wrong" when no usable folder was chosen for them (nothing is
  * changed then), null when the drive could not be read.
