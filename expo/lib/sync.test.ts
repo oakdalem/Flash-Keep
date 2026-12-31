@@ -228,7 +228,26 @@ test("a file that is not in the trash can never be deleted for good", async () =
   const drive = memoryDrive();
   await syncToDrive([file("a.pdf", "h1")], drive, { now: () => 1000 });
   expect(await purgeTrash(drive, ["a.pdf"], 1000 + 400 * DAY)).toMatchObject({ removed: 0, refused: 1 });
+  expect(await purgeTrash(drive, ["a.pdf"], 1000 + 400 * DAY, TRASH_DAYS, true)).toMatchObject({ removed: 0, refused: 1 });
   expect(drive.files.has("a.pdf")).toBe(true);
+});
+
+test("the trash can be emptied before its days are up when asked: the file and its older copies go, the rest stays", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([file("a.pdf", "h1"), file("b.pdf", "b1")], drive, { now: () => 1000 });
+  await syncToDrive([file("a.pdf", "h1b"), file("b.pdf", "b1")], drive, { now: () => 2000 });
+  const { manifest } = await syncToDrive([], drive, { now: () => 5000, deleted: { "a.pdf": 3000, "b.pdf": 3000 } });
+  const version = manifest["a.pdf"].versions[0].path;
+
+  // One minute into the trash, 90 days chosen.
+  const done = await purgeTrash(drive, ["a.pdf"], 5000 + 60000, TRASH_DAYS, true);
+  expect(done).toMatchObject({ removed: 1, refused: 0 });
+  expect(drive.files.has("a.pdf")).toBe(false);
+  expect(drive.files.has(version)).toBe(false);
+  const left = parseManifest(await drive.readText(MANIFEST_PATH));
+  expect(left["a.pdf"]).toBeUndefined();
+  expect(left["b.pdf"].trashedAt).toBe(5000);
+  expect(drive.files.has("b.pdf")).toBe(true);
 });
 
 test("a file put back, or still held by a phone, leaves the trash and is not trashed again", async () => {

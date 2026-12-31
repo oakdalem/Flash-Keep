@@ -9,7 +9,7 @@ import { useToast } from "@/components/ui/Toast";
 import { previewCopy } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
-import { driveOnline, emptyTrash, putBackFromTrash, trashDaysOf, useStore } from "@/lib/store";
+import { deletedElsewhere, driveOnline, emptyTrash, putBackFromTrash, trashDaysOf, useStore } from "@/lib/store";
 import { baseName, newestCopy, canPurge, purgeableAt, type Entry } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, space, useThemeColors } from "@/lib/theme";
@@ -58,6 +58,9 @@ export default function TrashScreen() {
   const canOpen = drive.kind === "folder" && usable;
   const trashDays = trashDaysOf(s);
   const ready = items.filter((i) => canPurge(i.entry, now, trashDays));
+  // A file this phone still holds, deleted from another phone, waits for a choice: emptying the trash leaves it.
+  const waiting = new Set(deletedElsewhere(s, drive));
+  const all = items.filter((i) => !waiting.has(i.path));
 
   async function open(item: Item) {
     if (busy) return;
@@ -97,13 +100,17 @@ export default function TrashScreen() {
 
   function purge(paths: string[]) {
     if (busy || paths.length === 0) return;
+    const one = paths.length === 1;
+    const early = paths.filter((p) => !canPurge(drive!.manifest[p] ?? {}, now, trashDays)).length;
     confirm(
-      `Delete ${plural(paths.length, "file")} for good?`,
-      `${paths.length === 1 ? "It is" : "They are"} erased from ${drive!.name} with ${paths.length === 1 ? "its" : "their"} older copies. This can't be undone.`,
+      early > 0 ? `Delete ${plural(paths.length, "file")} for good before ${one ? "its" : "their"} ${trashDays} days are up?` : `Delete ${plural(paths.length, "file")} for good?`,
+      `${one ? "It is" : "They are"} erased from ${drive!.name} with ${one ? "its" : "their"} older copies.${
+        early > 0 ? ` ${early === paths.length ? (one ? "It has" : "They have") : `${early} of them ${early === 1 ? "has" : "have"}`} not been in the trash for ${trashDays} days yet. Anything that is not on this phone or on another drive is gone.` : ""
+      } This can't be undone.`,
       "Delete for good",
       async () => {
         setBusy(true);
-        const result = await emptyTrash(drive!.id, paths);
+        const result = await emptyTrash(drive!.id, paths, early > 0);
         setBusy(false);
         toast.show({
           message: !result
@@ -132,15 +139,23 @@ export default function TrashScreen() {
               : `Files you deleted stay on this drive with their older copies. ${
                   s.trashAuto
                     ? `Each is deleted for good at the first backup ${trashDays} days after the drive recorded it.`
-                    : `Each can be deleted for good ${trashDays} days after the drive recorded it, and only by you.`
-                } You can change this on the Drives screen.${
+                    : `Each is kept for ${trashDays} days from the date the drive recorded it, and deleted for good only by you.`
+                } You can change this on the Drives screen, and delete any of them sooner here.${
                   usable ? "" : " Plug the drive in to put files back or delete them."
                 }`}
           </Text>
-          {ready.length > 0 && usable ? (
-            <View className="flex-row pt-stack">
-              <Quiet destructive label={`Delete ${plural(ready.length, "file")} for good`} onPress={() => purge(ready.map((i) => i.path))} />
+          {usable && (ready.length > 0 || all.length > 0) ? (
+            <View className="flex-row flex-wrap gap-stack pt-stack">
+              {ready.length > 0 && ready.length < items.length ? (
+                <Quiet destructive label={`Delete ${plural(ready.length, "file")} past ${trashDays} days`} onPress={() => purge(ready.map((i) => i.path))} />
+              ) : null}
+              {all.length > 0 ? <Quiet destructive label={`Empty the trash now (${plural(all.length, "file")})`} onPress={() => purge(all.map((i) => i.path))} /> : null}
             </View>
+          ) : null}
+          {usable && all.length < items.length ? (
+            <Text className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>
+              {plural(items.length - all.length, "file")} still on this phone {items.length - all.length === 1 ? "waits" : "wait"} for your choice under Deleted elsewhere, so emptying the trash leaves {items.length - all.length === 1 ? "it" : "them"}.
+            </Text>
           ) : null}
         </View>
       }
@@ -164,18 +179,20 @@ export default function TrashScreen() {
                 In the trash since {when(item.entry.trashedAt!)}{older ? `, with ${older === 1 ? "1 older copy" : `${older} older copies`}` : ""}
               </Text>
               <Text style={{ fontSize: 13, lineHeight: 18, color: due ? c.destructive : c.mutedForeground }}>
-                {due ? "Can be deleted for good" : `Can be deleted for good in ${plural(days, "day")}`}
+                {s.trashAuto
+                  ? due ? "Deleted for good at the next backup" : `Deleted for good in ${plural(days, "day")}`
+                  : due ? `Past its ${trashDays} days` : `${plural(days, "day")} left of its ${trashDays}`}
               </Text>
             </Pressable>
             {usable ? <Quiet label="Put back" onPress={() => back(item)} /> : null}
-            {usable && due ? (
+            {usable ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Delete ${name} for good`}
                 onPress={() => purge([item.path])}
                 className="min-h-[44px] min-w-[44px] items-center justify-center active:opacity-60"
               >
-                <SymbolView {...symbolProps("trash")} size={20} tintColor={c.destructive} />
+                <SymbolView {...symbolProps("trash")} size={20} tintColor={due ? c.destructive : c.mutedForeground} />
               </Pressable>
             ) : null}
           </View>

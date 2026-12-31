@@ -22,6 +22,7 @@ Why Flash Keep works the way it does, and the ideas that were turned down. The r
 - **Nothing is moved on the drive.** The trash is a date in the record, not a folder: moving files over a cable that can drop out risks losing them.
 - **Deleting in the phone's photo app counts.** People delete photos there, back up every week or two, and should not have to find the same files again on each drive.
 - **Deleting for good is by hand unless switched to automatic.**
+- **The wait can be cut short, but only by hand and after a warning.** The days guard against impulse deletions and set when automatic deleting acts; they are not a lock. After folders are reorganised the old places fill the trash, and waiting months for that space helps nobody.
 
 ## Several phones
 

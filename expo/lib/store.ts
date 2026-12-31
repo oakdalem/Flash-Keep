@@ -663,13 +663,16 @@ export async function putBackFromTrash(id: string, paths: readonly string[]): Pr
   return all ? "phone" : "drive";
 }
 
-/** Deletes files in a drive's trash for good. The 90 days are counted from the date on the drive. Null when it could not be read. */
-export async function emptyTrash(id: string, paths: readonly string[]): Promise<{ removed: number; refused: number } | null> {
+/**
+ * Deletes files in a drive's trash for good. The trash days are counted from the date on the drive; `early` deletes
+ * before they are up, which the Trash screen asks about first. Null when the drive could not be read.
+ */
+export async function emptyTrash(id: string, paths: readonly string[], early = false): Promise<{ removed: number; refused: number } | null> {
   const link = state.drives.find((d) => d.id === id);
   // The drive at this address has to be this very drive: another one plugged in at it is never read or changed in its name.
   if (!link || state.sync || !driveOnline(link)) return null;
   try {
-    const result = await purgeTrash(opened(link), paths, Date.now(), trashDaysOf(state));
+    const result = await purgeTrash(opened(link), paths, Date.now(), trashDaysOf(state), early);
     set({ drives: state.drives.map((d) => (d.id === id ? { ...d, manifest: result.manifest } : d)) });
     return { removed: result.removed, refused: result.refused };
   } catch {

@@ -515,9 +515,7 @@ export async function syncToDrive(
     if (options.purgeAfterDays && !stopped) {
       for (const [path, entry] of Object.entries(manifest)) {
         if (!entry.trashedAt || held.has(path) || !canPurge(entry, now(), options.purgeAfterDays)) continue;
-        for (const v of entry.versions) await drive.remove(v.path);
-        await drive.remove(entry.path ?? path);
-        delete manifest[path];
+        await erase(drive, manifest, path);
         purged++;
         unsaved++;
       }
@@ -555,11 +553,21 @@ export async function putBack(drive: Drive, paths: readonly string[], now = Date
   return manifest;
 }
 
+/** Deletes one file from a drive for good: its current copy, every older copy on record, and its entry. */
+async function erase(drive: Drive, manifest: Manifest, path: string): Promise<void> {
+  const entry = manifest[path];
+  if (!entry) return;
+  for (const v of entry.versions) await drive.remove(v.path);
+  await drive.remove(entry.path ?? path);
+  delete manifest[path];
+}
+
 /**
- * Deletes files in a drive's trash for good, older copies included. One that has been there less than 90 days,
- * by the date the drive itself holds, is refused and left alone.
+ * Deletes files in a drive's trash for good, older copies included. One that has been there less than the chosen days,
+ * by the date the drive itself holds, is refused and left alone unless the person asked to delete it early. A file that
+ * is not in the trash is refused either way.
  */
-export async function purgeTrash(drive: Drive, paths: readonly string[], now = Date.now(), days = TRASH_DAYS): Promise<{ manifest: Manifest; removed: number; refused: number }> {
+export async function purgeTrash(drive: Drive, paths: readonly string[], now = Date.now(), days = TRASH_DAYS, early = false): Promise<{ manifest: Manifest; removed: number; refused: number }> {
   const manifest = parseManifest(await drive.readText(MANIFEST_PATH));
   let removed = 0;
   let refused = 0;
@@ -569,13 +577,11 @@ export async function purgeTrash(drive: Drive, paths: readonly string[], now = D
     for (const path of paths) {
       const entry = manifest[path];
       if (!entry) continue;
-      if (!canPurge(entry, now, days)) {
+      if (!entry.trashedAt || (!early && !canPurge(entry, now, days))) {
         refused++;
         continue;
       }
-      for (const v of entry.versions) await drive.remove(v.path);
-      await drive.remove(entry.path ?? path);
-      delete manifest[path];
+      await erase(drive, manifest, path);
       removed++;
     }
   } finally {

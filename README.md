@@ -53,7 +53,7 @@ Anything the phone can read and write when it is plugged in by cable and that ho
 - On Android an added folder is followed: files added to it, changed or deleted in it are picked up by themselves. On iPhone the folder is added again to pick them up.
 - A running backup can be stopped; the file being copied is finished first, and the next backup carries on from there.
 - Encrypted with AES-256-GCM and a recovery key you can write down; chosen files or folders can be left readable.
-- Trash on the drive: deleted files stay there for 30, 60 or 90 days (your choice, counted from the date recorded on the drive), then are deleted for good by hand or automatically, as you choose.
+- Trash on the drive: deleted files stay there for 30, 60 or 90 days (your choice, counted from the date recorded on the drive), then are deleted for good by hand or automatically, as you choose. The trash can also be emptied sooner by hand.
 - You choose what a drive hides besides file contents: file names, sizes, dates, any mix or none.
 - Several phones can share the same drives: files another phone added can be added here or sent to the trash instead, and files it deleted wait for a Keep or Remove choice. Each drive carries its own short ID and the backup settings, so every phone that uses it (and a new phone replacing a lost one) can take them from the drive; the phones only need the same recovery key.
 - Open files and older copies in the app, restore one file or many at once, and put photos and videos back into the Photos app.
