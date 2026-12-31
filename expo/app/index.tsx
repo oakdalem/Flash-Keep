@@ -306,7 +306,7 @@ export default function VaultScreen() {
       const found = await recheckPhone();
       if (!found) return;
       const parts = [found.added > 0 ? `${plural(found.added, "file")} added` : "", found.changed > 0 ? `${plural(found.changed, "file")} changed` : "", found.gone > 0 ? `${plural(found.gone, "file")} no longer on this phone` : ""].filter(Boolean);
-      const unread = found.unread.length > 0 ? `Couldn't read ${found.unread.length === 1 ? "the folder" : "these folders"}: ${found.unread.join(", ")}. ${found.unread.length === 1 ? "Its" : "Their"} files are left as they are.` : "";
+      const unread = found.unread.length > 0 ? `Couldn't read ${found.unread.length === 1 ? "the folder" : "these folders"}: ${found.unread.join(", ")}. ${found.unread.length === 1 ? "Its" : "Their"} files are left as they are. Add ${found.unread.length === 1 ? "it" : "them"} again with the + button.` : "";
       // Removed in the app but still on the phone: a pull leaves them out, and says so instead of looking like it missed them.
       const held = found.held > 0 ? `${plural(found.held, "file")} you removed in the app ${found.held === 1 ? "is" : "are"} still on this phone and ${found.held === 1 ? "stays" : "stay"} out. Add ${found.held === 1 ? "it" : "them"} again with the + button` : "";
       // What was looked at, so "nothing new" never covers photos or folders that weren't checked.

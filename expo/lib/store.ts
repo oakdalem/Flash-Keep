@@ -14,7 +14,7 @@ import {
   TRASH_CHOICES,
   TRASH_DAYS,
   type Hide,
-  goneFromPhone, rejoining, addedFolders, dueForTrash, besidePath,
+  goneFromPhone, rejoining, addedFolders, foldersUnread, dueForTrash, besidePath,
   purgeTrash,
   putBack,
   homeFor,
@@ -326,10 +326,7 @@ export async function addFolder(pick: device.FolderPick) {
  * and an iPhone forgets a chosen folder when the app closes.
  */
 export function foldersToChoose(s: State): string[] {
-  const sources = s.sources ?? {};
-  const used = new Set(s.files.filter((f) => f.ref).map((f) => filePath(f).split("/")[0]));
-  const unread = new Set(s.unread ?? []);
-  return Object.keys(sources).filter((name) => used.has(name) && (unread.has(name) || !device.folderReachable(sources[name])));
+  return foldersUnread(s.sources ?? {}, s.files, s.unread ?? [], device.folderReachable);
 }
 
 /** What one look at the added folders did: how many it read, how many files it left out because they were removed in the app, and whether it broke off. */

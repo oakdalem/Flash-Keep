@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { addedFolders, backupQueue, keepOf, aboutsFor, canPurge, deletedElsewhere, onDriveOnly, goneFromPhone, rejoining, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
+import { addedFolders, foldersUnread, backupQueue, keepOf, aboutsFor, canPurge, deletedElsewhere, onDriveOnly, goneFromPhone, rejoining, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
 
 const file = (name: string, hash: string): VaultFile => ({
   id: name, name, kind: "file", size: 100, hash, uri: `local:${hash}`, addedAt: 0, updatedAt: 0,
@@ -757,4 +757,18 @@ test("an added folder can be stopped: it stays listed with its files, and only i
     { name: "Docs", files: 2, following: true },
     { name: "Work", files: 1, following: false },
   ]);
+});
+
+test("a folder a look couldn't read is named even when its files were listed before folders were read in place", () => {
+  const sources = { Work: "content://work", Trips: "content://trips", Old: "content://old" };
+  const files = [
+    { name: "a.pdf", path: "Work/a.pdf" },
+    { name: "b.jpg", path: "Trips/b.jpg", ref: "content://trips/b.jpg" },
+    { name: "c.txt", path: "Old/c.txt", ref: "content://old/c.txt" },
+  ];
+  const reachable = (uri: string) => uri !== "content://old";
+  // Work's file has no link of its own; the failed look alone names it.
+  expect(foldersUnread(sources, files, ["Work"], reachable)).toEqual(["Work", "Old"]);
+  expect(foldersUnread(sources, files, [], reachable)).toEqual(["Old"]);
+  expect(foldersUnread(sources, files, [], () => true)).toEqual([]);
 });

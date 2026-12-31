@@ -170,6 +170,22 @@ export function addedFolders<T extends { path?: string; name: string; assetId?: 
 }
 
 /**
+ * The folders to name as unreadable. One that a look just failed to read is always named, whatever its files carry:
+ * a file listed before folders were read in place has no link of its own, and must not hide the notice. Otherwise a
+ * folder is named when files are read from it in place and the phone has let go of it.
+ */
+export function foldersUnread<T extends { path?: string; name: string; ref?: string }>(
+  sources: Readonly<Record<string, string>>,
+  files: readonly T[],
+  unread: readonly string[],
+  reachable: (uri: string) => boolean,
+): string[] {
+  const failed = new Set(unread);
+  const linked = new Set(files.filter((f) => f.ref).map((f) => filePath(f).split("/")[0]));
+  return Object.keys(sources).filter((name) => failed.has(name) || (linked.has(name) && !reachable(sources[name])));
+}
+
+/**
  * A look at a folder the app took by itself (no one chose it again): the files that may join or update the list.
  * A file deleted in the app stays out although it is still in its folder; one that only left the list because it
  * had gone from the folder (`vanished`) comes back when the folder has it again.
