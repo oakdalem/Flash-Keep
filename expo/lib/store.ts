@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { adopt, driveCode, markOf, parseSettings, settingLines, settle, SETTINGS_PATH, withMark, type DriveSettings, type SettingName } from "./drive-settings";
+import { adopt, driveCode, markOf, parseSettings, relinkDoubt, settingLines, settle, SETTINGS_PATH, withMark, type DriveSettings, type SettingName } from "./drive-settings";
 import { useSyncExternalStore } from "react";
 
 import * as device from "./device";
@@ -696,8 +696,16 @@ export async function recheckDrive(id: string): Promise<number | null> {
 /**
  * `sameId` is asked when the drive carries the id of a drive already on the list and that is not the row being
  * re-linked: "same" when it is that drive, "new" when it is another drive that needs an id of its own, null to back out.
+ * `relink` is asked when Choose again is given a blank drive or one with an id no row has: "new" adds it as a drive of
+ * its own, "replace" lets the row take it over, null backs out and writes nothing.
  */
-export async function chooseDrive(replace?: string, sameId?: (known: string) => Promise<"same" | "new" | null>): Promise<boolean> {
+export async function chooseDrive(
+  replace?: string,
+  sameId?: (known: string) => Promise<"same" | "new" | null>,
+  relink?: (row: string, blank: boolean) => Promise<"new" | "replace" | null>,
+): Promise<boolean> {
+  // True when Choose again was pressed for one drive and the person says the drive picked is a new one.
+  let apart = false;
   let link: DriveLink;
   if (device.foldersAvailable) {
     const picked = await device.pickDrive();
@@ -732,6 +740,14 @@ export async function chooseDrive(replace?: string, sameId?: (known: string) => 
       if (!answer) return false;
       fresh = answer === "new";
     }
+    // Choose again takes the row's own drive without a word. A blank drive, or one with an id no row has, may be a
+    // mix-up: the row would silently become another drive, so the person says which it is.
+    const doubt = row ? relinkDoubt(row.mark, fresh ? undefined : mark, state.drives.map((d) => d.mark)) : null;
+    if (row && doubt && relink) {
+      const answer = await relink(row.name, doubt === "blank");
+      if (!answer) return false;
+      apart = answer === "new";
+    }
     if (fresh) {
       // An id counts only once it is on the drive: without it the drive could not be told from another later.
       mark = uid();
@@ -750,7 +766,7 @@ export async function chooseDrive(replace?: string, sameId?: (known: string) => 
   const drives = state.drives.slice();
   // A drive this phone already knows by its name is that drive, whichever row was tapped.
   const known = link.mark ? drives.findIndex((d) => d.mark === link.mark) : -1;
-  const at = known >= 0 ? known : replace ? drives.findIndex((d) => d.id === replace) : -1;
+  const at = known >= 0 ? known : replace && !apart ? drives.findIndex((d) => d.id === replace) : -1;
   // What is on the drive is the record: the app's own memory of it is replaced.
   // The name the person knows it by stays.
   if (at >= 0) drives[at] = { ...drives[at], uri: link.uri, folder: link.folder, manifest: link.manifest, mark: link.mark };

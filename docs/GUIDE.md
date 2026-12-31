@@ -107,7 +107,7 @@ Times and dates have no setting here: both apps write them the way the phone or 
 
 | Section | What it does |
 | --- | --- |
-| Drive list | Each drive has a short name with its own short id in small print (such as `ID 7K2M-9QXD`, saved on the drive, so every phone shows the same one), and **Choose again** and **Remove** under it. **Add a drive** is below the list. Tap a drive for its page: **Restore many at once**, **Recheck the drive**, **Rename**, **Trash**. |
+| Drive list | Each drive has a short name with its own short id in small print (such as `ID 7K2M-9QXD`, saved on the drive, so every phone shows the same one), and **Choose again** and **Remove** under it. **Choose again** is for pointing a row at its own drive; if you pick a blank drive or one with a different ID, the app asks whether to **Add as a new drive** (the row stays as it is) or **Replace** that row with it (the row keeps its name and history). **Add a drive** is below the list. Tap a drive for its page: **Restore many at once**, **Recheck the drive**, **Rename**, **Trash**. |
 | Older versions | **Older versions kept** per file: any number from 0 to 10 (10 unless changed). A lower number takes effect for a file the next time it changes. |
 | Trash | 30, 60 or 90 days; **Delete automatically**. |
 | Encryption | **Encrypt backups**, and the list of files and folders left unencrypted, each with **Encrypt** to undo it. |
@@ -191,6 +191,7 @@ Pick the real phone by its name, not a model name (those are simulators). First 
 | "That copy couldn't be opened. Check the drive and the recovery key." | The key on this phone is not the one the file was encrypted with, or the file is damaged. Enter the right key on the **Drives** screen. |
 | The app seems stuck after choosing a drive or pressing **Recheck the drive** | It is reading the drive, which takes longer the fuller the drive is. Leave the drive plugged in and wait for the spinner to finish. |
 | A drive shows as another drive, or lights up under another drive's name | It carries that drive's ID in its `_flashkeep.settings.json`. Tap **Add a drive**, pick it, and answer **No, a different drive**: it gets an ID and a row of its own. |
+| **Choose again** was pressed, but the drive picked is a new one | The app says the drive doesn't look like that row. Answer **Add as a new drive**: it gets a row and an ID of its own, and the other drive stays on the list. |
 | Two drives show the same ID | One drive is a copy of the other, made on a computer, so it carries the same ID. Plug in only the copy, tap **Choose again** under its row (or **Add a drive** if it has no row), and when the app asks whether it is the other drive, answer **No, a different drive**. It gets an ID of its own; nothing else on it changes. |
 | Deleted something on the drive by hand | **Recheck the drive**, then back up. |
 | A file over 4 GB will not copy | The drive is FAT32. Reformat as exFAT (this erases the drive). |

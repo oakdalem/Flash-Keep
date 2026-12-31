@@ -1,6 +1,6 @@
 import Constants from "expo-constants";
 import { useRouter } from "expo-router";
-import { askSameId, settleDriveSettings } from "@/lib/ask";
+import { askRelink, askSameId, settleDriveSettings } from "@/lib/ask";
 import { SymbolView } from "expo-symbols";
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
@@ -112,7 +112,7 @@ export default function DrivesScreen() {
     if (s.reading) return;
     try {
       // A new or replacement phone is offered the drive's settings straight away; backing out leaves it for the next backup.
-      if (await chooseDrive(replace, askSameId)) await settleDriveSettings();
+      if (await chooseDrive(replace, askSameId, askRelink)) await settleDriveSettings();
     } catch (e) {
       // A drive whose list of files is encrypted opens only with the key of the phone that made it.
       const keyNeeded = "This drive's list of files is encrypted with another phone's key. Under Recovery key, tap Enter a key from another phone, type that phone's key, then add the drive again.";

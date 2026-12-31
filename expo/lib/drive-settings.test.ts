@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { adopt, driveCode, isDrive, markOf, parseSettings, settingLines, settle, withMark, type DriveSettings } from "./drive-settings";
+import { adopt, driveCode, isDrive, markOf, parseSettings, relinkDoubt, settingLines, settle, withMark, type DriveSettings } from "./drive-settings";
 
 const base: DriveSettings = { encrypt: true, plain: [], keep: 10, trashDays: 90, trashAuto: false, hideNames: false, hideSizes: false, hideDates: false };
 /** What a phone leaves on the drive, read back as another phone would read it. */
@@ -89,4 +89,17 @@ test("a drive's short id comes from the name saved on it, so two drives in same-
   expect(driveCode("mjk3x9a2q7w4zp")).toBe(driveCode("mjk3x9a2q7w4zp"));
   expect(driveCode("mjk3x9a2q7w4zp")).not.toBe(driveCode("mjk3x9a2b81kd0"));
   expect(driveCode(undefined)).toBe("");
+});
+
+test("Choose again asks before a blank drive or one with a different ID takes a drive's place", () => {
+  const rows = ["drive-a", "drive-b", undefined];
+  // The row's own drive is linked again without a word.
+  expect(relinkDoubt("drive-a", "drive-a", rows)).toBe(null);
+  // A blank drive, and a drive with an ID no row has, are asked about: add as new, or replace.
+  expect(relinkDoubt("drive-a", undefined, rows)).toBe("blank");
+  expect(relinkDoubt("drive-a", "drive-z", rows)).toBe("other");
+  // A drive another row already knows goes to that row, and a row with no ID yet takes what it is given.
+  expect(relinkDoubt("drive-a", "drive-b", rows)).toBe(null);
+  expect(relinkDoubt(undefined, undefined, rows)).toBe(null);
+  expect(relinkDoubt(undefined, "drive-z", rows)).toBe(null);
 });

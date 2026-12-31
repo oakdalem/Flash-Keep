@@ -59,6 +59,17 @@ export function withMark(text: string | null, mark: string): string {
  */
 export const isDrive = (mark: string | undefined, text: string | null) => !mark || markOf(text) === mark;
 
+/**
+ * Whether choosing a drive again for a row has to be asked about: the row knows its drive by an id, and the drive picked
+ * is blank ("blank") or carries an id no row has ("other"). Null when nothing is asked: the row has no id yet, the drive
+ * is the row's own, or it is a drive another row already knows, which goes to that row.
+ */
+export function relinkDoubt(rowMark: string | undefined, driveMark: string | undefined, known: readonly (string | undefined)[]): "blank" | "other" | null {
+  if (!rowMark || driveMark === rowMark) return null;
+  if (!driveMark) return "blank";
+  return known.includes(driveMark) ? null : "other";
+}
+
 /** What a drive says. Null when it says nothing; a setting it does not mention, or gets wrong, is left out. */
 export function parseSettings(text: string | null): Partial<DriveSettings> | null {
   if (!text) return null;

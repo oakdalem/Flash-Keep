@@ -95,6 +95,26 @@ export function askSameId(known: string): Promise<"same" | "new" | null> {
 }
 
 /**
+ * Asked when Choose again under a drive is given a drive that is not it: a blank one, or one with an ID of its own.
+ * "new" adds it as a drive of its own, "replace" lets that row take it over, null when the person backs out.
+ */
+export function askRelink(row: string, blank: boolean): Promise<"new" | "replace" | null> {
+  if (Platform.OS === "web") return Promise.resolve("replace");
+  return new Promise((resolve) => {
+    Alert.alert(
+      `This doesn't look like ${row}`,
+      `${blank ? "This drive has no Flash Keep ID yet" : `This drive carries a different ID than ${row}`}. Add it as a new drive and ${row} stays on the list as it is. Replace ${row} only if this is that drive: it keeps the name and history, and takes what is on this drive as its backup.`,
+      [
+        { text: "Add as a new drive", onPress: () => resolve("new") },
+        { text: `Replace ${row}`, onPress: () => resolve("replace") },
+        ...(Platform.OS === "ios" ? [{ text: "Cancel", style: "cancel" as const, onPress: () => resolve(null) }] : []),
+      ],
+      { cancelable: true, onDismiss: () => resolve(null) },
+    );
+  });
+}
+
+/**
  * Run when a drive is chosen, before every backup and after Recheck the drive (then for that drive, `id`): asks about any
  * setting the drive holds differently, then saves the answer on the drive and on this phone.
  * "cancel" when the person backed out, "failed" when the drive couldn't be written.
