@@ -317,7 +317,8 @@ export default function VaultScreen() {
         : found.photos === "failed" ? "Your photos couldn't be read. Try again"
         : found.photos === "off" && looked ? "Photos aren't followed: add All photos with the + button once"
         : "";
-      toast.show({ message: [parts.join(", ") || nothing, photos, held, unread].filter(Boolean).join(". ").replace(/\.\.$/, ".") });
+      const broke = found.foldersFailed ? "Looking at your added folders stopped partway. Pull down again" : "";
+      toast.show({ message: [parts.join(", ") || nothing, photos, broke, held, unread].filter(Boolean).join(". ").replace(/\.\.$/, ".") });
     } finally {
       setChecking(false);
     }
