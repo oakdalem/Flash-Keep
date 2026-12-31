@@ -48,20 +48,21 @@ export default function TrashScreen() {
         .map(([path, entry]) => ({ path, entry })),
     [drive?.manifest],
   );
-  // Folders that are folded shut. Each folder's files sit under its name; a shut folder hides the folders inside it too.
-  const [shut, setShut] = useState<ReadonlySet<string>>(new Set());
+  // Folders start shut and only the ones opened by hand are open. Each folder's files sit under its name; a shut folder hides the folders inside it too.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const rows = useMemo<Row[]>(() => {
     const groups = new Map<string, Item[]>();
     for (const i of items) groups.set(folderOf(i.path), [...(groups.get(folderOf(i.path)) ?? []), i]);
     const out: Row[] = [];
     for (const folder of [...groups.keys()].sort((a, b) => a.localeCompare(b))) {
-      if ([...shut].some((o) => folder.startsWith(`${o}/`))) continue;
+      if ([...groups.keys()].some((o) => o && !opened.has(o) && folder.startsWith(`${o}/`))) continue;
       // A folder's row stands for everything beneath it, folders inside it included.
       if (folder) out.push({ folder, items: items.filter((i) => i.path.startsWith(`${folder}/`)) });
-      if (!shut.has(folder)) out.push(...groups.get(folder)!);
+      // Files in no folder have no row to open, so they always show.
+      if (!folder || opened.has(folder)) out.push(...groups.get(folder)!);
     }
     return out;
-  }, [items, shut]);
+  }, [items, opened]);
 
   if (!drive) {
     return (
@@ -191,7 +192,7 @@ export default function TrashScreen() {
       ItemSeparatorComponent={() => <View style={{ height: hairline, marginLeft: space.margin, backgroundColor: c.border }} />}
       renderItem={({ item }) => {
         if ("folder" in item) {
-          const open = !shut.has(item.folder);
+          const open = opened.has(item.folder);
           const mine = item.items.filter((i) => !waiting.has(i.path));
           return (
             <View className="flex-row items-center gap-stack bg-secondary pr-margin">
@@ -200,10 +201,10 @@ export default function TrashScreen() {
                 accessibilityState={{ expanded: open }}
                 accessibilityLabel={`Folder ${item.folder}, ${plural(item.items.length, "file")}`}
                 onPress={() => {
-                  const next = new Set(shut);
-                  if (open) next.add(item.folder);
-                  else next.delete(item.folder);
-                  setShut(next);
+                  const next = new Set(opened);
+                  if (open) next.delete(item.folder);
+                  else next.add(item.folder);
+                  setOpened(next);
                 }}
                 className="min-h-[44px] flex-1 flex-row items-center gap-stack py-inline pl-margin active:opacity-70"
               >
