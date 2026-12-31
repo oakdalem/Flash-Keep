@@ -320,7 +320,7 @@ const boxFor = (key: Key): Box => ({
 });
 
 async function seal(source: File, key: Key, about: About = {}, pad = false): Promise<File> {
-  const out = new File(Paths.cache, `seal-${Date.now()}.tmp`);
+  const out = new File(Paths.cache, `seal-${Date.now()}-${++tempCount}.tmp`);
   out.create({ overwrite: true });
   const reader = source.open(FileMode.ReadOnly);
   const writer = out.open(FileMode.WriteOnly);
@@ -336,8 +336,22 @@ async function seal(source: File, key: Key, about: About = {}, pad = false): Pro
   return out;
 }
 
-// Two reads in the same instant must never share a working file.
+// Two reads or writes in the same instant must never share a working file: every one is numbered.
 let tempCount = 0;
+
+// A drive's list of files is read and written by one caller at a time. Replacing it clears the old one first,
+// so a second write or a read arriving in the middle would find, or leave, an empty list.
+const turns = new Map<string, Promise<unknown>>();
+function inTurn<T>(uri: string, path: string, work: () => Promise<T>): Promise<T> {
+  if (path !== RECORD) return work();
+  const before = turns.get(uri) ?? Promise.resolve();
+  const mine = before.then(work, work);
+  turns.set(
+    uri,
+    mine.catch(() => {}),
+  );
+  return mine;
+}
 
 async function unseal(source: File, key: Key): Promise<File> {
   const out = new File(Paths.cache, `open-${Date.now()}-${++tempCount}.tmp`);
@@ -369,7 +383,7 @@ async function fetchCopy(options: Copy, dest: Place) {
   const key = await encryptionKey(false);
   if (!key) throw new Error("no key");
   // Brought onto the phone first: reading piece by piece straight off an external drive is not dependable.
-  const local = new File(Paths.cache, `fetch-${Date.now()}.tmp`);
+  const local = new File(Paths.cache, `fetch-${Date.now()}-${++tempCount}.tmp`);
   await source.copy(local, { overwrite: true });
   try {
     const opened = await unseal(local, key);
@@ -913,7 +927,7 @@ export function openDrive(uri: string, key: Key | null): Drive {
     },
     contentOf: async (path, sealed) => {
       if (!sealed) return dataPrint(at(path));
-      const temp = new File(Paths.cache, `check-${Date.now()}.tmp`);
+      const temp = new File(Paths.cache, `check-${Date.now()}-${++tempCount}.tmp`);
       try {
         await fetchCopy({ driveUri: uri, path, sealed, name: path }, temp);
         return await dataPrint(temp);
@@ -921,7 +935,7 @@ export function openDrive(uri: string, key: Key | null): Drive {
         if (temp.exists) temp.delete();
       }
     },
-    readText: async (path) => {
+    readText: (path) => inTurn(uri, path, async () => {
       const locked = path === RECORD ? at(SEALED_RECORD) : null;
       if (locked?.exists) {
         const k = key ?? (await encryptionKey(false));
@@ -956,12 +970,12 @@ export function openDrive(uri: string, key: Key | null): Drive {
       // "Not there" must never be confused with "can't look": that would make every file seem new.
       root.list();
       return null;
-    },
-    writeText: async (path, text) => {
+    }),
+    writeText: (path, text) => inTurn(uri, path, async () => {
       if (path === RECORD && (sealRecord || at(SEALED_RECORD).exists)) {
         const k = key ?? (await encryptionKey(false));
         if (!k) throw new Error("this drive's list is encrypted and this phone has no key for it");
-        const temp = new File(Paths.cache, `record-${Date.now()}.txt`);
+        const temp = new File(Paths.cache, `record-${Date.now()}-${++tempCount}.txt`);
         temp.create({ overwrite: true });
         await temp.write(text);
         try {
@@ -992,7 +1006,7 @@ export function openDrive(uri: string, key: Key | null): Drive {
       const file = blank(uri, path);
       if (!SAF && !file.exists) file.create({ overwrite: true });
       await file.write(text);
-    },
+    }),
     copyIn: async (from, path, sealed, wrap) => {
       if (!sealed) {
         await put(await source(from), uri, path);
