@@ -30,6 +30,7 @@ import {
   memoryDrive,
   parseManifest,
   isHiddenPath,
+  RecordDamaged,
   pickTarget,
   planFile,
   syncToDrive,
@@ -630,7 +631,8 @@ export async function putBackFromTrash(id: string, paths: readonly string[]): Pr
   try {
     manifest = await putBack(opened(link), paths);
     set({ drives: state.drives.map((d) => (d.id === id ? { ...d, manifest } : d)) });
-  } catch {
+  } catch (error) {
+    noteTrouble(error);
     return null;
   }
   // No longer a deleted file, whether or not it makes it back onto the phone: no drive should move it to its trash now.
@@ -665,16 +667,31 @@ export async function emptyTrash(id: string, paths: readonly string[], early = f
     });
     set({ drives: state.drives.map((d) => (d.id === id ? { ...d, manifest: result.manifest } : d)) });
     return { removed: result.removed, refused: result.refused };
-  } catch {
+  } catch (error) {
+    noteTrouble(error);
     return null;
   }
 }
 
+const DAMAGED_NOTE = "This drive's list of files is damaged, so nothing on it was changed. Your backed-up files are still there. Open the drive and tap Recheck the drive to rebuild the list.";
+const KEY_NOTE = "This phone's key doesn't open this drive's list of files. On the Drives screen, open Recovery key and enter the key the drive was backed up with.";
+// Why the last step on a drive gave up, when the app knows: read once by the screen that reports it.
+let trouble: string | null = null;
+function noteTrouble(error: unknown) {
+  trouble = error instanceof RecordDamaged ? DAMAGED_NOTE : error instanceof device.KeyNeeded ? KEY_NOTE : null;
+}
+/** What to say after a step on a drive failed or was held back: the reason when it is known, otherwise `fallback`. */
+export function driveTrouble(fallback: string | null = null): string | null {
+  const said = trouble ?? fallback;
+  trouble = null;
+  return said;
+}
+
 /**
  * Why a recheck didn't finish: the drive isn't there (or another one is at its address), a backup is running, its list
- * needs a key this phone lacks, it couldn't be read, or it was read but its list couldn't be written back.
+ * needs a key this phone lacks, its list is damaged, it couldn't be read, or it was read but its list couldn't be written back.
  */
-export type RecheckFailure = { failed: "unplugged" | "busy" | "key" | "empty" | "read" | "write"; detail?: string };
+export type RecheckFailure = { failed: "unplugged" | "busy" | "key" | "damaged" | "read" | "write"; detail?: string };
 
 /** Looks at what is really on a drive. Returns how many files are gone from it, or why it could not be looked at. */
 export async function recheckDrive(id: string, rebuild = false): Promise<number | RecheckFailure> {
@@ -696,7 +713,7 @@ export async function recheckDrive(id: string, rebuild = false): Promise<number 
     try {
       record = parseManifest(await drive.readText(MANIFEST_PATH));
     } catch (error) {
-      if (!rebuild || !(error instanceof device.RecordEmpty)) throw error;
+      if (!rebuild || !(error instanceof RecordDamaged)) throw error;
       remake = true;
     }
     // One listing of the drive answers for nearly every file. Asking the drive about each file in turn is slow,
@@ -729,7 +746,7 @@ export async function recheckDrive(id: string, rebuild = false): Promise<number 
     return result.gone;
   } catch (error) {
     if (error instanceof device.KeyNeeded) return { failed: "key" };
-    if (error instanceof device.RecordEmpty) return { failed: "empty" };
+    if (error instanceof RecordDamaged) return { failed: "damaged", detail: String(error.message).slice(0, 200) };
     return { failed: writing ? "write" : "read", detail: String((error as Error)?.message ?? error).slice(0, 160) };
   } finally {
     set({ reading: null });
@@ -765,9 +782,17 @@ export async function chooseDrive(
     try {
       // Lets the screen show that before the drive is read.
       await new Promise<void>((r) => setTimeout(() => r(), 50));
-      const found = await withVersions(drive, parseManifest(await drive.readText(MANIFEST_PATH)));
-      if (found.adopted > 0) await drive.writeText(MANIFEST_PATH, JSON.stringify(found.manifest)).catch(() => {});
-      manifest = found.manifest;
+      try {
+        const found = await withVersions(drive, parseManifest(await drive.readText(MANIFEST_PATH)));
+        if (found.adopted > 0) await drive.writeText(MANIFEST_PATH, JSON.stringify(found.manifest)).catch(() => {});
+        manifest = found.manifest;
+      } catch (error) {
+        if (!(error instanceof RecordDamaged)) throw error;
+        // A drive whose list is damaged can still be added or chosen again, so that Recheck the drive can rebuild it.
+        // Nothing is written to it, and what the app already knew about it is kept.
+        manifest = state.drives.find((d) => d.id === replace)?.manifest ?? {};
+        trouble = DAMAGED_NOTE;
+      }
       // The drive's own name, given the first time it is chosen: it tells this drive from another at the same address.
       said = await drive.readText(SETTINGS_PATH).catch(() => null);
       mark = markOf(said) ?? undefined;

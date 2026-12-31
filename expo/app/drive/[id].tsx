@@ -79,7 +79,7 @@ export default function DriveScreen() {
     let gone = await recheckDrive(drive!.id);
     let rebuilt = false;
     // An empty list is made again only when the person says so.
-    if (typeof gone !== "number" && gone.failed === "empty" && (await askRebuild(drive!.name))) {
+    if (typeof gone !== "number" && gone.failed === "damaged" && (await askRebuild(drive!.name))) {
       gone = await recheckDrive(drive!.id, true);
       rebuilt = typeof gone === "number";
     }
@@ -92,8 +92,8 @@ export default function DriveScreen() {
           ? "A backup is running. Recheck once it has finished."
           : gone.failed === "unplugged"
             ? `Flash Keep can't see ${drive!.name} right now. Unplug it, plug it back in and recheck.`
-            : gone.failed === "empty"
-              ? `${drive!.name}'s list of files is empty, so nothing on it was changed. Your backed-up files are still there. Recheck the drive to rebuild the list.`
+            : gone.failed === "damaged"
+              ? `${drive!.name}'s list of files is damaged, so nothing on it was changed. Your backed-up files are still there. Recheck the drive to rebuild the list.`
               : gone.failed === "key"
               ? `${drive!.name} is plugged in, but this phone's key doesn't open its list of files. That happens when the drive was backed up with a different key, for example by this phone before a key from another phone was entered. On the Drives screen, open Recovery key, choose Enter a key from another phone and enter the key the drive was backed up with, then recheck.`
               : gone.failed === "write"

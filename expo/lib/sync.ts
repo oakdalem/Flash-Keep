@@ -285,14 +285,26 @@ export function versionPath(path: string, savedAt: number): string {
   return `${VERSIONS_DIR}/${path}/${stamp} ${baseName(path)}`;
 }
 
+/**
+ * Thrown when a drive's list of files is there but can't be used: an empty file, or one cut off while it was being
+ * saved. It is never read as "this drive holds nothing", which would make every file look new. The backed-up files
+ * are untouched, and Recheck the drive can make the list again from them.
+ */
+export class RecordDamaged extends Error {}
+
+const DAMAGED = "this drive's list of files is damaged. Open the drive and tap Recheck the drive to rebuild it";
+
+/** The drive's list of files. Null (no list on the drive) is an empty one; text that is not a list throws `RecordDamaged`. */
 export function parseManifest(text: string | null): Manifest {
-  if (!text) return {};
+  if (text === null) return {};
+  let parsed: unknown;
   try {
-    const parsed = JSON.parse(text);
-    return parsed && typeof parsed === "object" ? (parsed as Manifest) : {};
+    parsed = JSON.parse(text);
   } catch {
-    return {};
+    throw new RecordDamaged(DAMAGED);
   }
+  if (!parsed || typeof parsed !== "object") throw new RecordDamaged(DAMAGED);
+  return parsed as Manifest;
 }
 
 export type SyncResult = {

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { foldersUnread, backupQueue, keepOf, aboutsFor, canPurge, deletedElsewhere, onDriveOnly, goneFromPhone, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
+import { foldersUnread, backupQueue, keepOf, aboutsFor, canPurge, deletedElsewhere, onDriveOnly, goneFromPhone, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, RecordDamaged, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
 
 const file = (name: string, hash: string): VaultFile => ({
   id: name, name, kind: "file", size: 100, hash, uri: `local:${hash}`, addedAt: 0, updatedAt: 0,
@@ -748,4 +748,21 @@ test("a folder is asked for again only when its files are read in place and it c
   // Work's file is held by the app itself, so its folder is never asked for.
   expect(foldersUnread(sources, files, () => false)).toEqual(["Trips", "Old"]);
   expect(foldersUnread(sources, files, () => true)).toEqual([]);
+});
+
+test("a drive's list that is empty or cut off is never read as an empty drive", async () => {
+  // No list at all is a drive that holds nothing yet.
+  expect(parseManifest(null)).toEqual({});
+  expect(parseManifest("{}")).toEqual({});
+  // An empty file, a list cut off mid-save and text that is not a list are damage.
+  expect(() => parseManifest("")).toThrow(RecordDamaged);
+  expect(() => parseManifest('{"a.pdf":{"hash":"h","si')).toThrow(RecordDamaged);
+  expect(() => parseManifest("null")).toThrow(RecordDamaged);
+  // A backup onto such a drive stops before anything is written, so nothing is copied twice or sent to the trash.
+  const drive = memoryDrive();
+  drive.files.set(MANIFEST_PATH, "");
+  const file: VaultFile = { id: "1", name: "a.pdf", uri: "file:///a.pdf", hash: "h", size: 3, modifiedAt: 1 };
+  await expect(syncToDrive([file], drive)).rejects.toThrow(RecordDamaged);
+  expect([...drive.files.keys()]).toEqual([MANIFEST_PATH]);
+  expect(drive.files.get(MANIFEST_PATH)).toBe("");
 });

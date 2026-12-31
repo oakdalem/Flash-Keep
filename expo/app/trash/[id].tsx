@@ -9,7 +9,7 @@ import { useToast } from "@/components/ui/Toast";
 import { previewCopy } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
-import { deletedElsewhere, driveOnline, emptyTrash, putBackFromTrash, trashDaysOf, useStore } from "@/lib/store";
+import { deletedElsewhere, driveOnline, driveTrouble, emptyTrash, putBackFromTrash, trashDaysOf, useStore } from "@/lib/store";
 import { baseName, newestCopy, canPurge, purgeableAt, type Entry } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { hairline, space, useThemeColors } from "@/lib/theme";
@@ -125,7 +125,7 @@ export default function TrashScreen() {
             ? `${baseName(item.path)} is back in the drive's list.`
             : where === "drive"
             ? `${baseName(item.path)} is out of the trash, but couldn't be brought back onto this phone. Save a copy from the drive's list.`
-            : "The drive couldn't be read. Check that it is plugged in.",
+            : driveTrouble("The drive couldn't be read. Check that it is plugged in.")!,
     });
   }
 
@@ -148,7 +148,7 @@ export default function TrashScreen() {
         setBusy(null);
         toast.show({
           message: !result
-            ? "The drive couldn't be read. Check that it is plugged in."
+            ? driveTrouble("The drive couldn't be read. Check that it is plugged in.")!
             : `${plural(result.removed, "file")} deleted for good.${result.refused ? ` ${plural(result.refused, "file")} left: not ${trashDays} days in the trash yet.` : ""}`,
         });
       },

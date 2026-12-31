@@ -14,7 +14,7 @@ import { useToast } from "@/components/ui/Toast";
 import { clipboardAvailable, copyText, encryptionAvailable, folderAccessKept, foldersAvailable, importKey, KeyNeeded, pastedText, recoveryKey, WrongPlace } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
-import { behind, chooseDrive, clearHistory, driveId, driveOnline, dropPlainRule, removeDrive, runDrive, runSummary, setEncrypt, setHide, setKeep, setToastSeconds, setTrashAuto, setTrashDays, trashDaysOf, useStore } from "@/lib/store";
+import { behind, chooseDrive, driveTrouble, clearHistory, driveId, driveOnline, dropPlainRule, removeDrive, runDrive, runSummary, setEncrypt, setHide, setKeep, setToastSeconds, setTrashAuto, setTrashDays, trashDaysOf, useStore } from "@/lib/store";
 import { MAX_KEEP, TRASH_CHOICES, keepOf } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { useDriveWatch } from "@/lib/drive-watch";
@@ -113,6 +113,9 @@ export default function DrivesScreen() {
     try {
       // A new or replacement phone is offered the drive's settings straight away; backing out leaves it for the next backup.
       if (await chooseDrive(replace, askSameId, askRelink)) await settleDriveSettings();
+      // A drive whose list is damaged is still added, and the way to rebuild the list is said.
+      const note = driveTrouble();
+      if (note) toast.show({ message: note });
     } catch (e) {
       // A drive whose list of files is encrypted opens only with the key of the phone that made it.
       const keyNeeded = "This drive's list of files is encrypted with another phone's key. Under Recovery key, tap Enter a key from another phone, type that phone's key, then add the drive again.";

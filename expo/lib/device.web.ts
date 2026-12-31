@@ -10,7 +10,6 @@ export const foldersAvailable = false;
 export const folderAccessKept = false;
 export class WrongPlace extends Error {}
 export class KeyNeeded extends Error {}
-export class RecordEmpty extends Error {}
 export const setRecordSealed = () => {};
 
 async function fingerprint(file: File) {

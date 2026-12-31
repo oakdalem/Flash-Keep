@@ -14,7 +14,7 @@ import { Platform } from "react-native";
 
 import { readAbout, sealStream, unsealStream, WrongKey, type About, type Box } from "./seal";
 import { styleOf, type TimeStyle } from "./format";
-import { inGallery, type Drive } from "./sync";
+import { inGallery, RecordDamaged, type Drive } from "./sync";
 
 const Crypto: typeof CryptoModule | null = requireOptionalNativeModule("ExpoCryptoAES") ? require("expo-crypto") : null;
 const SecureStore: typeof SecureStoreModule | null = requireOptionalNativeModule("ExpoSecureStore")
@@ -120,9 +120,6 @@ export class WrongPlace extends Error {}
 
 /** Thrown when a drive's list of files is encrypted and this phone's key is missing or is not the one that locked it. */
 export class KeyNeeded extends Error {}
-
-/** Thrown when a drive's encrypted list of files is there but holds nothing: a write that was cut off. The files themselves are untouched. */
-export class RecordEmpty extends Error {}
 
 const trim = (uri: string) => uri.replace(/\/+$/, "");
 
@@ -947,14 +944,15 @@ export function openDrive(uri: string, key: Key | null): Drive {
           // A list that is empty or came across short is a drive that could not be read, never a wrong key.
           if (got === 0) {
             if (said) throw new Error(`the drive's list did not come across (0 of ${said} bytes read)`);
-            throw new RecordEmpty(`the drive's list of files (${SEALED_RECORD}) is empty. Recheck the drive to rebuild it`);
+            throw new RecordDamaged(`this drive's list of files (${SEALED_RECORD}) is empty. Open the drive and tap Recheck the drive to rebuild it`);
           }
           if (said && got !== said) throw new Error(`the drive's list did not come across whole (${got} of ${said} bytes)`);
           // Only a first piece that will not open means another key: a cut-short or damaged list says so itself.
           const opened = await unseal(local, k).catch((error) => {
             if (error instanceof WrongKey) throw new KeyNeeded("this phone's key does not open this drive's list");
             const why = String((error as Error)?.message ?? error);
-            throw new Error(`the drive's encrypted list could not be opened: ${why} (${got} bytes, starting ${opening(local)})`);
+            // It came across whole and the key was not refused, so the list itself is cut short or changed.
+            throw new RecordDamaged(`this drive's list of files is damaged: ${why} (${got} bytes, starting ${opening(local)}). Recheck the drive to rebuild it`);
           });
           try {
             return await opened.text();
@@ -1003,9 +1001,14 @@ export function openDrive(uri: string, key: Key | null): Drive {
         return;
       }
       // Android leaves the old tail in place when a shorter text is written over a longer one, so there the file is made afresh.
-      const file = blank(uri, path);
-      if (!SAF && !file.exists) file.create({ overwrite: true });
-      await file.write(text);
+      // Replacing a file clears the old one first, so what landed is checked and a failed write is tried once more.
+      const write = async () => {
+        const file = blank(uri, path);
+        if (!SAF && !file.exists) file.create({ overwrite: true });
+        await file.write(text);
+        if (text.length > 0 && (at(path).size ?? 0) === 0) throw new Error(`${path} was written empty`);
+      };
+      await write().catch(() => write());
     }),
     copyIn: async (from, path, sealed, wrap) => {
       if (!sealed) {

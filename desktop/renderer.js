@@ -236,6 +236,8 @@ function loaded(result) {
     `${plural(latest, "file")} (${sealed.toLocaleString("en-US")} encrypted), ${olderCount.toLocaleString("en-US")} older ${olderCount === 1 ? "copy" : "copies"}` +
     (result.recordState === "locked"
       ? ". This drive's list is encrypted: enter the recovery key to see names and the trash."
+      : result.recordState === "damaged"
+        ? ". This drive's list of files is empty or damaged, so the files were found by reading the drive itself: nothing shows as trash. Rechecking the drive in the phone app rebuilds the list."
       : result.record
         ? "."
         : ". No Flash Keep record was found here, so every file in the folder is listed.") +

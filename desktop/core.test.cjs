@@ -183,6 +183,18 @@ test("a drive written by the phone with names, sizes and dates hidden opens here
   assert.ok(fs.readFileSync(path.join(out, "Vault", olderCopy)).equals(old));
   // Padded on the drive, exact once saved.
   assert.ok(fs.statSync(path.join(d.root, `_data/a0/${id("a")}.flashkeep`)).size > 20_000);
+
+  // A list that was cut off while being saved is damaged, not locked: the files are still found and named.
+  const whole = fs.readFileSync(path.join(d.root, "_flashkeep.sealed"));
+  d.put("_flashkeep.sealed", whole.subarray(0, whole.length - 9));
+  const cut = await core.scan(d.root, key);
+  assert.equal(cut.recordState, "damaged");
+  assert.equal(cut.nameless, 0);
+  d.put("_flashkeep.sealed", Buffer.alloc(0));
+  assert.equal((await core.scan(d.root)).recordState, "damaged");
+  const empty = await core.scan(d.root, key);
+  assert.equal(empty.recordState, "damaged");
+  assert.ok(empty.items.some((i) => i.path === "Photos/IMG_1.HEIC"));
 });
 
 test("a phone-written file that was cut short, or had two pieces swapped, is refused", async () => {

@@ -69,14 +69,17 @@ function stampOf(ms) {
 async function readRecord(root, key) {
   const sealedFile = path.join(root, SEALED_RECORD);
   if (fs.existsSync(sealedFile)) {
+    // An empty list is one that was cut off while being saved: no key opens it, and the files are found by walking the drive.
+    if ((await fsp.stat(sealedFile)).size === 0) return { state: "damaged", record: null };
     if (!key) return { state: "locked", record: null };
     try {
       const parts = [];
       await open(sealedFile, key, (plain) => parts.push(plain));
       const parsed = JSON.parse(Buffer.concat(parts).toString("utf8"));
       return parsed && typeof parsed === "object" ? { state: "sealed", record: parsed } : { state: "locked", record: null };
-    } catch {
-      return { state: "locked", record: null };
+    } catch (error) {
+      // Only a key that is refused leaves the list locked; a list that is cut short or changed is damaged.
+      return { state: error instanceof Problem && error.code !== "key" ? "damaged" : "locked", record: null };
     }
   }
   try {
