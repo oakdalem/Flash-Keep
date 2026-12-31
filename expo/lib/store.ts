@@ -14,7 +14,7 @@ import {
   TRASH_CHOICES,
   TRASH_DAYS,
   type Hide,
-  goneFromPhone, rejoining, dueForTrash, besidePath,
+  goneFromPhone, rejoining, addedFolders, dueForTrash, besidePath,
   purgeTrash,
   putBack,
   homeFor,
@@ -91,6 +91,8 @@ export type State = {
   sources?: Record<string, string>;
   /** Paths that left the list because their file had gone from its folder, not because someone deleted them here. */
   vanished?: string[];
+  /** Added folders the person told the app to stop following: their files stay listed and backed up as they are, and the folder is not looked at again. */
+  paused?: string[];
   /** Followed folders that couldn't be read, or read as empty, at the last look; never saved. */
   unread?: string[];
 };
@@ -311,7 +313,8 @@ export async function addFolder(pick: device.FolderPick) {
   const counts = await addPicked(picked);
   if (pick.source) {
     const name = pick.source.name;
-    set({ sources: { ...(state.sources ?? {}), [name]: pick.source.uri }, unread: (state.unread ?? []).filter((n) => n !== name) });
+    // Choosing a folder again follows it again.
+    set({ sources: { ...(state.sources ?? {}), [name]: pick.source.uri }, paused: (state.paused ?? []).filter((n) => n !== name), unread: (state.unread ?? []).filter((n) => n !== name) });
   }
   const lost = goneFromPhone(state.files, picked, "folder");
   const removed = lost.length > 0 ? await deleteFiles(lost.map((f) => f.id), { app: true, library: false }) : null;
@@ -333,6 +336,12 @@ export function foldersToChoose(s: State): string[] {
 type FolderLook = { read: number; held: number; failed: boolean };
 let looking: Promise<FolderLook> | null = null;
 
+/** Stops or starts following an added folder. Stopping changes nothing in the list or on the drives. */
+export function setFollowing(name: string, on: boolean) {
+  const rest = (state.paused ?? []).filter((n) => n !== name);
+  set({ paused: on ? rest : [...rest, name], unread: on ? state.unread : (state.unread ?? []).filter((n) => n !== name) });
+}
+
 /**
  * Where the phone keeps access to a chosen folder (Android): each added folder is looked at again by itself, on
  * opening the app and before a backup. New and changed files join, and files gone from the folder leave the list,
@@ -345,9 +354,10 @@ export function refreshFolders(): Promise<FolderLook> {
     const look: FolderLook = { read: 0, held: 0, failed: false };
     try {
       const unread: string[] = [];
+      const following = new Map(addedFolders(state.sources ?? {}, state.files, state.paused ?? []).map((f) => [f.name, f.following]));
       for (const [name, uri] of Object.entries(state.sources ?? {})) {
-        // A folder with nothing left in the app is no longer followed.
-        if (!state.files.some((f) => !f.assetId && filePath(f).startsWith(`${name}/`))) continue;
+        // A folder with nothing left in the app is no longer followed, and neither is one the person stopped.
+        if (!following.get(name)) continue;
         const pick = await device.rereadFolder(name, uri);
         if (state.sync) return look;
         // Left alone, and named on the first screen: a folder that can't be read is not taken as a folder emptied by hand.

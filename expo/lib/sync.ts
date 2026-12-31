@@ -155,6 +155,21 @@ export function goneFromPhone<T extends { path?: string; name: string; assetId?:
 }
 
 /**
+ * The added folders the app can look at by itself, with how many of their files are listed and whether the person
+ * told the app to stop following each. A folder with none of its files left in the list is not among them.
+ */
+export function addedFolders<T extends { path?: string; name: string; assetId?: string }>(
+  sources: Readonly<Record<string, string>>,
+  files: readonly T[],
+  paused: readonly string[],
+): { name: string; files: number; following: boolean }[] {
+  const off = new Set(paused);
+  return Object.keys(sources)
+    .map((name) => ({ name, files: files.filter((f) => !f.assetId && filePath(f).startsWith(`${name}/`)).length, following: !off.has(name) }))
+    .filter((f) => f.files > 0);
+}
+
+/**
  * A look at a folder the app took by itself (no one chose it again): the files that may join or update the list.
  * A file deleted in the app stays out although it is still in its folder; one that only left the list because it
  * had gone from the folder (`vanished`) comes back when the folder has it again.

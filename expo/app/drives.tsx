@@ -14,8 +14,8 @@ import { useToast } from "@/components/ui/Toast";
 import { clipboardAvailable, copyText, encryptionAvailable, folderAccessKept, foldersAvailable, importKey, KeyNeeded, pastedText, recoveryKey, WrongPlace } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
-import { behind, chooseDrive, clearHistory, driveId, driveOnline, dropPlainRule, removeDrive, runDrive, runSummary, setEncrypt, setHide, setKeep, setToastSeconds, setTrashAuto, setTrashDays, trashDaysOf, useStore } from "@/lib/store";
-import { MAX_KEEP, TRASH_CHOICES, keepOf } from "@/lib/sync";
+import { behind, chooseDrive, clearHistory, driveId, driveOnline, dropPlainRule, removeDrive, runDrive, runSummary, setEncrypt, setFollowing, setHide, setKeep, setToastSeconds, setTrashAuto, setTrashDays, trashDaysOf, useStore } from "@/lib/store";
+import { MAX_KEEP, TRASH_CHOICES, addedFolders, keepOf } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { useDriveWatch } from "@/lib/drive-watch";
 import { DISCORD_URL, GITHUB_URL, SPONSORS_URL, STAGE, openLink } from "@/lib/links";
@@ -150,6 +150,9 @@ export default function DrivesScreen() {
   const days = trashDaysOf(s);
   const plainCount = (s.plain ?? []).length;
   const toastSeconds = s.toastSeconds ?? DEFAULT_TOAST_SECONDS;
+  // Only where the phone keeps the way into a chosen folder is there anything to follow.
+  const folders = folderAccessKept ? addedFolders(s.sources ?? {}, s.files, s.paused ?? []) : [];
+  const followed = folders.filter((f) => f.following).length;
   // Recent backups, gathered under the drive each went to; drives and runs keep their newest-first order.
   const recent: { key: string; name: string; id?: string; runs: typeof s.log }[] = [];
   for (const run of s.log) {
@@ -380,6 +383,33 @@ export default function DrivesScreen() {
           onChange={(v) => setToastSeconds(Number(v))}
         />
       </Section>
+
+      {folders.length > 0 ? (
+        <Section title="Added folders" summary={followed === folders.length ? `${plural(folders.length, "folder")} followed` : `${followed} of ${plural(folders.length, "folder")} followed`}>
+          <Text className="text-muted-foreground" style={small}>
+            A followed folder is looked at again when the app opens, when you pull the first screen down and before a backup. Stop following one and its files stay in the app and on your drives as they are; nothing new, changed or deleted in it is picked up.
+          </Text>
+          {folders.map((folder) => (
+            <View key={folder.name} className="min-h-[44px] flex-row items-center gap-stack">
+              <View className="flex-1 gap-[2px]">
+                <Text className="text-foreground" style={{ fontSize: 16, lineHeight: 21 }}>{folder.name}</Text>
+                <Text className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>{plural(folder.files, "file")}{folder.following ? "" : ", not followed"}</Text>
+              </View>
+              <Quiet
+                label={folder.following ? "Stop following" : "Follow again"}
+                onPress={() => {
+                  const on = !folder.following;
+                  setFollowing(folder.name, on);
+                  toast.show({
+                    message: on ? `${folder.name} is followed again. Pull the first screen down to look at it now.` : `${folder.name} is no longer followed. Its files stay in the app and on your drives.`,
+                    action: { label: "Undo", onPress: () => setFollowing(folder.name, !on) },
+                  });
+                }}
+              />
+            </View>
+          ))}
+        </Section>
+      ) : null}
 
       {s.log.length > 0 ? (
         <Section title="Recent backups" summary={`${plural(s.log.length, "backup")}, the last on ${when(s.log[0].at)}`}>

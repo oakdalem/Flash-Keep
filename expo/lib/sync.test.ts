@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { backupQueue, keepOf, aboutsFor, canPurge, deletedElsewhere, onDriveOnly, goneFromPhone, rejoining, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
+import { addedFolders, backupQueue, keepOf, aboutsFor, canPurge, deletedElsewhere, onDriveOnly, goneFromPhone, rejoining, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
 
 const file = (name: string, hash: string): VaultFile => ({
   id: name, name, kind: "file", size: 100, hash, uri: `local:${hash}`, addedAt: 0, updatedAt: 0,
@@ -743,4 +743,18 @@ test("a new file in the folder a moved file left is written beside the moved fil
   expect(drive.files.get("Docs/a.pdf")).toBe("data-1");
   expect(drive.files.get("Docs/a (2).pdf")).toBe("data-3");
   expect(run.manifest["Docs/a.pdf"].versions).toEqual([]);
+});
+
+test("an added folder can be stopped: it stays listed with its files, and only it is no longer followed", () => {
+  const files = [
+    { name: "a.txt", path: "Docs/a.txt" },
+    { name: "b.txt", path: "Docs/sub/b.txt" },
+    { name: "c.txt", path: "Work/c.txt" },
+    { name: "p.jpg", path: "Photos/p.jpg", assetId: "1" },
+  ];
+  const sources = { Docs: "u1", Work: "u2", Empty: "u3", Photos: "u4" };
+  expect(addedFolders(sources, files, ["Work"])).toEqual([
+    { name: "Docs", files: 2, following: true },
+    { name: "Work", files: 1, following: false },
+  ]);
 });
