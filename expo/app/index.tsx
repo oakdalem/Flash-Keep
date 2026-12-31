@@ -306,7 +306,7 @@ export default function VaultScreen() {
       const doubted = deletedInFolder(folder).length;
       const bringBack = doubted > 0 ? await askBringBack(doubted) : true;
       const { counts, removed } = await addFolder(folder, bringBack);
-      const left = doubted > 0 && !bringBack ? `${plural(doubted, "file")} you deleted earlier ${doubted === 1 ? "stays" : "stay"} deleted` : "";
+      const left = doubted > 0 && !bringBack ? `${plural(doubted, "file")} you deleted earlier left out` : "";
       const gone = removed ? `${plural(removed.count, "file")} no longer in the folder ${removed.count === 1 ? "moves" : "move"} to the trash at the next backup` : "";
       toast.show({
         message: [counted(counts), left, gone].filter(Boolean).join(". ") || "Nothing new",
