@@ -28,7 +28,7 @@ There is no limit on the number of drives: as many as the phone shows at once ca
 
 - Backs up files, folders and the whole photo library to drives plugged into the phone by cable. No account, no internet, no server.
 - One drive at a time. Any number of drives; each holds its own full copy. With several plugged in at once (through a hub), **Back up all plugged-in drives** (the button says how many) does them one after another.
-- Unchanged files are skipped. A changed file is written again and the old one is kept as an older version: as many per file as you choose, from 0 to 10. When a file has more older versions than that, the oldest is deleted from the drive for good at once; it does not go to the trash.
+- Unchanged files are skipped. So is a file you moved to another folder or renamed on the phone: the drive already holds its data, so the backup only notes the new place and copies nothing (see **Moving and renaming files** below). A changed file is written again and the old one is kept as an older version: as many per file as you choose, from 0 to 10. When a file has more older versions than that, the oldest is deleted from the drive for good at once; it does not go to the trash.
 - Encrypted with AES-256-GCM unless a file or folder is set to stay readable.
 - Deleted files go to a trash on the drive for 30, 60 or 90 days.
 - iPhone and Android are the same app and read the same drives.
@@ -69,6 +69,16 @@ Deleting one of these in the app removes that copy from the phone.
 
 **Select many:** **Select** on the first screen (or press and hold a row), then **Select all** if wanted. From there: remove them, or stop or start encrypting them.
 
+## Moving and renaming files
+
+Reorganising folders on the phone does not cost a second copy on the drive. At the next backup, a file found in a new folder or under a new name is matched with the copy the drive already holds, and the drive's list simply shows it in its new place, older versions included.
+
+- The app, **Restore**, **Not on this phone** and Flash Keep Decrypt all show and restore the file in its new folder.
+- On the drive itself the copy stays in the folder it was first written to, because moving files over a cable risks losing them. Only someone browsing the drive in a file manager sees the old place. When the file next changes, its new copy is written in the new folder.
+- A file moved with its name and date unchanged is recognised without being read. A renamed file, or one whose date changed, is read and compared with the drive's copy first, which takes a moment for a big file.
+- This applies to files and folders. Photos and videos in the photo library were already recognised wherever they come from.
+- If the drive's list is ever lost, files are found again under the folders they sit in on the drive.
+
 ## Deleting and the trash
 
 - **Delete in the app:** the file leaves the app's list and, at the next backup to each drive, moves to that drive's trash together with its older copies. For a photo or video the app asks: **From the app only**, **From Photos only** (the backup stays, good for freeing space) or **From both**.
@@ -80,7 +90,8 @@ Deleting one of these in the app removes that copy from the phone.
 - **Single picked files** must be deleted inside the app.
 - **Trash length:** **Drives** screen → **Trash**: 30, 60 or 90 days (90 unless changed), and **Delete automatically** on or off (off unless changed). The days are counted from a date written on the drive, so two phones agree. The length and **Delete automatically** are settings the drive carries, so phones sharing a drive use the same ones (see Two phones, one drive).
 - **Trash screen:** **Trash** on the first screen or on a drive's page. Each file shows how many of its days are left. **Put back** takes the file out of the trash and returns it to the phone, to the same places as **Not on this phone** below.
-- **Deleting sooner:** on the Trash screen, the bin beside a file deletes that one for good, and **Empty the trash now** deletes them all, without waiting for the days to pass; useful after reorganising folders, when the old places sit in the trash. The app asks first, since it can't be undone: check that the files are on the phone or on another drive. A file still on this phone that another phone deleted is left out of **Empty the trash now** until you choose under **Deleted elsewhere**.
+- **Deleting sooner:** on the Trash screen, the bin beside a file deletes that one for good, and **Empty the trash now** deletes them all, without waiting for the days to pass; useful when the trash holds a lot you are sure about. The app asks first, since it can't be undone: check that the files are on the phone or on another drive. A file still on this phone that another phone deleted is left out of **Empty the trash now** until you choose under **Deleted elsewhere**.
+- The **Trash** screen lists files under their folders. Tap a folder's name to fold it shut or open; **Put back** and the bin on a folder's row act on everything inside it, folders within it included.
 - Nothing is moved on the drive when a file is trashed; the drive's record just carries the date. Files in the trash still take up space until deleted for good.
 - On Android, deleting from the gallery through Flash Keep is permanent on the phone (it skips the gallery app's own trash). The drive's trash still holds the backup.
 
@@ -127,7 +138,7 @@ Under **Settings**, each section is one row showing its current value (for examp
 
 ## What a drive looks like in a file manager
 
-- Your files in their own folders. Encrypted ones end in `.flashkeep`.
+- Your files in their own folders. Encrypted ones end in `.flashkeep`. A file you moved or renamed on the phone stays under the folder and name it was first written with, until it next changes; a file written later to a place such a copy still holds gets a number in its name, as in `a (2).pdf`. The app and Flash Keep Decrypt show every file under its current folder and name.
 - `_versions/`: older copies, named with the date and time they were replaced.
 - `_data/`: encrypted files under meaningless names, when **File names** is hidden.
 - `_flashkeep.json` or `_flashkeep.sealed`: the drive's record of what is on it, including trash dates.

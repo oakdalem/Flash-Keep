@@ -688,3 +688,59 @@ test("a file another phone backed up can be sent to the trash instead of added h
   expect(drive.files.has("Trip/b.jpg")).toBe(true);
   expect(onDriveOnly(after.manifest, new Set(["Trip/a.jpg", "c.pdf"]), marked)).toEqual([]);
 });
+
+test("a file moved to another folder on the phone is not copied again or left in the trash, and a restore finds it in its new folder", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([stamped("Docs/a.pdf", "100-1", "data-1")], drive, { now: () => 1000 });
+  const moved = { ...stamped("Work/2026/a.pdf", "100-1", "data-1"), id: "Docs/a.pdf" };
+  const run = await syncToDrive([moved], drive, { deleted: { "Docs/a.pdf": 2000 }, now: () => 3000 });
+  expect(run.steps["Docs/a.pdf"]).toBe("same");
+  expect(run.bytes).toBe(0);
+  expect(run.relocated).toBe(1);
+  // The record lists it under the new folder; the copy stays where it was on the drive.
+  expect(Object.keys(run.manifest)).toEqual(["Work/2026/a.pdf"]);
+  expect(run.manifest["Work/2026/a.pdf"].trashedAt).toBeUndefined();
+  expect(newestCopy("Work/2026/a.pdf", run.manifest["Work/2026/a.pdf"])?.path).toBe("Docs/a.pdf");
+  expect(drive.files.get("Docs/a.pdf")).toBe("data-1");
+  expect(drive.files.has("Work/2026/a.pdf")).toBe(false);
+  // The next backup skips it, and a change is written in the new folder with the old copy kept as an older one.
+  expect((await syncToDrive([moved], drive)).relocated).toBe(0);
+  const changed = await syncToDrive([{ ...stamped("Work/2026/a.pdf", "120-9", "data-2"), id: "Docs/a.pdf", size: 120 }], drive, { now: () => 4000 });
+  expect(changed.manifest["Work/2026/a.pdf"].path).toBe("Work/2026/a.pdf");
+  expect(drive.files.get("Work/2026/a.pdf")).toBe("data-2");
+  expect(drive.files.get(changed.manifest["Work/2026/a.pdf"].versions[0].path)).toBe("data-1");
+});
+
+test("a renamed file is recognised by its data, and a different file of the same size is still copied", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([stamped("Docs/a.pdf", "100-1", "data-1")], drive, { now: () => 1 });
+  const renamed = await syncToDrive([stamped("Docs/report.pdf", "100-1", "data-1")], drive, { deleted: { "Docs/a.pdf": 5 }, now: () => 10 });
+  expect(renamed.relocated).toBe(1);
+  expect(renamed.bytes).toBe(0);
+  const other = await syncToDrive([stamped("Docs/other.pdf", "100-7", "data-9")], drive, { deleted: { "Docs/report.pdf": 20 }, now: () => 30 });
+  expect(other.relocated).toBe(0);
+  expect(other.steps["Docs/other.pdf"]).toBe("new");
+  expect(other.manifest["Docs/report.pdf"].trashedAt).toBeDefined();
+});
+
+test("a file another phone still lists is never taken for a moved one", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([stamped("Docs/a.pdf", "100-1", "data-1")], drive, { now: () => 1 });
+  // Not deleted anywhere, so not in the trash: the same file added under another folder is written as its own copy.
+  const run = await syncToDrive([stamped("Work/a.pdf", "100-1", "data-1")], drive);
+  expect(run.relocated).toBe(0);
+  expect(run.manifest["Docs/a.pdf"]).toBeDefined();
+  expect(drive.files.get("Work/a.pdf")).toBe("data-1");
+});
+
+test("a new file in the folder a moved file left is written beside the moved file's copy, never over it", async () => {
+  const drive = memoryDrive();
+  await syncToDrive([stamped("Docs/a.pdf", "100-1", "data-1")], drive, { now: () => 1 });
+  await syncToDrive([stamped("Work/a.pdf", "100-1", "data-1")], drive, { deleted: { "Docs/a.pdf": 5 }, now: () => 10 });
+  const run = await syncToDrive([stamped("Work/a.pdf", "100-1", "data-1"), stamped("Docs/a.pdf", "300-4", "data-3")], drive);
+  expect(run.manifest["Work/a.pdf"].path).toBe("Docs/a.pdf");
+  expect(run.manifest["Docs/a.pdf"].path).toBe("Docs/a (2).pdf");
+  expect(drive.files.get("Docs/a.pdf")).toBe("data-1");
+  expect(drive.files.get("Docs/a (2).pdf")).toBe("data-3");
+  expect(run.manifest["Docs/a.pdf"].versions).toEqual([]);
+});

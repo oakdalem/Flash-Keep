@@ -304,9 +304,23 @@ export type SyncResult = {
   asked: string[];
   /** Files deleted for good because their time in the trash was up and the person chose automatic deleting. */
   purged: number;
+  /** Files found under a new folder or name in the app whose copy the drive already holds: taken up in the record, not written again. */
+  relocated: number;
   /** True when the person stopped the backup: the files after the one being written were left for next time. */
   stopped?: boolean;
 };
+
+/** How many same-sized files in the trash are read to see whether a renamed or re-dated file is one of them. */
+const MOVE_LOOKS = 3;
+
+/** "Docs/a.pdf" to "Docs/a (2).pdf", keeping the ending of an encrypted copy last. */
+function numbered(path: string, n: number): string {
+  const sealed = isSealedPath(path);
+  const plain = sealed ? path.slice(0, -SEALED_SUFFIX.length) : path;
+  const dot = plain.lastIndexOf(".");
+  const cut = dot > plain.lastIndexOf("/") ? dot : plain.length;
+  return `${plain.slice(0, cut)} (${n})${plain.slice(cut)}${sealed ? SEALED_SUFFIX : ""}`;
+}
 
 /** New files are recorded in batches; a changed file is recorded at once, because its old copy has just moved. */
 const SAVE_EVERY = 25;
@@ -352,6 +366,17 @@ export async function syncToDrive(
   }
   if (trashed > 0 || unsaved > 0) await save();
 
+  // Where each current copy sits on the drive, so one file is never written over another file's copy.
+  const diskOf = new Map<string, string>();
+  for (const [path, entry] of Object.entries(manifest)) if (!entry.missing) diskOf.set(entry.path ?? path, path);
+  const takenByOther = (spot: string, key: string) => diskOf.has(spot) && diskOf.get(spot) !== key;
+  // Files in the trash that this phone no longer holds, by size: where a file that moved in the app may have come from.
+  const loose = new Map<number, string[]>();
+  for (const [path, entry] of Object.entries(manifest)) {
+    if (entry.trashedAt && !entry.missing && !held.has(path)) loose.set(entry.size, [...(loose.get(entry.size) ?? []), path]);
+  }
+  let relocated = 0;
+
   let stopped = false;
   try {
     for (const listed of files) {
@@ -388,9 +413,46 @@ export async function syncToDrive(
         missing.push(file.id);
         continue;
       }
+      let content: string | undefined;
+      // A file that was moved or renamed on the phone: the drive holds its data already, under the old place, which
+      // has just gone to the trash. The record takes it up under the new place. Nothing is copied and nothing on the
+      // drive is moved: the copy stays where it is and the record says where.
+      if (!file.assetId && !entry) {
+        let from: string | undefined;
+        let looked = 0;
+        for (const old of loose.get(file.size) ?? []) {
+          const e = manifest[old];
+          if (!e?.trashedAt || e.missing || held.has(old) || !!e.sealed !== !!file.sealed) continue;
+          // The same name, size and date in another folder is the same file, as it is for a file that stayed put.
+          let same = baseName(old) === baseName(key) && (e.hash === file.hash || !!e.also?.includes(file.hash));
+          // Renamed, or carrying a new date: the data decides. Only a few same-sized files are read for it.
+          if (!same && drive.fingerprint && looked++ < MOVE_LOOKS) {
+            options.onLook?.(file);
+            content ??= (await drive.fingerprint(file.uri)) ?? undefined;
+            const known = e.content ?? (isDataPrint(e.hash) ? e.hash : drive.contentOf ? await drive.contentOf(e.path ?? old, !!e.sealed).catch(() => null) : null);
+            same = !!content && known === content;
+          }
+          if (same) {
+            from = old;
+            break;
+          }
+        }
+        if (from) {
+          const e = manifest[from];
+          const disk = e.path ?? from;
+          const also = [e.hash, ...(e.also ?? [])].filter((h) => h && h !== file.hash).slice(0, 3);
+          delete manifest[from];
+          manifest[key] = { ...e, hash: file.hash, also, path: disk, trashedAt: undefined, restoredAt: now(), ...(content ? { content } : {}) };
+          diskOf.set(disk, key);
+          relocated++;
+          steps[file.id] = "same";
+          options.onFile?.(file, "same");
+          if (++unsaved >= SAVE_EVERY) await save();
+          continue;
+        }
+      }
       // A photo restored to the phone, or arriving from another one, has a new fingerprint but the same data:
       // the data decides, whichever drive it came back from and whatever it is called now.
-      let content: string | undefined;
       if (file.assetId && drive.fingerprint) {
         options.onLook?.(file);
         content = (await drive.fingerprint(file.uri)) ?? undefined;
@@ -454,14 +516,25 @@ export async function syncToDrive(
         }
       }
       // With names hidden an encrypted copy goes under a meaningless name; the record and the copy itself say what it is.
-      const path = file.sealed && hide.names ? hiddenPath(newId()) : diskName(file);
+      let path = file.sealed && hide.names ? hiddenPath(newId()) : diskName(file);
       const known = entry && !entry.missing ? (entry.path ?? key) : undefined;
+      // Its place can still hold a file that moved in the app and stayed where it was on the drive: this one goes beside it.
+      if (path !== known && takenByOther(path, key)) {
+        for (let n = 2; ; n++) {
+          const spot = numbered(path, n);
+          if (!diskOf.has(spot) && !(drive.exists && (await drive.exists(spot)))) {
+            path = spot;
+            break;
+          }
+        }
+      }
       // A file already sitting where this one goes, that the record does not account for, is never written over.
       let stray = false;
       let strayAt = path;
       if (drive.exists) {
         const spots = known ? (known !== path ? [path] : []) : [...new Set([path, ...(file.sealed ? [diskName(file)] : [])])];
-        for (const spot of spots) {
+        // A spot that holds another file's copy is that file's, not a stray.
+        for (const spot of spots.filter((o) => !takenByOther(o, key))) {
           if (await drive.exists(spot)) {
             stray = true;
             strayAt = spot;
@@ -476,6 +549,7 @@ export async function syncToDrive(
         if (mine && there === mine) {
           // The same data: the record takes it up again and nothing is written.
           manifest[key] = { hash: file.hash, size: file.size, syncedAt: now(), versions: entry?.versions ?? [], sealed: !!file.sealed, path: strayAt, ...(content ? { content } : {}) };
+          diskOf.set(strayAt, key);
           if (content) byContent.set(content, key);
           steps[file.id] = "same";
           options.onFile?.(file, "same");
@@ -492,6 +566,7 @@ export async function syncToDrive(
         // With dates hidden, the older copy of a hidden file gets a name that says nothing; its date is inside it.
         const older = hide.dates && isHiddenPath(known) ? `${VERSIONS_DIR}/${known}/${newId()}${SEALED_SUFFIX}` : versionPath(known, entry!.syncedAt);
         await drive.move(known, older);
+        if (diskOf.get(known) === key) diskOf.delete(known);
         versions = [{ savedAt: entry!.syncedAt, hash: entry!.hash, size: entry!.size, path: older }, ...versions];
       }
       if (stray) {
@@ -507,6 +582,7 @@ export async function syncToDrive(
       bytes += file.size;
       manifest[key] = { hash: file.hash, size: file.size, syncedAt: now(), versions, sealed: !!file.sealed, path, ...(content ? { content } : {}) };
       if (content) byContent.set(content, key);
+      diskOf.set(path, key);
       unsaved++;
       if (known || stray || unsaved >= SAVE_EVERY) await save();
     }
@@ -526,7 +602,7 @@ export async function syncToDrive(
     throw error;
   }
   if (unsaved > 0) await save();
-  return { manifest, steps, bytes, missing, trashed, moved, asked, purged, stopped };
+  return { manifest, steps, bytes, missing, trashed, moved, asked, purged, relocated, stopped };
 }
 
 /** Adds older copies found on the drive to the record in place. Returns how many; a drive that can't be listed adds none. */

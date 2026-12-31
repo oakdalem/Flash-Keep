@@ -54,7 +54,7 @@ export type DriveLink = {
   lastSyncAt?: number;
 };
 
-export type Run = { purged?: number; asked?: number; at: number; written: number; updated: number; skipped: number; trashed?: number; failed?: "drive" | "encryption"; missing?: number; drive?: string; driveId?: string; stoppedAt?: string; reason?: string; stopped?: boolean };
+export type Run = { purged?: number; relocated?: number; asked?: number; at: number; written: number; updated: number; skipped: number; trashed?: number; failed?: "drive" | "encryption"; missing?: number; drive?: string; driveId?: string; stoppedAt?: string; reason?: string; stopped?: boolean };
 
 export type State = {
   files: VaultFile[];
@@ -964,6 +964,7 @@ async function backup(): Promise<Run | null> {
   let trashed = 0;
   let asked = 0;
   let purged = 0;
+  let relocated = 0;
   let done = 0;
   let failed: Run["failed"];
   let stoppedAt: string | undefined;
@@ -1009,6 +1010,7 @@ async function backup(): Promise<Run | null> {
       trashed = result.trashed;
       asked = result.asked.length;
       purged = result.purged;
+      relocated = result.relocated;
       stopped = !!result.stopped;
       // A photo the drive already holds under another name takes that name in the app.
       const moved = result.moved;
@@ -1044,6 +1046,7 @@ async function backup(): Promise<Run | null> {
     trashed: trashed || undefined,
     asked: asked || undefined,
     purged: purged || undefined,
+    relocated: relocated || undefined,
     drive: target.name,
     driveId: target.id,
   };
@@ -1072,6 +1075,7 @@ export function runSummary(run: Run): string {
     run.written ? `${run.written} new` : "",
     run.updated ? `${run.updated} changed` : "",
     run.skipped ? `${run.skipped} unchanged and skipped` : "",
+    run.relocated ? `${run.relocated} of those moved or renamed on the phone and not copied again` : "",
     run.missing ? `${run.missing} couldn't be read from this phone` : "",
     run.trashed ? `${run.trashed} moved to the trash` : "",
     run.asked ? `${run.asked} deleted on another phone and left for you to decide` : "",

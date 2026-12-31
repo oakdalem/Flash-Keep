@@ -15,6 +15,9 @@ import { symbolProps } from "@/lib/symbols";
 import { hairline, space, useThemeColors } from "@/lib/theme";
 
 type Item = { path: string; entry: Entry };
+type Row = Item | { folder: string; items: Item[] };
+
+const folderOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 
 // Deleting for good cannot be undone, so it is asked about first.
 function confirm(title: string, message: string, action: string, onYes: () => void) {
@@ -28,7 +31,7 @@ function confirm(title: string, message: string, action: string, onYes: () => vo
   ]);
 }
 
-/** A drive's trash: files deleted on a phone, kept on the drive with their older copies until deleted by hand. */
+/** A drive's trash: files deleted on a phone, kept on the drive with their older copies until deleted for good, listed under their folders. */
 export default function TrashScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const s = useStore();
@@ -41,10 +44,24 @@ export default function TrashScreen() {
     () =>
       Object.entries(drive?.manifest ?? {})
         .filter(([, entry]) => entry.trashedAt)
-        .sort((a, b) => a[1].trashedAt! - b[1].trashedAt!)
+        .sort((a, b) => a[0].localeCompare(b[0]))
         .map(([path, entry]) => ({ path, entry })),
     [drive?.manifest],
   );
+  // Folders that are folded shut. Each folder's files sit under its name; a shut folder hides the folders inside it too.
+  const [shut, setShut] = useState<ReadonlySet<string>>(new Set());
+  const rows = useMemo<Row[]>(() => {
+    const groups = new Map<string, Item[]>();
+    for (const i of items) groups.set(folderOf(i.path), [...(groups.get(folderOf(i.path)) ?? []), i]);
+    const out: Row[] = [];
+    for (const folder of [...groups.keys()].sort((a, b) => a.localeCompare(b))) {
+      if ([...shut].some((o) => folder.startsWith(`${o}/`))) continue;
+      // A folder's row stands for everything beneath it, folders inside it included.
+      if (folder) out.push({ folder, items: items.filter((i) => i.path.startsWith(`${folder}/`)) });
+      if (!shut.has(folder)) out.push(...groups.get(folder)!);
+    }
+    return out;
+  }, [items, shut]);
 
   if (!drive) {
     return (
@@ -78,12 +95,24 @@ export default function TrashScreen() {
     }
   }
 
-  async function back(item: Item) {
-    if (busy) return;
+  async function back(which: Item[], folder?: string) {
+    if (busy || which.length === 0) return;
     setBusy(true);
-    const where = await putBackFromTrash(drive!.id, [item.path]);
+    const where = await putBackFromTrash(drive!.id, which.map((i) => i.path));
     setBusy(false);
     if (where === "canceled") return;
+    const item = which[0];
+    if (folder && (where === "phone" || where === "drive")) {
+      toast.show({
+        message:
+          where === "phone"
+            ? `${plural(which.length, "file")} from ${folder} ${which.length === 1 ? "is" : "are"} out of the trash and back on this phone.`
+            : drive!.kind !== "folder"
+              ? `${plural(which.length, "file")} from ${folder} ${which.length === 1 ? "is" : "are"} back in the drive's list.`
+              : `${plural(which.length, "file")} from ${folder} ${which.length === 1 ? "is" : "are"} out of the trash, but not all could be brought back onto this phone. Save a copy from the drive's list.`,
+      });
+      return;
+    }
     toast.show({
       message:
         where === "wrong"
@@ -124,8 +153,8 @@ export default function TrashScreen() {
   return (
     <FlatList
       className="flex-1 bg-background"
-      data={items}
-      keyExtractor={(i) => i.path}
+      data={rows}
+      keyExtractor={(r) => ("folder" in r ? `folder:${r.folder}` : r.path)}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ ...readable, flexGrow: 1, paddingBottom: insets.bottom + space.group }}
       ListHeaderComponent={
@@ -161,6 +190,42 @@ export default function TrashScreen() {
       }
       ItemSeparatorComponent={() => <View style={{ height: hairline, marginLeft: space.margin, backgroundColor: c.border }} />}
       renderItem={({ item }) => {
+        if ("folder" in item) {
+          const open = !shut.has(item.folder);
+          const mine = item.items.filter((i) => !waiting.has(i.path));
+          return (
+            <View className="flex-row items-center gap-stack bg-secondary pr-margin">
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: open }}
+                accessibilityLabel={`Folder ${item.folder}, ${plural(item.items.length, "file")}`}
+                onPress={() => {
+                  const next = new Set(shut);
+                  if (open) next.add(item.folder);
+                  else next.delete(item.folder);
+                  setShut(next);
+                }}
+                className="min-h-[44px] flex-1 flex-row items-center gap-stack py-inline pl-margin active:opacity-70"
+              >
+                <SymbolView {...symbolProps(open ? "chevron.down" : "chevron.right")} size={16} tintColor={c.mutedForeground} />
+                <SymbolView {...symbolProps("folder")} size={18} tintColor={c.mutedForeground} />
+                <Text numberOfLines={1} ellipsizeMode="middle" className="flex-1 text-foreground" style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{item.folder}</Text>
+                <Text className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18, fontVariant: ["tabular-nums"] }}>{plural(item.items.length, "file")}</Text>
+              </Pressable>
+              {usable ? <Quiet label="Put back" onPress={() => back(item.items, item.folder)} /> : null}
+              {usable && mine.length > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete everything in ${item.folder} for good`}
+                  onPress={() => purge(mine.map((i) => i.path))}
+                  className="min-h-[44px] min-w-[44px] items-center justify-center active:opacity-60"
+                >
+                  <SymbolView {...symbolProps("trash")} size={20} tintColor={c.mutedForeground} />
+                </Pressable>
+              ) : null}
+            </View>
+          );
+        }
         const name = baseName(item.path);
         const due = canPurge(item.entry, now, trashDays);
         const days = Math.ceil((purgeableAt(item.entry, trashDays) - now) / 86400000);
@@ -184,7 +249,7 @@ export default function TrashScreen() {
                   : due ? `Past its ${trashDays} days` : `${plural(days, "day")} left of its ${trashDays}`}
               </Text>
             </Pressable>
-            {usable ? <Quiet label="Put back" onPress={() => back(item)} /> : null}
+            {usable ? <Quiet label="Put back" onPress={() => back([item])} /> : null}
             {usable ? (
               <Pressable
                 accessibilityRole="button"
