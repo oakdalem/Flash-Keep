@@ -29,6 +29,7 @@ Why Flash Keep works the way it does, and the ideas that were turned down. The r
 - **A file another phone deleted waits for a choice** (Keep or Remove here too) on a phone that still has it. Neither automatic answer is safe.
 - **Files another phone added are offered, not pushed** onto this phone.
 - **The drive carries the settings, and a phone asks before following them.** Phones with different settings undo each other's work on a shared drive, and someone setting up a new phone will not remember what the lost one used. The drive is the one thing every phone sees, so it holds them. A phone still asks before adopting a change, because a drive can be altered by anyone who holds it.
+- **A file this phone never held can be sent to the trash from Not on this phone.** A file deleted on one phone before the other ever added it would otherwise be offered there for good, with adding it as the only way to clear it. It is marked the same way as a file deleted in the app, so nothing is written until a backup and every drive that holds it trashes it in turn.
 
 ## Encryption
 
@@ -65,7 +66,6 @@ Why Flash Keep works the way it does, and the ideas that were turned down. The r
 
 - **RAID and network sync:** see Storage.
 - **A trash folder on the drive:** see Trash.
-- **A file this phone never held can be sent to the trash from Not on this phone.** A file deleted on one phone before the other ever added it would otherwise be offered there for good, with adding it as the only way to clear it. It is marked the same way as a file deleted in the app, so nothing is written until a backup and every drive that holds it trashes it in turn.
 - **A password-derived key:** weaker than a random key, and one more thing to forget.
 - **A cipher or container format of the project's own beyond the thin piece layout:** see Encryption.
 - **Automatically resolving another phone's deletions:** see Several phones.
