@@ -271,7 +271,9 @@ export async function addLibrary(ask = true) {
   if (scan.status === "denied" || scan.status === "unavailable") return { status: scan.status, counts: null, gone: 0 };
   // Asking for all photos again brings back the ones taken out earlier.
   const skip = new Set(ask ? [] : (state.skipAssets ?? []));
-  const counts = await addPicked(scan.items.filter((p) => !p.assetId || !skip.has(p.assetId)));
+  const wanted = scan.items.filter((p) => !p.assetId || !skip.has(p.assetId));
+  heldOut += scan.items.length - wanted.length;
+  const counts = await addPicked(wanted);
   set({ library: true, skipAssets: [...skip] });
   // A photo deleted in the Photos app counts as deleted here too: it leaves the list, and each drive moves its copy to the trash at its next backup.
   let gone = 0;
@@ -314,6 +316,8 @@ export function foldersToChoose(s: State): string[] {
 }
 
 let looking: Promise<void> | null = null;
+// Files still on the phone that a look left out because they were removed in the app; counted for the message after a pull.
+let heldOut = 0;
 
 /**
  * Where the phone keeps access to a chosen folder (Android): each added folder is looked at again by itself, on
@@ -336,7 +340,9 @@ export function refreshFolders(): Promise<void> {
           continue;
         }
         const vanished = state.vanished ?? [];
-        await addPicked(rejoining(pick.items, state.deleted ?? {}, vanished));
+        const back = rejoining(pick.items, state.deleted ?? {}, vanished);
+        heldOut += pick.items.length - back.length;
+        await addPicked(back);
         const lost = goneFromPhone(state.files, pick.items, "folder");
         if (lost.length > 0) await deleteFiles(lost.map((f) => f.id), { app: true, library: false });
         const here = new Set(pick.items.map((p) => p.path));
@@ -356,8 +362,9 @@ export function refreshFolders(): Promise<void> {
  * Asked for by pulling the first screen down: the same look at the photo library and the followed folders that
  * opening the app does, waited for. Says how many files joined, how many left and which folders couldn't be read; null while a backup runs.
  */
-export async function recheckPhone(): Promise<{ added: number; changed: number; gone: number; unread: string[] } | null> {
+export async function recheckPhone(): Promise<{ added: number; changed: number; gone: number; held: number; unread: string[] } | null> {
   if (state.sync) return null;
+  heldOut = 0;
   const before = new Map(state.files.map((f) => [filePath(f), f.hash]));
   if (state.library) await addLibrary(false).catch(() => {});
   await refreshFolders();
@@ -370,7 +377,7 @@ export async function recheckPhone(): Promise<{ added: number; changed: number; 
     else if (before.get(path) !== hash) changed++;
   }
   for (const path of before.keys()) if (!after.has(path)) gone++;
-  return { added, changed, gone, unread: foldersToChoose(state) };
+  return { added, changed, gone, held: heldOut, unread: foldersToChoose(state) };
 }
 
 /** On opening the app: photos taken since last time join the backup without being asked for. */
