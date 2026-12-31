@@ -9,7 +9,7 @@ import { useToast } from "@/components/ui/Toast";
 import { previewCopy, restore } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
-import { settleDriveSettings } from "@/lib/ask";
+import { askRebuild, settleDriveSettings } from "@/lib/ask";
 import { driveId, driveOnline, driveOnly, recheckDrive, renameDrive, useStore } from "@/lib/store";
 import { baseName, isSealedPath } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
@@ -76,7 +76,13 @@ export default function DriveScreen() {
   async function check() {
     if (busy) return;
     setBusy(true);
-    const gone = await recheckDrive(drive!.id);
+    let gone = await recheckDrive(drive!.id);
+    let rebuilt = false;
+    // An empty list is made again only when the person says so.
+    if (typeof gone !== "number" && gone.failed === "empty" && (await askRebuild(drive!.name))) {
+      gone = await recheckDrive(drive!.id, true);
+      rebuilt = typeof gone === "number";
+    }
     // Rechecking also settles any setting this drive holds differently, the same way choosing it or backing up does.
     const settled = typeof gone === "number" ? await settleDriveSettings(drive!.id) : "ok";
     setBusy(false);
@@ -86,12 +92,16 @@ export default function DriveScreen() {
           ? "A backup is running. Recheck once it has finished."
           : gone.failed === "unplugged"
             ? `Flash Keep can't see ${drive!.name} right now. Unplug it, plug it back in and recheck.`
-            : gone.failed === "key"
+            : gone.failed === "empty"
+              ? `${drive!.name}'s list of files is empty, so nothing on it was changed. Your backed-up files are still there. Recheck the drive to rebuild the list.`
+              : gone.failed === "key"
               ? `${drive!.name} is plugged in, but this phone's key doesn't open its list of files. That happens when the drive was backed up with a different key, for example by this phone before a key from another phone was entered. On the Drives screen, open Recovery key, choose Enter a key from another phone and enter the key the drive was backed up with, then recheck.`
               : gone.failed === "write"
                 ? `${drive!.name} was read, but its list couldn't be updated on it. Check that the drive isn't full or locked against writing, then recheck.${gone.detail ? ` (${gone.detail})` : ""}`
                 : `${drive!.name} is plugged in, but its list of files couldn't be read. Unplug it, plug it back in and recheck.${gone.detail ? ` (${gone.detail})` : ""}`
-        : gone === 0
+        : rebuilt
+          ? `${drive!.name}'s list of files was rebuilt from the files on the drive.`
+          : gone === 0
           ? "Everything is still on the drive. Nothing needs writing again."
           : `${plural(gone, "file")} missing from the drive. The next backup writes ${gone === 1 ? "it" : "them"} again.`;
     toast.show({ message: settled === "failed" ? `${files} The settings couldn't be saved on the drive.` : files });

@@ -29,6 +29,7 @@ import {
   filePath,
   memoryDrive,
   parseManifest,
+  isHiddenPath,
   pickTarget,
   planFile,
   syncToDrive,
@@ -673,10 +674,10 @@ export async function emptyTrash(id: string, paths: readonly string[], early = f
  * Why a recheck didn't finish: the drive isn't there (or another one is at its address), a backup is running, its list
  * needs a key this phone lacks, it couldn't be read, or it was read but its list couldn't be written back.
  */
-export type RecheckFailure = { failed: "unplugged" | "busy" | "key" | "read" | "write"; detail?: string };
+export type RecheckFailure = { failed: "unplugged" | "busy" | "key" | "empty" | "read" | "write"; detail?: string };
 
 /** Looks at what is really on a drive. Returns how many files are gone from it, or why it could not be looked at. */
-export async function recheckDrive(id: string): Promise<number | RecheckFailure> {
+export async function recheckDrive(id: string, rebuild = false): Promise<number | RecheckFailure> {
   const link = state.drives.find((d) => d.id === id);
   if (state.sync) return { failed: "busy" };
   // The drive at this address has to be this very drive: another one plugged in at it is never read or changed in its name.
@@ -688,7 +689,16 @@ export async function recheckDrive(id: string): Promise<number | RecheckFailure>
   try {
     await breathe(50);
     const drive = device.openDrive(link.uri, null);
-    const record = parseManifest(await drive.readText(MANIFEST_PATH));
+    // An encrypted list that is an empty file is never taken for an empty drive. Only when the person asks for it
+    // (`rebuild`) is the list made again, from the encrypted files the drive holds.
+    let record: Manifest = {};
+    let remake = false;
+    try {
+      record = parseManifest(await drive.readText(MANIFEST_PATH));
+    } catch (error) {
+      if (!rebuild || !(error instanceof device.RecordEmpty)) throw error;
+      remake = true;
+    }
     // One listing of the drive answers for nearly every file. Asking the drive about each file in turn is slow,
     // above all on Android, so only a file the listing does not show is asked about by itself.
     let listed: Listed | undefined;
@@ -697,6 +707,7 @@ export async function recheckDrive(id: string): Promise<number | RecheckFailure>
     } catch {
       listed = undefined;
     }
+    if (remake && !listed) throw new Error("the drive's files could not be listed");
     await breathe();
     const seen = new Set((listed ?? []).map((f) => f.path));
     let asked = 0;
@@ -706,7 +717,11 @@ export async function recheckDrive(id: string): Promise<number | RecheckFailure>
       return drive.exists!(path);
     });
     const found = await withVersions(drive, result.manifest, listed);
-    if (result.gone > 0 || found.adopted > 0) {
+    // A file under a hidden name that would not say what it is means this phone's key is not the drive's: no list is written.
+    if (remake && Object.keys(found.manifest).some(isHiddenPath)) {
+      throw new device.KeyNeeded("this phone's key does not open the drive's files");
+    }
+    if (remake || result.gone > 0 || found.adopted > 0) {
       writing = true;
       await drive.writeText(MANIFEST_PATH, JSON.stringify(found.manifest));
     }
@@ -714,6 +729,7 @@ export async function recheckDrive(id: string): Promise<number | RecheckFailure>
     return result.gone;
   } catch (error) {
     if (error instanceof device.KeyNeeded) return { failed: "key" };
+    if (error instanceof device.RecordEmpty) return { failed: "empty" };
     return { failed: writing ? "write" : "read", detail: String((error as Error)?.message ?? error).slice(0, 160) };
   } finally {
     set({ reading: null });

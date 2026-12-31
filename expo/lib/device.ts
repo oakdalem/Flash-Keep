@@ -121,6 +121,9 @@ export class WrongPlace extends Error {}
 /** Thrown when a drive's list of files is encrypted and this phone's key is missing or is not the one that locked it. */
 export class KeyNeeded extends Error {}
 
+/** Thrown when a drive's encrypted list of files is there but holds nothing: a write that was cut off. The files themselves are untouched. */
+export class RecordEmpty extends Error {}
+
 const trim = (uri: string) => uri.replace(/\/+$/, "");
 
 function docId(uri: string): string {
@@ -929,11 +932,8 @@ export function openDrive(uri: string, key: Key | null): Drive {
           const said = locked.size ?? 0;
           // A list that is empty or came across short is a drive that could not be read, never a wrong key.
           if (got === 0) {
-            throw new Error(
-              said
-                ? `the drive's list did not come across (0 of ${said} bytes read)`
-                : `the drive's list (${SEALED_RECORD}) is an empty file on the drive`,
-            );
+            if (said) throw new Error(`the drive's list did not come across (0 of ${said} bytes read)`);
+            throw new RecordEmpty(`the drive's list of files (${SEALED_RECORD}) is empty. Recheck the drive to rebuild it`);
           }
           if (said && got !== said) throw new Error(`the drive's list did not come across whole (${got} of ${said} bytes)`);
           // Only a first piece that will not open means another key: a cut-short or damaged list says so itself.
@@ -967,7 +967,16 @@ export function openDrive(uri: string, key: Key | null): Drive {
         try {
           const lockedCopy = await seal(temp, k);
           try {
-            await put(lockedCopy, uri, SEALED_RECORD);
+            // Nothing on the drive is touched for a list that did not seal properly.
+            const whole = lockedCopy.size ?? 0;
+            if (whole === 0) throw new Error("the list of files could not be encrypted");
+            // Replacing the list clears the old one first, so a write that fails is tried once more rather than leaving it empty.
+            const landed = async () => {
+              await put(lockedCopy, uri, SEALED_RECORD);
+              const there = at(SEALED_RECORD).size ?? 0;
+              if (there !== whole) throw new Error(`the drive's list was written short (${there} of ${whole} bytes)`);
+            };
+            await landed().catch(() => landed());
           } finally {
             lockedCopy.delete();
           }

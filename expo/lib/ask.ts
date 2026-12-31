@@ -114,6 +114,22 @@ export function askRelink(row: string, blank: boolean): Promise<"new" | "replace
   });
 }
 
+/** Asked when a drive's encrypted list of files is empty: true to make the list again from the files on the drive. */
+export function askRebuild(drive: string): Promise<boolean> {
+  if (Platform.OS === "web") return Promise.resolve(false);
+  return new Promise((resolve) => {
+    Alert.alert(
+      `${drive}'s list of files is empty`,
+      `The list this drive keeps of its files was cut off while it was being saved. Your backed-up files are still on the drive. Flash Keep can make the list again by reading them, which takes a while on a full drive. Files that were in this drive's trash come back as ordinary files.`,
+      [
+        { text: "Rebuild the list", onPress: () => resolve(true) },
+        { text: "Not now", style: "cancel", onPress: () => resolve(false) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    );
+  });
+}
+
 /**
  * Run when a drive is chosen, before every backup and after Recheck the drive (then for that drive, `id`): asks about any
  * setting the drive holds differently, then saves the answer on the drive and on this phone.
