@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
-import { padme, readAbout, sealStream, unsealStream, type Box } from "./seal";
+import { padme, readAbout, sealStream, unsealStream, WrongKey, type Box } from "./seal";
 
 // Stands in for the phone's AES-256-GCM, in the same layout: nonce (12) + data + tag (16).
 export function nodeBox(key: Uint8Array): Box {
@@ -100,6 +100,10 @@ test("a file that was cut short, had a piece dropped, moved or changed, or a pie
   await expect(open(join(sealed, new Uint8Array([0])))).rejects.toThrow();
   // Another key.
   await expect(open(sealed, nodeBox(new Uint8Array(randomBytes(32))))).rejects.toThrow();
+  // Only another key is called a wrong key: a file cut short or damaged later on says so itself.
+  await expect(open(sealed, nodeBox(new Uint8Array(randomBytes(32))))).rejects.toBeInstanceOf(WrongKey);
+  await expect(open(sealed.subarray(0, 10))).rejects.not.toBeInstanceOf(WrongKey);
+  await expect(open(sealed.subarray(0, sealed.length - 5))).rejects.not.toBeInstanceOf(WrongKey);
   // And the untouched file still opens.
   expect(Buffer.from((await open(sealed)).data).equals(Buffer.from(data))).toBe(true);
 });

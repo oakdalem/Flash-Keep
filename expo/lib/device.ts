@@ -12,7 +12,7 @@ import type * as MediaLibraryModule from "expo-media-library/legacy";
 import type * as SecureStoreModule from "expo-secure-store";
 import { Platform } from "react-native";
 
-import { readAbout, sealStream, unsealStream, type About, type Box } from "./seal";
+import { readAbout, sealStream, unsealStream, WrongKey, type About, type Box } from "./seal";
 import { styleOf, type TimeStyle } from "./format";
 import { inGallery, type Drive } from "./sync";
 
@@ -281,8 +281,11 @@ async function seal(source: File, key: Key, about: About = {}, pad = false): Pro
   return out;
 }
 
+// Two reads in the same instant must never share a working file.
+let tempCount = 0;
+
 async function unseal(source: File, key: Key): Promise<File> {
-  const out = new File(Paths.cache, `open-${Date.now()}.tmp`);
+  const out = new File(Paths.cache, `open-${Date.now()}-${++tempCount}.tmp`);
   out.create({ overwrite: true });
   const reader = source.open(FileMode.ReadOnly);
   const writer = out.open(FileMode.WriteOnly);
@@ -868,11 +871,15 @@ export function openDrive(uri: string, key: Key | null): Drive {
       if (locked?.exists) {
         const k = key ?? (await encryptionKey(false));
         if (!k) throw new KeyNeeded("this drive's list is encrypted and this phone has no key for it");
-        const local = new File(Paths.cache, `record-${Date.now()}.tmp`);
+        const local = new File(Paths.cache, `record-${Date.now()}-${++tempCount}.tmp`);
         await locked.copy(local, { overwrite: true });
         try {
-          const opened = await unseal(local, k).catch(() => {
-            throw new KeyNeeded("this phone's key does not open this drive's list");
+          // A list that came across short is a drive that could not be read, never a wrong key.
+          if (locked.size && local.size !== locked.size) throw new Error("the drive's list did not come across whole");
+          // Only a first piece that will not open means another key: a cut-short or damaged list says so itself.
+          const opened = await unseal(local, k).catch((error) => {
+            if (error instanceof WrongKey) throw new KeyNeeded("this phone's key does not open this drive's list");
+            throw new Error(`the drive's encrypted list could not be opened: ${String((error as Error)?.message ?? error)}`);
           });
           try {
             return await opened.text();

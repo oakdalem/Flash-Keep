@@ -87,7 +87,7 @@ export default function DriveScreen() {
           : gone.failed === "unplugged"
             ? `Flash Keep can't see ${drive!.name} right now. Unplug it, plug it back in and recheck.`
             : gone.failed === "key"
-              ? `${drive!.name} is plugged in, but its list of files is locked with another phone's key. On the Drives screen, open Recovery key, choose Enter a key from another phone, then recheck.`
+              ? `${drive!.name} is plugged in, but this phone's key doesn't open its list of files. That happens when the drive was backed up with a different key, for example by this phone before a key from another phone was entered. On the Drives screen, open Recovery key, choose Enter a key from another phone and enter the key the drive was backed up with, then recheck.`
               : gone.failed === "write"
                 ? `${drive!.name} was read, but its list couldn't be updated on it. Check that the drive isn't full or locked against writing, then recheck.${gone.detail ? ` (${gone.detail})` : ""}`
                 : `${drive!.name} is plugged in, but its list of files couldn't be read. Unplug it, plug it back in and recheck.${gone.detail ? ` (${gone.detail})` : ""}`

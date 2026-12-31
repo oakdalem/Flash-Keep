@@ -175,15 +175,28 @@ async function start(source: Source): Promise<{ version: 1 } | { version: 2; id:
   return { version: 2, id };
 }
 
+/** Thrown when the very first piece of a file does not open: the key is not the one the file was locked with. */
+export class WrongKey extends Error {}
+
+const firstOpen = async (box: Box, body: Uint8Array, extra: Uint8Array | null) => {
+  try {
+    return await box.open(body, extra);
+  } catch {
+    throw new WrongKey("the key does not open this file");
+  }
+};
+
 /** Decrypts a BKP1 or BKP2 file. Returns what the file says about itself (nothing for BKP1). Throws when anything is missing, moved or changed. */
 export async function unsealStream(source: Source, sink: Sink, box: Box): Promise<About | null> {
   const opened = await start(source);
   if (opened.version === 1) {
+    let first = true;
     for (;;) {
       const piece = await readPiece(source);
       if (!piece) return null;
       if (piece.last) throw new Error("the encrypted file is damaged");
-      await sink.writeBytes(await box.open(piece.body, null));
+      await sink.writeBytes(first ? await firstOpen(box, piece.body, null) : await box.open(piece.body, null));
+      first = false;
     }
   }
   let about: About = {};
@@ -192,7 +205,8 @@ export async function unsealStream(source: Source, sink: Sink, box: Box): Promis
   for (let index = 0; ; index++) {
     const piece = await readPiece(source);
     if (!piece) throw new Error("the encrypted file is cut short");
-    const plain = await box.open(piece.body, aad(opened.id, index, piece.last));
+    const extra = aad(opened.id, index, piece.last);
+    const plain = index === 0 ? await firstOpen(box, piece.body, extra) : await box.open(piece.body, extra);
     if (piece.last) {
       if (index === 0 || plain.length !== 8 || fromU64(plain) !== total) throw new Error("the encrypted file is damaged");
       if ((await source.readBytes(1)).length > 0) throw new Error("the encrypted file is damaged");
