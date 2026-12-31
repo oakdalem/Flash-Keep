@@ -18,7 +18,7 @@ import { plural, when } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
 import { askRelink, askSameId, askWhere, deletedMessage, settleDriveSettings } from "@/lib/ask";
-import { addFolder, foldersToChoose, addLibrary, addPicked, behind, chooseDrive, driveOnline, refreshLibrary, refreshFolders, recheckPhone, deleteFiles, photosAmong, runSummary, runSync, stopSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, driveOnly, deletedElsewhere, useStore } from "@/lib/store";
+import { addFolder, foldersToChoose, addLibrary, addPicked, behind, chooseDrive, driveOnline, refreshLibrary, recheckPhone, deleteFiles, photosAmong, runSummary, runSync, stopSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, driveOnly, deletedElsewhere, useStore } from "@/lib/store";
 import { backupQueue, filePath, formatBytes, isPlain, type Step, type VaultFile } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { useDriveWatch } from "@/lib/drive-watch";
@@ -110,7 +110,6 @@ export default function VaultScreen() {
   const toast = useToast();
 
   useEffect(refreshLibrary, []);
-  useEffect(() => void refreshFolders(), []);
 
   const online = s.drives.filter(driveOnline);
   const target = targetDrive(s);
@@ -298,7 +297,7 @@ export default function VaultScreen() {
     }
   }
 
-  // Pulling the list down looks at the phone again: photos taken since, and on Android the added folders.
+  // Pulling the list down looks at the photo library again: photos taken or deleted since.
   async function pulled() {
     if (checking) return;
     setChecking(true);
@@ -306,19 +305,16 @@ export default function VaultScreen() {
       const found = await recheckPhone();
       if (!found) return;
       const parts = [found.added > 0 ? `${plural(found.added, "file")} added` : "", found.changed > 0 ? `${plural(found.changed, "file")} changed` : "", found.gone > 0 ? `${plural(found.gone, "file")} no longer on this phone` : ""].filter(Boolean);
-      const unread = found.unread.length > 0 ? `Couldn't read ${found.unread.length === 1 ? "the folder" : "these folders"}: ${found.unread.join(", ")}. ${found.unread.length === 1 ? "Its" : "Their"} files are left as they are. Add ${found.unread.length === 1 ? "it" : "them"} again with the + button.` : "";
       // Removed in the app but still on the phone: a pull leaves them out, and says so instead of looking like it missed them.
-      const held = found.held > 0 ? `${plural(found.held, "file")} you removed in the app ${found.held === 1 ? "is" : "are"} still on this phone and ${found.held === 1 ? "stays" : "stay"} out. Add ${found.held === 1 ? "it" : "them"} again with the + button` : "";
-      // What was looked at, so "nothing new" never covers photos or folders that weren't checked.
-      const looked = [found.photos === "looked" ? "your photos" : "", found.folders > 0 ? (found.folders === 1 ? "1 added folder" : `${found.folders} added folders`) : ""].filter(Boolean).join(" and ");
-      const nothing = looked ? `Nothing new, changed or deleted in ${looked}` : unread ? "" : "Nothing is followed yet. Add All photos or a folder with the + button once, and pulling down looks at them again";
+      const held = found.held > 0 ? `${plural(found.held, "photo")} you removed in the app ${found.held === 1 ? "is" : "are"} still on this phone and ${found.held === 1 ? "stays" : "stay"} out. Add ${found.held === 1 ? "it" : "them"} again with the + button` : "";
+      // What was looked at is said, so "nothing new" never covers photos that weren't checked.
+      const nothing = found.photos === "looked" ? "Nothing new, changed or deleted in your photos" : "";
       const photos =
         found.photos === "denied" ? "Photos weren't looked at: photo access is off in Settings"
         : found.photos === "failed" ? "Your photos couldn't be read. Try again"
-        : found.photos === "off" && looked ? "Photos aren't followed: add All photos with the + button once"
+        : found.photos === "off" ? "Pulling down looks at your photos once All photos is added with the + button. A folder is added again with the + button to pick up what changed in it"
         : "";
-      const broke = found.foldersFailed ? "Looking at your added folders stopped partway. Pull down again" : "";
-      toast.show({ message: [parts.join(", ") || nothing, photos, broke, held, unread].filter(Boolean).join(". ").replace(/\.\.$/, ".") });
+      toast.show({ message: [parts.join(", ") || nothing, photos, held].filter(Boolean).join(". ").replace(/\.\.$/, ".") });
     } finally {
       setChecking(false);
     }
@@ -503,8 +499,8 @@ export default function VaultScreen() {
                 <Text className="flex-1 text-foreground" style={{ fontSize: 15, lineHeight: 20 }}>
                   {folderAccessKept
                     ? reopen.length === 1
-                      ? `The folder “${reopen[0]}” can't be read, so its files are left as they are and a backup skips them. If it is on a memory card, put the card back and pull down; if it was moved or deleted, choose it again.`
-                      : `${reopen.length} folders can't be read, so their files are left as they are and a backup skips them: ${reopen.join(", ")}. If they are on a memory card, put the card back and pull down; if they were moved or deleted, choose them again.`
+                      ? `The folder “${reopen[0]}” can't be read, so a backup skips its files. If it is on a memory card, put the card back; if it was moved or deleted, choose it again.`
+                      : `${reopen.length} folders can't be read, so a backup skips their files: ${reopen.join(", ")}. If they are on a memory card, put the card back; if they were moved or deleted, choose them again.`
                     : reopen.length === 1
                       ? `Choose the folder “${reopen[0]}” again so its files can be backed up`
                       : `Choose ${reopen.length} folders again so their files can be backed up: ${reopen.join(", ")}`}

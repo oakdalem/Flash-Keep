@@ -544,19 +544,6 @@ export async function pickFolder(found?: (count: number) => void): Promise<Folde
   return listFolder(root, nameOf(root) || "Folder", found);
 }
 
-/**
- * A fresh look at a folder added earlier, without asking for it again. Only where the phone keeps access to a chosen
- * folder (Android); null when it can't be read right now, which says nothing about its files.
- */
-export async function rereadFolder(name: string, uri: string): Promise<FolderPick | null> {
-  if (!SAF || !folderReachable(uri)) return null;
-  try {
-    return await listFolder(new Directory(uri), name);
-  } catch {
-    return null;
-  }
-}
-
 async function listFolder(root: Directory, top: string, found?: (count: number) => void): Promise<FolderPick> {
   const items: Picked[] = [];
   const walk = async (dir: Directory, prefix: string) => {

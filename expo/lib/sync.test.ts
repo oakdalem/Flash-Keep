@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { addedFolders, foldersUnread, backupQueue, keepOf, aboutsFor, canPurge, deletedElsewhere, onDriveOnly, goneFromPhone, rejoining, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
+import { foldersUnread, backupQueue, keepOf, aboutsFor, canPurge, deletedElsewhere, onDriveOnly, goneFromPhone, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
 
 const file = (name: string, hash: string): VaultFile => ({
   id: name, name, kind: "file", size: 100, hash, uri: `local:${hash}`, addedAt: 0, updatedAt: 0,
@@ -663,14 +663,6 @@ test("a backup that is stopped finishes the file in hand, leaves the rest, and t
   expect(second.steps).toEqual({ "a.pdf": "same", "b.jpg": "new", "c.mov": "new" });
 });
 
-test("a folder looked at by itself keeps out files deleted in the app, and takes back files the folder lost and has again", () => {
-  const found = [{ path: "Docs/a.txt" }, { path: "Docs/b.txt" }, { path: "Docs/c.txt" }];
-  // b was deleted in the app; c left because the folder lost it, and is there again.
-  const deleted = { "Docs/b.txt": 1, "Docs/c.txt": 2 };
-  expect(rejoining(found, deleted, ["Docs/c.txt"]).map((f) => f.path)).toEqual(["Docs/a.txt", "Docs/c.txt"]);
-  expect(rejoining(found, {}, []).length).toBe(3);
-});
-
 test("a file another phone backed up can be sent to the trash instead of added here, and the rest stay on offer", async () => {
   const drive = memoryDrive();
   // Another phone backed up three files this phone has never held.
@@ -745,30 +737,15 @@ test("a new file in the folder a moved file left is written beside the moved fil
   expect(run.manifest["Docs/a.pdf"].versions).toEqual([]);
 });
 
-test("an added folder can be stopped: it stays listed with its files, and only it is no longer followed", () => {
-  const files = [
-    { name: "a.txt", path: "Docs/a.txt" },
-    { name: "b.txt", path: "Docs/sub/b.txt" },
-    { name: "c.txt", path: "Work/c.txt" },
-    { name: "p.jpg", path: "Photos/p.jpg", assetId: "1" },
-  ];
-  const sources = { Docs: "u1", Work: "u2", Empty: "u3", Photos: "u4" };
-  expect(addedFolders(sources, files, ["Work"])).toEqual([
-    { name: "Docs", files: 2, following: true },
-    { name: "Work", files: 1, following: false },
-  ]);
-});
-
-test("a folder a look couldn't read is named even when its files were listed before folders were read in place", () => {
+test("a folder is asked for again only when its files are read in place and it can't be reached", () => {
   const sources = { Work: "content://work", Trips: "content://trips", Old: "content://old" };
   const files = [
     { name: "a.pdf", path: "Work/a.pdf" },
     { name: "b.jpg", path: "Trips/b.jpg", ref: "content://trips/b.jpg" },
     { name: "c.txt", path: "Old/c.txt", ref: "content://old/c.txt" },
   ];
-  const reachable = (uri: string) => uri !== "content://old";
-  // Work's file has no link of its own; the failed look alone names it.
-  expect(foldersUnread(sources, files, ["Work"], reachable)).toEqual(["Work", "Old"]);
-  expect(foldersUnread(sources, files, [], reachable)).toEqual(["Old"]);
-  expect(foldersUnread(sources, files, [], () => true)).toEqual([]);
+  expect(foldersUnread(sources, files, (uri) => uri !== "content://old")).toEqual(["Old"]);
+  // Work's file is held by the app itself, so its folder is never asked for.
+  expect(foldersUnread(sources, files, () => false)).toEqual(["Trips", "Old"]);
+  expect(foldersUnread(sources, files, () => true)).toEqual([]);
 });

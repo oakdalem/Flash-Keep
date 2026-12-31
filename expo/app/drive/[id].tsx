@@ -78,11 +78,19 @@ export default function DriveScreen() {
     setBusy(true);
     const gone = await recheckDrive(drive!.id);
     // Rechecking also settles any setting this drive holds differently, the same way choosing it or backing up does.
-    const settled = gone === null ? "ok" : await settleDriveSettings(drive!.id);
+    const settled = typeof gone === "number" ? await settleDriveSettings(drive!.id) : "ok";
     setBusy(false);
     const files =
-      gone === null
-        ? "The drive couldn't be read. Check that it is plugged in."
+      typeof gone !== "number"
+        ? gone.failed === "busy"
+          ? "A backup is running. Recheck once it has finished."
+          : gone.failed === "unplugged"
+            ? `Flash Keep can't see ${drive!.name} right now. Unplug it, plug it back in and recheck.`
+            : gone.failed === "key"
+              ? `${drive!.name} is plugged in, but its list of files is locked with another phone's key. On the Drives screen, open Recovery key, choose Enter a key from another phone, then recheck.`
+              : gone.failed === "write"
+                ? `${drive!.name} was read, but its list couldn't be updated on it. Check that the drive isn't full or locked against writing, then recheck.${gone.detail ? ` (${gone.detail})` : ""}`
+                : `${drive!.name} is plugged in, but its list of files couldn't be read. Unplug it, plug it back in and recheck.${gone.detail ? ` (${gone.detail})` : ""}`
         : gone === 0
           ? "Everything is still on the drive. Nothing needs writing again."
           : `${plural(gone, "file")} missing from the drive. The next backup writes ${gone === 1 ? "it" : "them"} again.`;

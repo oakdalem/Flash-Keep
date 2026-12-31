@@ -14,7 +14,7 @@ import {
   TRASH_CHOICES,
   TRASH_DAYS,
   type Hide,
-  goneFromPhone, rejoining, addedFolders, foldersUnread, dueForTrash, besidePath,
+  goneFromPhone, foldersUnread, dueForTrash, besidePath,
   purgeTrash,
   putBack,
   homeFor,
@@ -89,12 +89,6 @@ export type State = {
   reading?: string | null;
   /** Folders files were added from, by name, with where each is: the files stay there and are read in place. */
   sources?: Record<string, string>;
-  /** Paths that left the list because their file had gone from its folder, not because someone deleted them here. */
-  vanished?: string[];
-  /** Added folders the person told the app to stop following: their files stay listed and backed up as they are, and the folder is not looked at again. */
-  paused?: string[];
-  /** Followed folders that couldn't be read, or read as empty, at the last look; never saved. */
-  unread?: string[];
 };
 
 const KEY = "flashkeep/v1";
@@ -118,17 +112,21 @@ function set(patch: Partial<State>) {
   state = { ...state, ...patch };
   listeners.forEach((l) => l());
   // Progress ticks are not worth saving, and a big library is not written out on every one of them.
-  if (!hydrated || Object.keys(patch).every((k) => k === "sync" || k === "reading" || k === "unread")) return;
+  if (!hydrated || Object.keys(patch).every((k) => k === "sync" || k === "reading")) return;
   clearTimeout(saving);
   saving = setTimeout(() => {
-    const { sync: _sync, lastRun: _lastRun, reading: _reading, unread: _unread, ...saved } = state;
+    const { sync: _sync, lastRun: _lastRun, reading: _reading, ...saved } = state;
     AsyncStorage.setItem(KEY, JSON.stringify(saved)).catch(() => {});
   }, 300);
 }
 
 AsyncStorage.getItem(KEY)
   .then((raw) => {
-    if (raw) state = { ...state, ...JSON.parse(raw), sync: null, lastRun: null, reading: null };
+    if (raw) {
+      // Left by a version that looked at added folders by itself; no longer read.
+      const { vanished: _vanished, paused: _paused, ...saved } = JSON.parse(raw);
+      state = { ...state, ...saved, sync: null, lastRun: null, reading: null };
+    }
     setToastHold(state.toastSeconds);
     device.setRecordSealed(state.encrypt && hidesAny(state.hide));
     // Drives added before nicknames existed: a long id as a name becomes "Drive 1", and the id is kept as the folder's name.
@@ -143,12 +141,9 @@ AsyncStorage.getItem(KEY)
   .finally(() => {
     hydrated = true;
     listeners.forEach((l) => l());
-    // Only now is it known what the phone follows: the look at the photo library and the added folders on opening
-    // the app starts here, not when the first screen appears, which comes before the saved list is read.
-    setTimeout(() => {
-      refreshLibrary();
-      void refreshFolders();
-    }, 0);
+    // Only now is it known whether the photo library is followed: the look at it on opening the app starts here,
+    // not when the first screen appears, which comes before the saved list is read.
+    setTimeout(refreshLibrary, 0);
   });
 
 /** The state right now, for code that is not a screen. */
@@ -313,8 +308,7 @@ export async function addFolder(pick: device.FolderPick) {
   const counts = await addPicked(picked);
   if (pick.source) {
     const name = pick.source.name;
-    // Choosing a folder again follows it again.
-    set({ sources: { ...(state.sources ?? {}), [name]: pick.source.uri }, paused: (state.paused ?? []).filter((n) => n !== name), unread: (state.unread ?? []).filter((n) => n !== name) });
+    set({ sources: { ...(state.sources ?? {}), [name]: pick.source.uri } });
   }
   const lost = goneFromPhone(state.files, picked, "folder");
   const removed = lost.length > 0 ? await deleteFiles(lost.map((f) => f.id), { app: true, library: false }) : null;
@@ -326,72 +320,15 @@ export async function addFolder(pick: device.FolderPick) {
  * and an iPhone forgets a chosen folder when the app closes.
  */
 export function foldersToChoose(s: State): string[] {
-  return foldersUnread(s.sources ?? {}, s.files, s.unread ?? [], device.folderReachable);
-}
-
-/** What one look at the added folders did: how many it read, how many files it left out because they were removed in the app, and whether it broke off. */
-type FolderLook = { read: number; held: number; failed: boolean };
-let looking: Promise<FolderLook> | null = null;
-
-/** Stops or starts following an added folder. Stopping changes nothing in the list or on the drives. */
-export function setFollowing(name: string, on: boolean) {
-  const rest = (state.paused ?? []).filter((n) => n !== name);
-  set({ paused: on ? rest : [...rest, name], unread: on ? state.unread : (state.unread ?? []).filter((n) => n !== name) });
+  return foldersUnread(s.sources ?? {}, s.files, device.folderReachable);
 }
 
 /**
- * Where the phone keeps access to a chosen folder (Android): each added folder is looked at again by itself, on
- * opening the app and before a backup. New and changed files join, and files gone from the folder leave the list,
- * so the drives move their copies to the trash. A folder that can't be read, or reads as empty, changes nothing.
+ * Asked for by pulling the first screen down: the look at the photo library that opening the app does, waited for.
+ * Says how many files joined, changed and left, and whether the photos were looked at; null while a backup runs.
+ * Folders are not looked at by themselves on either phone: a folder is added again to pick up what changed in it.
  */
-export function refreshFolders(): Promise<FolderLook> {
-  if (!device.folderAccessKept || state.sync) return Promise.resolve({ read: 0, held: 0, failed: false });
-  looking ??= (async () => {
-    // Counted by each look for itself: a pull that arrives while the look on opening the app is still going must not share its numbers.
-    const look: FolderLook = { read: 0, held: 0, failed: false };
-    try {
-      const unread: string[] = [];
-      const following = new Map(addedFolders(state.sources ?? {}, state.files, state.paused ?? []).map((f) => [f.name, f.following]));
-      for (const [name, uri] of Object.entries(state.sources ?? {})) {
-        // A folder with nothing left in the app is no longer followed, and neither is one the person stopped.
-        if (!following.get(name)) continue;
-        const pick = await device.rereadFolder(name, uri);
-        if (state.sync) return look;
-        // Left alone, and named on the first screen: a folder that can't be read is not taken as a folder emptied by hand.
-        if (!pick || pick.items.length === 0) {
-          unread.push(name);
-          continue;
-        }
-        const vanished = state.vanished ?? [];
-        look.read++;
-        const back = rejoining(pick.items, state.deleted ?? {}, vanished);
-        look.held += pick.items.length - back.length;
-        await addPicked(back);
-        const lost = goneFromPhone(state.files, pick.items, "folder");
-        if (lost.length > 0) await deleteFiles(lost.map((f) => f.id), { app: true, library: false });
-        const here = new Set(pick.items.map((p) => p.path));
-        const next = [...vanished.filter((p) => !here.has(p)), ...lost.map(filePath)];
-        if (next.length > 0 || vanished.length > 0) set({ vanished: next });
-      }
-      if (unread.join("\n") !== (state.unread ?? []).join("\n")) set({ unread });
-    } catch {
-      look.failed = true;
-    } finally {
-      looking = null;
-    }
-    return look;
-  })();
-  return looking;
-}
-
-/**
- * Asked for by pulling the first screen down: the same look at the photo library and the followed folders that
- * opening the app does, waited for. Says how many files joined, how many left and which folders couldn't be read; null while a backup runs.
- */
-export async function recheckPhone(): Promise<{ added: number; changed: number; gone: number; held: number; unread: string[]; photos: "looked" | "off" | "denied" | "failed"; folders: number; foldersFailed: boolean } | null> {
-  if (state.sync) return null;
-  // A look already under way (the one on opening the app) is let finish first; the pull then gets a whole look of its own.
-  if (looking) await looking;
+export async function recheckPhone(): Promise<{ added: number; changed: number; gone: number; held: number; photos: "looked" | "off" | "denied" | "failed" } | null> {
   if (state.sync) return null;
   let held = 0;
   // What was really looked at is reported, so "nothing new" never stands for a look that didn't happen.
@@ -401,13 +338,11 @@ export async function recheckPhone(): Promise<{ added: number; changed: number; 
     try {
       const result = await addLibrary(false);
       photos = result.counts ? "looked" : "denied";
-      held += result.held;
+      held = result.held;
     } catch {
       photos = "failed";
     }
   }
-  const look = await refreshFolders();
-  held += look.held;
   const after = new Map(state.files.map((f) => [filePath(f), f.hash]));
   let added = 0;
   let changed = 0;
@@ -417,7 +352,7 @@ export async function recheckPhone(): Promise<{ added: number; changed: number; 
     else if (before.get(path) !== hash) changed++;
   }
   for (const path of before.keys()) if (!after.has(path)) gone++;
-  return { added, changed, gone, held, unread: foldersToChoose(state), photos, folders: look.read, foldersFailed: look.failed };
+  return { added, changed, gone, held, photos };
 }
 
 /** On opening the app: photos taken since last time join the backup without being asked for. */
@@ -453,8 +388,6 @@ export async function deleteFiles(ids: readonly string[], where: Where = { app: 
     kept: where.app ? keptBefore.filter((p) => !removed.some((f) => filePath(f) === p)) : keptBefore,
     files: before.filter((f) => !drop.has(f.id)),
     deleted,
-    // Deleted here by hand: a look at its folder must not bring it back.
-    vanished: where.app && state.vanished ? state.vanished.filter((p) => !removed.some((f) => filePath(f) === p)) : state.vanished,
     // A photo kept in the library must not come straight back into the app.
     skipAssets: fromLibrary ? skipBefore : [...new Set([...skipBefore, ...assets])],
   });
@@ -736,12 +669,20 @@ export async function emptyTrash(id: string, paths: readonly string[], early = f
   }
 }
 
-/** Looks at what is really on a drive. Returns how many files are gone from it, or null when it could not be read. */
-export async function recheckDrive(id: string): Promise<number | null> {
+/**
+ * Why a recheck didn't finish: the drive isn't there (or another one is at its address), a backup is running, its list
+ * needs a key this phone lacks, it couldn't be read, or it was read but its list couldn't be written back.
+ */
+export type RecheckFailure = { failed: "unplugged" | "busy" | "key" | "read" | "write"; detail?: string };
+
+/** Looks at what is really on a drive. Returns how many files are gone from it, or why it could not be looked at. */
+export async function recheckDrive(id: string): Promise<number | RecheckFailure> {
   const link = state.drives.find((d) => d.id === id);
+  if (state.sync) return { failed: "busy" };
   // The drive at this address has to be this very drive: another one plugged in at it is never read or changed in its name.
-  if (!link || state.sync || !driveOnline(link)) return null;
+  if (!link || !driveOnline(link)) return { failed: "unplugged" };
   if (link.kind !== "folder") return 0;
+  let writing = false;
   // Reading a full drive takes a moment: the drive's page says so meanwhile.
   set({ reading: link.name });
   try {
@@ -765,11 +706,15 @@ export async function recheckDrive(id: string): Promise<number | null> {
       return drive.exists!(path);
     });
     const found = await withVersions(drive, result.manifest, listed);
-    if (result.gone > 0 || found.adopted > 0) await drive.writeText(MANIFEST_PATH, JSON.stringify(found.manifest));
+    if (result.gone > 0 || found.adopted > 0) {
+      writing = true;
+      await drive.writeText(MANIFEST_PATH, JSON.stringify(found.manifest));
+    }
     set({ drives: state.drives.map((d) => (d.id === id ? { ...d, manifest: found.manifest } : d)) });
     return result.gone;
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof device.KeyNeeded) return { failed: "key" };
+    return { failed: writing ? "write" : "read", detail: String((error as Error)?.message ?? error).slice(0, 160) };
   } finally {
     set({ reading: null });
   }
@@ -997,13 +942,9 @@ async function backup(): Promise<Run | null> {
   if (state.sync || starting) return null;
   if (!targetDrive(state)) return null;
   // Photos deleted on the phone since the app was opened are noticed first, so this backup moves them to the trash.
-  // So are files deleted from an added folder, and files new in it, where the phone still has the folder.
   starting = true;
   try {
     if (state.library) await addLibrary(false);
-  } catch {}
-  try {
-    await refreshFolders();
   } catch {
   } finally {
     starting = false;
