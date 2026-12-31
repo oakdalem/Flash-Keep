@@ -643,7 +643,15 @@ async function erase(drive: Drive, manifest: Manifest, path: string): Promise<vo
  * by the date the drive itself holds, is refused and left alone unless the person asked to delete it early. A file that
  * is not in the trash is refused either way.
  */
-export async function purgeTrash(drive: Drive, paths: readonly string[], now = Date.now(), days = TRASH_DAYS, early = false): Promise<{ manifest: Manifest; removed: number; refused: number }> {
+export async function purgeTrash(
+  drive: Drive,
+  paths: readonly string[],
+  now = Date.now(),
+  days = TRASH_DAYS,
+  early = false,
+  // Called after each file is erased, so the screen can say how far it is.
+  step?: (removed: number) => void | Promise<void>,
+): Promise<{ manifest: Manifest; removed: number; refused: number }> {
   const manifest = parseManifest(await drive.readText(MANIFEST_PATH));
   let removed = 0;
   let refused = 0;
@@ -659,6 +667,7 @@ export async function purgeTrash(drive: Drive, paths: readonly string[], now = D
       }
       await erase(drive, manifest, path);
       removed++;
+      await step?.(removed);
     }
   } finally {
     if (removed > 0) await drive.writeText(MANIFEST_PATH, JSON.stringify(manifest));

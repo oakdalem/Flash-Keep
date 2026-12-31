@@ -356,17 +356,21 @@ export function refreshFolders(): Promise<void> {
  * Asked for by pulling the first screen down: the same look at the photo library and the followed folders that
  * opening the app does, waited for. Says how many files joined, how many left and which folders couldn't be read; null while a backup runs.
  */
-export async function recheckPhone(): Promise<{ added: number; gone: number; unread: string[] } | null> {
+export async function recheckPhone(): Promise<{ added: number; changed: number; gone: number; unread: string[] } | null> {
   if (state.sync) return null;
-  const before = new Set(state.files.map(filePath));
+  const before = new Map(state.files.map((f) => [filePath(f), f.hash]));
   if (state.library) await addLibrary(false).catch(() => {});
   await refreshFolders();
-  const after = new Set(state.files.map(filePath));
+  const after = new Map(state.files.map((f) => [filePath(f), f.hash]));
   let added = 0;
+  let changed = 0;
   let gone = 0;
-  for (const path of after) if (!before.has(path)) added++;
-  for (const path of before) if (!after.has(path)) gone++;
-  return { added, gone, unread: foldersToChoose(state) };
+  for (const [path, hash] of after) {
+    if (!before.has(path)) added++;
+    else if (before.get(path) !== hash) changed++;
+  }
+  for (const path of before.keys()) if (!after.has(path)) gone++;
+  return { added, changed, gone, unread: foldersToChoose(state) };
 }
 
 /** On opening the app: photos taken since last time join the backup without being asked for. */
@@ -667,12 +671,17 @@ export async function putBackFromTrash(id: string, paths: readonly string[]): Pr
  * Deletes files in a drive's trash for good. The trash days are counted from the date on the drive; `early` deletes
  * before they are up, which the Trash screen asks about first. Null when the drive could not be read.
  */
-export async function emptyTrash(id: string, paths: readonly string[], early = false): Promise<{ removed: number; refused: number } | null> {
+export async function emptyTrash(id: string, paths: readonly string[], early = false, step?: (removed: number) => void): Promise<{ removed: number; refused: number } | null> {
   const link = state.drives.find((d) => d.id === id);
   // The drive at this address has to be this very drive: another one plugged in at it is never read or changed in its name.
   if (!link || state.sync || !driveOnline(link)) return null;
   try {
-    const result = await purgeTrash(opened(link), paths, Date.now(), trashDaysOf(state), early);
+    // The screen gets a turn before the drive is touched and after each file, so its spinner shows and counts.
+    await breathe(50);
+    const result = await purgeTrash(opened(link), paths, Date.now(), trashDaysOf(state), early, async (removed) => {
+      step?.(removed);
+      await breathe();
+    });
     set({ drives: state.drives.map((d) => (d.id === id ? { ...d, manifest: result.manifest } : d)) });
     return { removed: result.removed, refused: result.refused };
   } catch {

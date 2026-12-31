@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useMemo, useState } from "react";
-import { Alert, FlatList, Platform, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Quiet } from "@/components/Quiet";
@@ -38,7 +38,8 @@ export default function TrashScreen() {
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
+  // What the drive is being asked to do right now, shown beside a spinner.
+  const [busy, setBusy] = useState<string | null>(null);
   const drive = s.drives.find((d) => d.id === id);
   const items = useMemo<Item[]>(
     () =>
@@ -82,7 +83,7 @@ export default function TrashScreen() {
 
   async function open(item: Item) {
     if (busy) return;
-    setBusy(true);
+    setBusy("Getting it from the drive");
     toast.show({ message: "Getting it from the drive…" });
     try {
       const copy = newestCopy(item.path, item.entry);
@@ -92,15 +93,15 @@ export default function TrashScreen() {
     } catch {
       toast.show({ message: "That copy couldn't be opened. Check the drive and the recovery key." });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
   async function back(which: Item[], folder?: string) {
     if (busy || which.length === 0) return;
-    setBusy(true);
+    setBusy(`Putting ${plural(which.length, "file")} back`);
     const where = await putBackFromTrash(drive!.id, which.map((i) => i.path));
-    setBusy(false);
+    setBusy(null);
     if (where === "canceled") return;
     const item = which[0];
     if (folder && (where === "phone" || where === "drive")) {
@@ -139,9 +140,12 @@ export default function TrashScreen() {
       } This can't be undone.`,
       "Delete for good",
       async () => {
-        setBusy(true);
-        const result = await emptyTrash(drive!.id, paths, early > 0);
-        setBusy(false);
+        const doing = `Deleting ${plural(paths.length, "file")} for good`;
+        setBusy(doing);
+        const result = await emptyTrash(drive!.id, paths, early > 0, (removed) => {
+          if (!one) setBusy(`${doing}: ${removed} done`);
+        });
+        setBusy(null);
         toast.show({
           message: !result
             ? "The drive couldn't be read. Check that it is plugged in."
@@ -174,7 +178,12 @@ export default function TrashScreen() {
                   usable ? "" : " Plug the drive in to put files back or delete them."
                 }`}
           </Text>
-          {usable && (ready.length > 0 || all.length > 0) ? (
+          {busy ? (
+            <View accessibilityRole="progressbar" accessibilityLabel={busy} className="mt-stack min-h-[44px] flex-row items-center gap-stack rounded-card bg-card p-inset" style={{ borderWidth: hairline, borderColor: c.border }}>
+              <ActivityIndicator color={c.primary} />
+              <Text className="flex-1 text-foreground" style={{ fontSize: 15, lineHeight: 20, fontVariant: ["tabular-nums"] }}>{busy}. Keep the drive plugged in.</Text>
+            </View>
+          ) : usable && (ready.length > 0 || all.length > 0) ? (
             <View className="flex-row flex-wrap gap-stack pt-stack">
               {ready.length > 0 && ready.length < items.length ? (
                 <Quiet destructive label={`Delete ${plural(ready.length, "file")} past ${trashDays} days`} onPress={() => purge(ready.map((i) => i.path))} />

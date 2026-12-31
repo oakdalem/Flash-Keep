@@ -305,9 +305,9 @@ export default function VaultScreen() {
     try {
       const found = await recheckPhone();
       if (!found) return;
-      const parts = [found.added > 0 ? `${plural(found.added, "file")} added` : "", found.gone > 0 ? `${plural(found.gone, "file")} no longer on this phone` : ""].filter(Boolean);
+      const parts = [found.added > 0 ? `${plural(found.added, "file")} added` : "", found.changed > 0 ? `${plural(found.changed, "file")} changed` : "", found.gone > 0 ? `${plural(found.gone, "file")} no longer on this phone` : ""].filter(Boolean);
       const unread = found.unread.length > 0 ? `Couldn't read ${found.unread.length === 1 ? "the folder" : "these folders"}: ${found.unread.join(", ")}. ${found.unread.length === 1 ? "Its" : "Their"} files are left as they are.` : "";
-      toast.show({ message: [parts.join(", ") || (unread ? "" : "Nothing new or deleted on this phone"), unread].filter(Boolean).join(". ").replace(/\.\.$/, ".") });
+      toast.show({ message: [parts.join(", ") || (unread ? "" : "Nothing new, changed or deleted on this phone"), unread].filter(Boolean).join(". ").replace(/\.\.$/, ".") });
     } finally {
       setChecking(false);
     }
