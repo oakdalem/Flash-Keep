@@ -26,7 +26,7 @@ There is no limit on the number of drives: as many as the phone shows at once ca
 
 ## What the app does, in short
 
-- Backs up files, folders and the whole photo library to drives plugged into the phone by cable. No account, no internet, no server. On Android the app's details still list a network permission: the framework the app is built on adds it to every app, and Flash Keep never uses it. Its Discord, GitHub and Sponsors links open in the phone's browser.
+- Backs up files, folders and the whole photo library to drives plugged into the phone by cable. No account, no internet, no server. On Android the app's details still list a network permission: the framework the app is built on adds it to every app, and Flash Keep never uses it. Its Discord, GitHub and Sponsors links, at the bottom of the **Drives** screen, open in the phone's browser.
 - One drive at a time. Any number of drives; each holds its own full copy. With several plugged in at once (through a hub), **Back up all plugged-in drives** (the button says how many) does them one after another.
 - Unchanged files are skipped. So is a file you moved to another folder or renamed on the phone: the drive already holds its data, so the backup only notes the new place and copies nothing (see **Moving and renaming files** below). A changed file is written again and the old one is kept as an older version: as many per file as you choose, from 0 to 10. When a file has more older versions than that, the oldest is deleted from the drive for good at once; it does not go to the trash.
 - Encrypted with AES-256-GCM unless a file or folder is set to stay readable.
@@ -38,6 +38,15 @@ There is no limit on the number of drives: as many as the phone shows at once ca
 
 **First time:** the app opens empty, with no files and no drives. Plug in a drive and press **Add a drive** on the first screen (or on the **Drives** screen); the folder picker opens, and you choose the drive or a folder on it. While the app reads what is already there it shows a spinner and "Reading (drive name)". A full drive can take a moment.
 
+**A backup session, start to finish.** Nothing on the phone is checked by itself, so each step is yours:
+
+1. Open the app and press **Add → All photos**, so photos taken, changed or deleted since last time are picked up.
+2. Press **Add → A folder** and choose each folder you back up again, for the same reason.
+3. Plug in a drive and wait until the app shows it (drives are the one thing the app looks for by itself).
+4. Press **Back up**.
+
+A backup copies what is on the app's list as it stands. Skip steps 1 and 2 and it still runs, but it does not know about photos or files that were added or deleted since.
+
 **Add things to back up** (first screen, **Add**): **All photos**, **Choose photos**, **A folder**, **Files**.
 
 **Photos and folders are never copied onto the phone.** Photos stay in the photo library and a folder's files stay in their folder; the app remembers where they are and reads them when it backs up, so a 200 GB folder takes no extra space on the phone. Adding a folder is quick whatever its size, because the files are only listed, not read.
@@ -45,7 +54,10 @@ There is no limit on the number of drives: as many as the phone shows at once ca
 While something is being added, the bottom of the first screen says so, with a running count of files for a folder. A big folder can take a moment; keep the app open until the message goes away.
 
 - **All photos:** on iPhone this is the whole photo library. On Android it is the pictures and videos in the phone's camera, picture and video folders (**DCIM**, **Pictures**, **Movies**, on the phone or an SD card). A picture or video kept anywhere else, such as **Documents** or **Download**, is an ordinary file: add its folder with **A folder**, and it is backed up there, once.
-- **A folder** is read when you add it. To pick up files that were added, changed or deleted in it since, add the same folder again with **Add → A folder**: unchanged files are skipped, new and changed ones join the backup, and files no longer in it leave the list. Nothing is copied twice. This is the same on iPhone and Android. Pulling the first screen down looks at your photos only (once **All photos** has been added).
+  - **Press it again at each session.** It is the only time the app looks at your photos: new and changed ones join the backup, and ones deleted in the phone's photo app leave the list. Nothing is looked at when the app opens or when a backup starts.
+  - If the phone still holds photos you removed from the app earlier (**From the app only**), the app asks first: **Leave out** keeps them out of the backup, **Bring back** backs them up again. Every other photo is added either way.
+  - Folders you made inside the photo folders (an album folder inside **DCIM**, **Pictures** or **Movies**) are included, but the folders themselves are not kept: every photo and video goes straight into `Photos/` on the drive. When two have the same file name, the second gets a short ID added to its name, so neither replaces the other. Only pictures and videos are taken; any other kind of file lying in those folders is added with **A folder** or **Files**.
+- **A folder** is read when you add it. To pick up files that were added, changed or deleted in it since, add the same folder again with **Add → A folder**: unchanged files are skipped, new and changed ones join the backup, and files no longer in it leave the list. Nothing is copied twice. This is the same on iPhone and Android.
 - If the folder still holds files you deleted in the app earlier, the app asks whether to **Leave out** or **Bring back** before adding them (see Deleting and the trash).
 - **A folder:** if a notice on the first screen asks you to choose a folder again (it names the folder), press **Choose** on it and pick the same folder. iPhone forgets a chosen folder when the app closes; Android normally remembers. Until then the folder's files are listed but a backup skips them and says they couldn't be read.
 
@@ -82,8 +94,8 @@ Reorganising folders on the phone does not cost a second copy on the drive. At t
 
 ## Deleting and the trash
 
-- **Delete in the app:** the file leaves the app's list and, at the next backup to each drive, moves to that drive's trash together with its older copies. For a photo or video the app asks: **From the app only**, **From Photos only** (the backup stays, good for freeing space) or **From both**.
-- **Delete in the phone's photo app:** noticed at the next backup, and the drive's copy goes to the trash.
+- **Delete in the app:** the file leaves the app's list and, at the next backup to each drive, moves to that drive's trash together with its older copies. For a photo or video the app asks: **From the app only**, **From Photos only** (the backup stays, good for freeing space) or **From both**. A photo removed from the app only comes back when you press **Add → All photos** and answer **Bring back**.
+- **Delete in the phone's photo app:** noticed the next time you press **Add → All photos**. The photo then leaves the app's list, and the drive's copy goes to the trash at the next backup. Until then a backup just says the photo couldn't be read and leaves its copy on the drive alone.
 - **Delete from a folder in the Files app:** noticed when that folder is added again with **Add → A folder**, on iPhone and Android alike. The file then leaves the app's list and the drive's copy goes to the trash at the next backup.
 - **A file that stays in its folder** is not deleted from the folder when it is deleted in the app; the app only stops backing it up. When that folder is added again with **Add → A folder** and the file is still in it, the app asks first: **Leave out** leaves it out of the backup, **Bring back** backs it up again and takes its copy out of the trash at the next backup without copying it again. The rest of the folder is added either way.
 - **Single picked files** must be deleted inside the app.
@@ -180,7 +192,7 @@ git clone https://github.com/oakdalem/FlashKeep.git     # once; afterwards: git 
 ./expo/build-apk.sh install    # also installs on a phone plugged in with USB debugging on
 ```
 
-The first build takes 15 to 40 minutes.
+The first build takes 15 to 40 minutes and downloads several GB.
 
 **iPhone, on a Mac with Xcode** (free Apple Account, so repeat every 7 days):
 

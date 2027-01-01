@@ -23,7 +23,7 @@
   - on Android, emulator only: backup, skipping, saving a readable copy, trash and put back, renaming a drive; not at all: a changed file becoming an older copy, the photo library, bulk restore, large files
   - on a real iPhone and Android phone: Not on this phone and Put back writing into a chosen folder or the gallery (asks for the folder and photo access, screen stays on, nothing kept in the app, an existing file is not replaced)
   - a file moved to another folder and a renamed file, on a real drive: the backup copies nothing, the file shows in its new folder, and restoring puts it there; the Trash screen's folders, with Put back and the bin on a folder
-  - on a real phone: a pull on the first screen picking up brand new photos, and the same look happening by itself when the app opens; Recheck the drive saying why it couldn't finish (reported once as "couldn't be read" with the drive showing as plugged in)
+  - on a real iPhone and Android phone: **Add → All photos** pressed again picking up new, changed and deleted photos, its Leave out / Bring back question for photos removed in the app, and no look at the photos when the app opens or a backup starts; Recheck the drive saying why it couldn't finish (reported once as "couldn't be read" with the drive showing as plugged in)
   - on GrapheneOS: All photos and putting photos back into the gallery (Storage Scopes)
 
 ## Done

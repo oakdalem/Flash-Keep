@@ -3,7 +3,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Enclosure, type Bay } from "@/components/Enclosure";
@@ -18,7 +18,7 @@ import { plural, when } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
 import { askBringBack, askRelink, askSameId, askWhere, deletedMessage, settleDriveSettings } from "@/lib/ask";
-import { driveTrouble, addFolder, deletedInFolder, foldersToChoose, addLibrary, addPicked, behind, chooseDrive, driveOnline, refreshLibrary, recheckPhone, deleteFiles, photosAmong, runSummary, runSync, stopSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, driveOnly, deletedElsewhere, useStore } from "@/lib/store";
+import { driveTrouble, addFolder, deletedInFolder, foldersToChoose, addLibrary, lookAtLibrary, removedInLibrary, addPicked, behind, chooseDrive, driveOnline, deleteFiles, photosAmong, runSummary, runSync, stopSync, sealedOf, selectDrive, setPlain, stepOn, targetDrive, trashWaiting, driveOnly, deletedElsewhere, useStore } from "@/lib/store";
 import { backupQueue, filePath, formatBytes, isPlain, type Step, type VaultFile } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { useDriveWatch } from "@/lib/drive-watch";
@@ -111,8 +111,6 @@ export default function VaultScreen() {
   const router = useRouter();
   const toast = useToast();
 
-  useEffect(refreshLibrary, []);
-
   const online = s.drives.filter(driveOnline);
   const target = targetDrive(s);
   const rows = useMemo(() => {
@@ -130,7 +128,6 @@ export default function VaultScreen() {
   const [round, setRound] = useState<{ n: number; of: number } | null>(null);
   // What is being added right now, shown while a big folder or a long list of files is taken in.
   const [adding, setAdding] = useState<string | null>(null);
-  const [checking, setChecking] = useState(false);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const listed = useMemo(() => listFiles(rows, query, open), [rows, query, open]);
@@ -319,29 +316,6 @@ export default function VaultScreen() {
     }
   }
 
-  // Pulling the list down looks at the photo library again: photos taken or deleted since.
-  async function pulled() {
-    if (checking) return;
-    setChecking(true);
-    try {
-      const found = await recheckPhone();
-      if (!found) return;
-      const parts = [found.added > 0 ? `${plural(found.added, "file")} added` : "", found.changed > 0 ? `${plural(found.changed, "file")} changed` : "", found.gone > 0 ? `${plural(found.gone, "file")} no longer on this phone` : ""].filter(Boolean);
-      // Removed in the app but still on the phone: a pull leaves them out, and says so instead of looking like it missed them.
-      const held = found.held > 0 ? `${plural(found.held, "photo")} you removed in the app ${found.held === 1 ? "is" : "are"} still on this phone and ${found.held === 1 ? "stays" : "stay"} out. Add ${found.held === 1 ? "it" : "them"} again with the + button` : "";
-      // What was looked at is said, so "nothing new" never covers photos that weren't checked.
-      const nothing = found.photos === "looked" ? "Nothing new, changed or deleted in your photos" : "";
-      const photos =
-        found.photos === "denied" ? "Photos weren't looked at: photo access is off in Settings"
-        : found.photos === "failed" ? "Your photos couldn't be read. Try again"
-        : found.photos === "off" ? "Pulling down looks at your photos once All photos is added with the + button. A folder is added again with the + button to pick up what changed in it"
-        : "";
-      toast.show({ message: [parts.join(", ") || nothing, photos, held].filter(Boolean).join(". ").replace(/\.\.$/, ".") });
-    } finally {
-      setChecking(false);
-    }
-  }
-
   async function allPhotos() {
     if (!libraryAvailable) {
       toast.show({ message: "Your whole photo library can only be added on your phone" });
@@ -350,12 +324,18 @@ export default function VaultScreen() {
     if (adding) return;
     setAdding("Reading your photo library");
     try {
-      const result = await addLibrary();
+      const scan = await lookAtLibrary();
+      // Photos removed in the app earlier that are still on the phone do not come back without a question.
+      const doubted = removedInLibrary(scan);
+      const bringBack = doubted > 0 ? await askBringBack(doubted, "photos") : true;
+      setAdding(scan.items.length > 0 ? `Adding ${plural(scan.items.length, "photo")}` : "Reading your photo library");
+      const result = await addLibrary(scan, bringBack);
+      const left = result.held > 0 ? `${plural(result.held, "photo")} you removed earlier left out` : "";
       if (!result.counts) toast.show({ message: "Allow access to all photos in Settings to back them up" });
-      else if (result.status === "limited") toast.show({ message: `${counted(result.counts) || "Nothing new"}. Only the photos you allowed; choose Full Access in Settings for the rest.` });
+      else if (result.status === "limited") toast.show({ message: `${[counted(result.counts), left].filter(Boolean).join(". ") || "Nothing new"}. Only the photos you allowed; choose Full Access in Settings for the rest.` });
       else {
         const gone = result.gone > 0 ? `${plural(result.gone, "photo")} deleted from ${gallery} ${result.gone === 1 ? "moves" : "move"} to the trash at the next backup` : "";
-        toast.show({ message: [counted(result.counts), gone].filter(Boolean).join(". ") || "No photos found" });
+        toast.show({ message: [counted(result.counts), left, gone].filter(Boolean).join(". ") || (scan.items.length > 0 ? "Nothing new, changed or deleted in your photos" : "No photos found") });
       }
     } catch {
       toast.show({ message: "Your photos couldn't be read. Try again." });
@@ -476,7 +456,6 @@ export default function VaultScreen() {
         initialNumToRender={12}
         maxToRenderPerBatch={8}
         windowSize={7}
-        refreshControl={<RefreshControl refreshing={checking} onRefresh={pulled} tintColor={c.mutedForeground} colors={[c.mutedForeground]} progressBackgroundColor={c.card} />}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ ...readable, flexGrow: 1, paddingBottom: insets.bottom + barHeight + space.pause + extra }}
         ListHeaderComponent={

@@ -142,6 +142,15 @@ export function deletedBefore(found: readonly { path: string }[], held: Readonly
 }
 
 /**
+ * Photos found in the library that were removed in the app earlier and are still on the phone.
+ * They stay out of the app until the person says to bring them back.
+ */
+export function leftOut<T extends { assetId?: string }>(found: readonly T[], skip: readonly string[] = []): T[] {
+  const out = new Set(skip);
+  return found.filter((p) => !!p.assetId && out.has(p.assetId));
+}
+
+/**
  * Files the app holds that are no longer where they came from, so they count as deleted on the phone.
  * `found` is a fresh look at the photo library, or at a folder chosen again (its first path names the folder).
  * An empty look proves nothing and deletes nothing.

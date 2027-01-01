@@ -14,7 +14,7 @@ import {
   TRASH_CHOICES,
   TRASH_DAYS,
   type Hide,
-  goneFromPhone, deletedBefore, foldersUnread, dueForTrash, besidePath,
+  goneFromPhone, deletedBefore, leftOut, foldersUnread, dueForTrash, besidePath,
   purgeTrash,
   putBack,
   homeFor,
@@ -143,9 +143,6 @@ AsyncStorage.getItem(KEY)
   .finally(() => {
     hydrated = true;
     listeners.forEach((l) => l());
-    // Only now is it known whether the photo library is followed: the look at it on opening the app starts here,
-    // not when the first screen appears, which comes before the saved list is read.
-    setTimeout(refreshLibrary, 0);
   });
 
 /** The state right now, for code that is not a screen. */
@@ -285,12 +282,25 @@ async function addPickedNow(picked: device.Picked[]) {
   return counts;
 }
 
-/** Adds every photo and video in the phone's library. `ask` false only looks when access was already given. */
-export async function addLibrary(ask = true) {
-  const scan = await device.scanLibrary(ask);
+/**
+ * Looks at the phone's photo library, asking for access. Nothing is added yet: the screen first asks about
+ * the photos removed in the app earlier (`leftOut`), then hands the look to `addLibrary`.
+ */
+export const lookAtLibrary = () => device.scanLibrary(true);
+
+/** Photos in a look at the library that were removed in the app earlier and are still on the phone. */
+export function removedInLibrary(scan: device.LibraryScan): number {
+  return leftOut(scan.items, state.skipAssets).length;
+}
+
+/**
+ * Adds every photo and video a look at the library found. This is the only place the library is looked at for changes:
+ * nothing is checked when the app opens or when a backup starts.
+ * Photos removed in the app earlier come back only with `bringBack`; without it they stay out and the rest is added.
+ */
+export async function addLibrary(scan: device.LibraryScan, bringBack = true) {
   if (scan.status === "denied" || scan.status === "unavailable") return { status: scan.status, counts: null, gone: 0, held: 0 };
-  // Asking for all photos again brings back the ones taken out earlier.
-  const skip = new Set(ask ? [] : (state.skipAssets ?? []));
+  const skip = new Set(bringBack ? [] : (state.skipAssets ?? []));
   const wanted = scan.items.filter((p) => !p.assetId || !skip.has(p.assetId));
   const counts = await addPicked(wanted);
   set({ library: true, skipAssets: [...skip] });
@@ -338,43 +348,6 @@ export async function addFolder(pick: device.FolderPick, bringBack = true) {
  */
 export function foldersToChoose(s: State): string[] {
   return foldersUnread(s.sources ?? {}, s.files, device.folderReachable);
-}
-
-/**
- * Asked for by pulling the first screen down: the look at the photo library that opening the app does, waited for.
- * Says how many files joined, changed and left, and whether the photos were looked at; null while a backup runs.
- * Folders are not looked at by themselves on either phone: a folder is added again to pick up what changed in it.
- */
-export async function recheckPhone(): Promise<{ added: number; changed: number; gone: number; held: number; photos: "looked" | "off" | "denied" | "failed" } | null> {
-  if (state.sync) return null;
-  let held = 0;
-  // What was really looked at is reported, so "nothing new" never stands for a look that didn't happen.
-  let photos: "looked" | "off" | "denied" | "failed" = "off";
-  const before = new Map(state.files.map((f) => [filePath(f), f.hash]));
-  if (state.library) {
-    try {
-      const result = await addLibrary(false);
-      photos = result.counts ? "looked" : "denied";
-      held = result.held;
-    } catch {
-      photos = "failed";
-    }
-  }
-  const after = new Map(state.files.map((f) => [filePath(f), f.hash]));
-  let added = 0;
-  let changed = 0;
-  let gone = 0;
-  for (const [path, hash] of after) {
-    if (!before.has(path)) added++;
-    else if (before.get(path) !== hash) changed++;
-  }
-  for (const path of before.keys()) if (!after.has(path)) gone++;
-  return { added, changed, gone, held, photos };
-}
-
-/** On opening the app: photos taken since last time join the backup without being asked for. */
-export function refreshLibrary() {
-  if (state.library && !state.sync) addLibrary(false).catch(() => {});
 }
 
 /** Where a deletion reaches: the app (and, at the next backup, the trash on its drives), the phone's photo library, or both. */
@@ -913,7 +886,6 @@ export function setTrashAuto(trashAuto: boolean) {
 }
 
 /** Backs up to one drive: the chosen one. Only new and changed files are written. */
-let starting = false;
 
 const settingsNow = (s: State): DriveSettings => ({
   encrypt: s.encrypt,
@@ -985,7 +957,7 @@ export function stopSync() {
 
 /** One backup to the chosen drive. The screen is held on until it ends, however it ends, so the phone does not lock and stop it. */
 export async function runSync(): Promise<Run | null> {
-  if (state.sync || starting) return null;
+  if (state.sync) return null;
   device.keepScreenOn("backup", true);
   try {
     return await backup();
@@ -995,16 +967,8 @@ export async function runSync(): Promise<Run | null> {
 }
 
 async function backup(): Promise<Run | null> {
-  if (state.sync || starting) return null;
+  if (state.sync) return null;
   if (!targetDrive(state)) return null;
-  // Photos deleted on the phone since the app was opened are noticed first, so this backup moves them to the trash.
-  starting = true;
-  try {
-    if (state.library) await addLibrary(false);
-  } catch {
-  } finally {
-    starting = false;
-  }
   const target = targetDrive(state);
   if (!target) return null;
   flushForgotten();

@@ -115,16 +115,18 @@ export function askRelink(row: string, blank: boolean): Promise<"new" | "replace
 }
 
 /**
- * Asked when a folder being added still holds files that were deleted in the app earlier.
- * True to bring them back, false to leave them deleted (also when the person backs out); the rest of the folder is added either way.
+ * Asked when a folder being added, or the photo library, still holds files that were deleted in the app earlier.
+ * True to bring them back, false to leave them out (also when the person backs out); everything else is added either way.
  */
-export function askBringBack(count: number): Promise<boolean> {
+export function askBringBack(count: number, from: "folder" | "photos" = "folder"): Promise<boolean> {
   if (Platform.OS === "web") return Promise.resolve(true);
   return new Promise((resolve) => {
     const one = count === 1;
+    const photos = from === "photos";
+    const thing = photos ? (one ? "photo" : "photos") : one ? "file" : "files";
     Alert.alert(
-      one ? "You deleted 1 file in this folder from the app" : `You deleted ${count} files in this folder from the app`,
-      `${one ? "It is" : "They are"} still in the folder. Leave out: ${one ? "it stays" : "they stay"} out of your backup. Bring back: ${one ? "it is" : "they are"} backed up again. Everything else in the folder is added either way.`,
+      photos ? `You removed ${count} ${thing} from the app` : `You deleted ${count} ${thing} in this folder from the app`,
+      `${one ? "It is" : "They are"} still ${photos ? "on this phone" : "in the folder"}. Leave out: ${one ? "it stays" : "they stay"} out of your backup. Bring back: ${one ? "it is" : "they are"} backed up again. ${photos ? "Every other photo is" : "Everything else in the folder is"} added either way.`,
       [
         { text: "Leave out", onPress: () => resolve(false) },
         { text: "Bring back", onPress: () => resolve(true) },
