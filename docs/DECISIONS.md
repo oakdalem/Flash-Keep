@@ -4,7 +4,7 @@ Why Flash Keep works the way it does, and the ideas that were turned down. The r
 
 ## Storage
 
-- **Cable only, no network.** The backup is something you hold. Nothing leaves the phone except onto a drive plugged into it.
+- **Cable only, no network.** The backup is something you hold. Nothing leaves the phone except onto a drive plugged into it. The network permission Android lists for the app comes from the framework and is left in place, unused.
 - **No RAID; each drive is its own full copy.** A phone app cannot set up RAID, and separate full copies survive the loss of any drive and can be kept in different places.
 - **One drive per backup.** A run adds what is new, rewrites what changed and skips the rest. Several drives on a hub can be backed up with one tap, but still one after another, never two written at once: a hub shares one cable and its power, and a run that stops then touches a single drive.
 - **Older versions are a number the person picks, 0 to 10 per file.** Enough history to undo a mistake without a drive filling up unnoticed.

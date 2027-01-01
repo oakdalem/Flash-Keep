@@ -58,7 +58,7 @@ Anything the phone can read and write when it is plugged in by cable and that ho
 - You choose what a drive hides besides file contents: file names, sizes, dates, any mix or none.
 - Several phones can share the same drives: files another phone added can be added here or sent to the trash instead, and files it deleted wait for a Keep or Remove choice. Each drive carries its own short ID and the backup settings, so every phone that uses it (and a new phone replacing a lost one) can take them from the drive; the phones only need the same recovery key.
 - Open files and older copies in the app, restore one file or many at once, and put photos and videos back into the Photos app.
-- No account, no network, no server. Everything stays on the phone and the drives. The app opens empty: nothing is listed until you add files and a drive.
+- No account, no network, no server. Everything stays on the phone and the drives. Android still lists a network permission for the app, because the framework it is built on adds one to every app; Flash Keep has no code that uses it. The app opens empty: nothing is listed until you add files and a drive.
 - iPhone and Android are the same app and share the same drives.
 - Flash Keep Decrypt, a small computer app in `desktop/`, opens a drive without a phone (decrypt only, no backup).
 

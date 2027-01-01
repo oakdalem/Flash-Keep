@@ -26,7 +26,7 @@ There is no limit on the number of drives: as many as the phone shows at once ca
 
 ## What the app does, in short
 
-- Backs up files, folders and the whole photo library to drives plugged into the phone by cable. No account, no internet, no server.
+- Backs up files, folders and the whole photo library to drives plugged into the phone by cable. No account, no internet, no server. On Android the app's details still list a network permission: the framework the app is built on adds it to every app, and Flash Keep never uses it. Its Discord, GitHub and Sponsors links open in the phone's browser.
 - One drive at a time. Any number of drives; each holds its own full copy. With several plugged in at once (through a hub), **Back up all plugged-in drives** (the button says how many) does them one after another.
 - Unchanged files are skipped. So is a file you moved to another folder or renamed on the phone: the drive already holds its data, so the backup only notes the new place and copies nothing (see **Moving and renaming files** below). A changed file is written again and the old one is kept as an older version: as many per file as you choose, from 0 to 10. When a file has more older versions than that, the oldest is deleted from the drive for good at once; it does not go to the trash.
 - Encrypted with AES-256-GCM unless a file or folder is set to stay readable.
