@@ -625,11 +625,12 @@ export default function VaultScreen() {
               </View>
             ) : s.sync || round ? (
               <View className="gap-stack rounded-card bg-card p-inset" style={{ borderWidth: hairline, borderColor: c.border }}>
-                <Text numberOfLines={1} ellipsizeMode="middle" className="text-foreground" style={{ fontSize: 15 }}>
-                  {s.sync?.name ? `${s.sync.checking ? "Checking" : "Copying"} ${s.sync.name}` : s.sync ? "Checking what changed" : "Getting the next drive ready"}
-                </Text>
                 <View className="flex-row items-center gap-stack">
-                  <View className="flex-1">
+                  {/* The name and its bar stay together; Stop sits beside the pair, so its height adds no gap between them. */}
+                  <View className="flex-1" style={{ gap: 10 }}>
+                    <Text numberOfLines={1} ellipsizeMode="middle" className="text-foreground" style={{ fontSize: 15 }}>
+                      {s.sync?.name ? `${s.sync.checking ? "Checking" : "Copying"} ${s.sync.name}` : s.sync ? "Checking what changed" : "Getting the next drive ready"}
+                    </Text>
                     <Meter
                       bare
                       kind="bar"
