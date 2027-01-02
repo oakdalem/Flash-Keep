@@ -5,6 +5,8 @@ import { FlatList, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Quiet } from "@/components/Quiet";
+import { Working } from "@/components/Working";
+import { Meter } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
 import { previewCopy } from "@/lib/device";
 import { plural, when } from "@/lib/format";
@@ -29,6 +31,8 @@ export default function IncomingScreen() {
   const [progress, setProgress] = useState<{ done: number; total: number; name: string } | null>(null);
   // Choosing some of the files, to add them or to send them to the trash. Null when not choosing.
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
+  // The name of the copy being fetched from the drive to look at. Null when none is.
+  const [opening, setOpening] = useState<string | null>(null);
   const drive = s.drives.find((d) => d.id === id);
   const paths = useMemo(() => (drive ? driveOnly(s, drive) : []), [drive, s.files, s.deleted]);
   // Each folder's files under its name, so a whole folder can be chosen at once.
@@ -67,7 +71,7 @@ export default function IncomingScreen() {
   }
 
   async function add(which: string[]) {
-    if (busy || which.length === 0) return;
+    if (busy || opening || which.length === 0) return;
     setPicked(null);
     setProgress({ done: 0, total: which.length, name: "" });
     const result = await addFromDrive(drive!.id, which, (done, name) => setProgress({ done, total: which.length, name }));
@@ -99,15 +103,17 @@ export default function IncomingScreen() {
   }
 
   async function open(path: string) {
-    if (busy) return;
+    if (busy || opening) return;
     const copy = newestCopy(path, drive!.manifest[path]);
     if (!copy) return;
-    toast.show({ message: "Getting it from the drive…" });
+    setOpening(baseName(path));
     try {
       const shown = await previewCopy({ driveUri: drive!.uri, path: copy.path, sealed: copy.sealed, name: baseName(path) });
       if (shown !== "shown") toast.show({ message: "This kind of file can't be shown here. Add it to this phone to open it." });
     } catch {
       toast.show({ message: "That copy couldn't be opened. Check the drive and the recovery key." });
+    } finally {
+      setOpening(null);
     }
   }
 
@@ -136,9 +142,11 @@ export default function IncomingScreen() {
                 }`}
           </Text>
           {busy ? (
-            <Text accessibilityLiveRegion="polite" className="pt-stack text-foreground" style={{ fontSize: 15, lineHeight: 20, fontVariant: ["tabular-nums"] }}>
-              Adding {progress.done + 1} of {progress.total}{progress.name ? `: ${progress.name}` : ""}
-            </Text>
+            <Working label={`Adding ${Math.min(progress.done + 1, progress.total)} of ${progress.total}${progress.name ? `: ${progress.name}` : ""}. Keep the drive plugged in.`} className="mt-stack">
+              <Meter bare kind="bar" label="Adding progress" value={progress.done} max={Math.max(1, progress.total)} valueText={`${progress.done} of ${progress.total} added`} />
+            </Working>
+          ) : opening ? (
+            <Working label={`Getting ${opening} from the drive. Keep the drive plugged in.`} className="mt-stack" />
           ) : picked ? (
             <View className="gap-stack pt-stack">
               <Text accessibilityLiveRegion="polite" className="text-foreground" style={{ fontSize: 15, lineHeight: 20, fontVariant: ["tabular-nums"] }}>
@@ -201,7 +209,7 @@ export default function IncomingScreen() {
                 ) : null}
               </View>
             </Pressable>
-            {usable && !busy && !picked ? <Quiet label="Add" onPress={() => add([path])} /> : null}
+            {usable && !busy && !opening && !picked ? <Quiet label="Add" onPress={() => add([path])} /> : null}
           </View>
         );
       }}

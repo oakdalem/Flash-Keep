@@ -297,6 +297,8 @@ export default function VaultScreen() {
     if (adding) return;
     try {
       if (kind !== "folder") {
+        // Shown as soon as the picker closes, while the phone hands over what was chosen.
+        setAdding(kind === "photos" ? "Getting the photos and videos you choose" : "Getting the files you choose");
         const picked = kind === "photos" ? await pickPhotos() : await pickFiles();
         if (picked.length === 0) return;
         setAdding(`Adding ${plural(picked.length, kind === "photos" ? "photo" : "file")}`);
@@ -614,7 +616,7 @@ export default function VaultScreen() {
             ) : adding ? (
               <View accessibilityRole="progressbar" accessibilityLabel={adding} className="min-h-[44px] flex-row items-center gap-stack rounded-card bg-card p-inset" style={{ borderWidth: hairline, borderColor: c.border }}>
                 <ActivityIndicator color={c.primary} />
-                <Text className="flex-1 text-foreground" style={{ fontSize: 15, lineHeight: 20, fontVariant: ["tabular-nums"] }}>{adding}. Keep the app open; a big folder can take a moment.</Text>
+                <Text className="flex-1 text-foreground" style={{ fontSize: 15, lineHeight: 20, fontVariant: ["tabular-nums"] }}>{adding}. Keep the app open; a lot of files can take a moment.</Text>
               </View>
             ) : s.reading ? (
               <View accessibilityRole="progressbar" accessibilityLabel={`Reading ${s.reading}`} className="min-h-[44px] flex-row items-center gap-stack rounded-card bg-card p-inset" style={{ borderWidth: hairline, borderColor: c.border }}>

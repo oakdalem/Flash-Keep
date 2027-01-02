@@ -26,6 +26,7 @@
   - a file moved to another folder and a renamed file, on a real drive: the backup copies nothing, the file shows in its new folder, and restoring puts it there; the Trash screen's folders, with Put back and the bin on a folder
   - on a real iPhone and Android phone: **Add → All photos** pressed again picking up new, changed and deleted photos, its Leave out / Bring back question for photos removed in the app, and no look at the photos when the app opens or a backup starts; Recheck the drive saying why it couldn't finish (reported once as "couldn't be read" with the drive showing as plugged in)
   - on a real iPhone and Android phone: **Add → Photos** and **Files** with many items or a long video: the screen stays on from the picker until they are listed, and goes back to its timeout after backing out
+  - on a real iPhone and Android phone: the spinner after choosing single photos, videos or files, while a copy is saved or opened on a file's page, and the spinner and bar while adding from Not on this phone
   - on GrapheneOS: All photos and putting photos back into the gallery (Storage Scopes)
 
 ## Done

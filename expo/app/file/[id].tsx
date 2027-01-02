@@ -5,6 +5,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Quiet } from "@/components/Quiet";
+import { Working } from "@/components/Working";
 import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
 import { askWhere, deletedMessage } from "@/lib/ask";
@@ -23,7 +24,8 @@ export default function FileScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
+  // What is running and where on the page it was started: "phone", "delete" or a drive's id.
+  const [busy, setBusy] = useState<{ at: string; label: string } | null>(null);
   const file = s.files.find((f) => f.id === id);
 
   if (!file) {
@@ -36,14 +38,14 @@ export default function FileScreen() {
 
   async function bringBack(drive: DriveLink, path: string, sealed: boolean) {
     if (busy) return;
-    setBusy(true);
+    setBusy({ at: drive.id, label: "Saving a readable copy. Keep the drive plugged in." });
     try {
       const result = await restore({ driveUri: drive.uri, path, sealed, name: file!.name });
       if (result === "done") toast.show({ message: "Copy saved", symbol: "checkmark.circle" });
     } catch {
       toast.show({ message: "That copy couldn't be opened. Check the drive and try again." });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -54,26 +56,25 @@ export default function FileScreen() {
 
   async function open(drive: DriveLink, path: string, sealed: boolean) {
     if (busy) return;
-    setBusy(true);
-    toast.show({ message: "Getting it from the drive…" });
+    setBusy({ at: drive.id, label: "Getting it from the drive. Keep the drive plugged in." });
     try {
       told(await previewCopy({ driveUri: drive.uri, path, sealed, name: file!.name }));
     } catch {
       toast.show({ message: "That copy couldn't be opened. Check the drive and the recovery key." });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
   async function openLocal() {
     if (busy) return;
-    setBusy(true);
+    setBusy({ at: "phone", label: "Opening it" });
     try {
       told(await previewLocal(file!));
     } catch {
       toast.show({ message: "That copy couldn't be opened." });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -82,9 +83,9 @@ export default function FileScreen() {
     const { photos, unsaved } = photosAmong(s, [file!.id]);
     const where = await askWhere(1, photos, unsaved);
     if (!where) return;
-    setBusy(true);
+    setBusy({ at: "delete", label: "Deleting" });
     const result = await deleteFiles([file!.id], where);
-    setBusy(false);
+    setBusy(null);
     if (!result) {
       toast.show({ message: "Nothing was deleted." });
       return;
@@ -116,6 +117,7 @@ export default function FileScreen() {
       <View className="items-start pt-inset">
         <Quiet label="Open" onPress={openLocal} />
       </View>
+      {busy?.at === "phone" ? <Working label={busy.label} className="mt-stack" /> : null}
 
       {s.encrypt ? (
         <View className="pt-inset">
@@ -154,6 +156,7 @@ export default function FileScreen() {
                 <Quiet label="Save a readable copy" onPress={() => bringBack(drive, entry.path ?? filePath(file), !!entry.sealed)} />
               </View>
             ) : null}
+            {busy?.at === drive.id ? <Working label={busy.label} className="mt-stack" /> : null}
             {entry && entry.versions.length > 0 ? (
               <View className="pt-inset">
                 <Text className="text-muted-foreground" style={{ fontSize: 13, lineHeight: 18, paddingBottom: space.inline }}>
@@ -195,6 +198,7 @@ export default function FileScreen() {
 
       <View className="items-start pt-pause">
         <Quiet destructive label="Delete" onPress={remove} />
+        {busy?.at === "delete" ? <Working label={busy.label} className="mt-stack self-stretch" /> : null}
         <Text className="pt-stack text-muted-foreground" style={{ fontSize: 13, lineHeight: 18 }}>
           {file.assetId
             ? `You choose where: from the app, from the photo library, or both. Deleted from the app, its copies on your drives move to the trash at the next backup and stay there for ${trashDaysOf(s)} days unless you delete them sooner.`
