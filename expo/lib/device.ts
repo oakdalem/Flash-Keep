@@ -588,7 +588,13 @@ async function dataPrint(file: File): Promise<string | null> {
 
 const breathe = (ms = 0) => new Promise<void>((r) => setTimeout(r, ms));
 
-export async function pickFiles(): Promise<Picked[]> {
+/**
+ * The screen is held on from the moment the picker opens until the files are handed over: the phone may copy a big
+ * file while the picker closes, and a phone that locks then loses the pick. Backing out lets go at once.
+ */
+export const pickFiles = (): Promise<Picked[]> => awake("pick", chooseFiles);
+
+async function chooseFiles(): Promise<Picked[]> {
   const picked = await File.pickFileAsync({ multipleFiles: true });
   if (picked.canceled) return [];
   // The iPhone hands a single picked file over as a copy of its own making; that one copy is moved into the app.
@@ -677,7 +683,10 @@ async function libraryPhoto(id: string): Promise<Picked | null> {
   }
 }
 
-export async function pickPhotos(): Promise<Picked[]> {
+/** Held on like pickFiles: a long video can be copied as the picker closes, and each pick is then looked up in the library. */
+export const pickPhotos = (): Promise<Picked[]> => awake("pick", choosePhotos);
+
+async function choosePhotos(): Promise<Picked[]> {
   if (!ImagePicker) return [];
   const picked = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ["images", "videos"],
