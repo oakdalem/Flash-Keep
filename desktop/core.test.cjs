@@ -204,6 +204,15 @@ test("a drive written by the phone with names, sizes and dates hidden opens here
   assert.equal(spared.items.find((i) => i.path === "Vault/Tax return.pdf" && !i.older).trashedAt, 77);
   assert.ok(!spared.items.some((i) => i.path.includes("_flashkeep.spare")));
   assert.equal((await core.scan(d.root)).recordState, "locked");
+
+  // The phone keeps two spares and replaces one at a time. With the list and one spare both emptied by a cable pulled
+  // too soon, the other spare still answers, and neither spare is shown as a backed-up file.
+  d.put("_flashkeep.spare.sealed", Buffer.alloc(0));
+  d.put("_flashkeep.spare.2.sealed", whole);
+  const second = await core.scan(d.root, key);
+  assert.equal(second.recordState, "sealed");
+  assert.equal(second.items.find((i) => i.path === "Vault/Tax return.pdf" && !i.older).trashedAt, 77);
+  assert.ok(!second.items.some((i) => i.path.includes("_flashkeep.spare")));
 });
 
 test("a phone-written file that was cut short, or had two pieces swapped, is refused", async () => {

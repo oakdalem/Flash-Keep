@@ -14,7 +14,7 @@ import { Platform } from "react-native";
 
 import { readAbout, sealStream, unsealStream, WrongKey, type About, type Box } from "./seal";
 import { styleOf, type TimeStyle } from "./format";
-import { inGallery, readList, RecordDamaged, writeList, type Drive } from "./sync";
+import { inGallery, isList, readList, RecordDamaged, spareSlot, writeList, type Drive, type SpareCopy } from "./sync";
 
 const Crypto: typeof CryptoModule | null = requireOptionalNativeModule("ExpoCryptoAES") ? require("expo-crypto") : null;
 const SecureStore: typeof SecureStoreModule | null = requireOptionalNativeModule("ExpoSecureStore")
@@ -110,9 +110,16 @@ const SEALED_RECORD = "_flashkeep.sealed";
 // A second copy of the record, written after each save of the record itself and read when the record is damaged or gone.
 const SPARE = "_flashkeep.spare.json";
 const SPARE_SEALED = "_flashkeep.spare.sealed";
+// The other spare. A save replaces only one of the two, so one always sits on the drive untouched (`spareSlot` in lib/sync.ts).
+const SPARE2 = "_flashkeep.spare.2.json";
+const SPARE2_SEALED = "_flashkeep.spare.2.sealed";
+const SPARES = [
+  { sealed: SPARE_SEALED, plain: SPARE },
+  { sealed: SPARE2_SEALED, plain: SPARE2 },
+] as const;
 /** The drive's copy of the settings phones share; see lib/drive-settings.ts. */
 const SETTINGS = "_flashkeep.settings.json";
-const NOT_FILES = new Set([RECORD, SEALED_RECORD, SETTINGS, SPARE, SPARE_SEALED]);
+const NOT_FILES = new Set<string>([RECORD, SEALED_RECORD, SETTINGS, SPARE, SPARE_SEALED, SPARE2, SPARE2_SEALED]);
 
 let sealRecord = false;
 /** Whether the record written to a drive is encrypted from now on. A drive whose record is already encrypted keeps it so. */
@@ -976,10 +983,20 @@ export function openDrive(uri: string, key: Key | null): Drive {
         const whole = lockedCopy.size ?? 0;
         if (whole === 0) throw new Error("the list of files could not be encrypted");
         // Replacing the list clears the old one first, so a write that fails is tried once more rather than leaving it empty.
+        // The size the phone reports can come from its memory, so the list is also read back off the drive and compared.
         const landed = async () => {
           await put(lockedCopy, uri, sealedName);
           const there = at(sealedName).size ?? 0;
           if (there !== whole) throw new Error(`the drive's list was written short (${there} of ${whole} bytes)`);
+          const back = new File(Paths.cache, `record-${Date.now()}-${++tempCount}.back`);
+          try {
+            const got = await bring(at(sealedName), back);
+            if (got !== whole) throw new Error(`the drive's list read back short (${got} of ${whole} bytes)`);
+            const [wrote, read] = [await dataPrint(lockedCopy), await dataPrint(back)];
+            if (wrote && read && wrote !== read) throw new Error("the drive's list read back different from what was written");
+          } finally {
+            if (back.exists) back.delete();
+          }
         };
         await landed().catch(() => landed());
       } finally {
@@ -1000,8 +1017,48 @@ export function openDrive(uri: string, key: Key | null): Drive {
       if (!SAF && !file.exists) file.create({ overwrite: true });
       await file.write(text);
       if (text.length > 0 && (at(path).size ?? 0) === 0) throw new Error(`${path} was written empty`);
+      // Read back off the drive: what is there has to be what was written.
+      if ((await at(path).text()) !== text) throw new Error(`${path} read back different from what was written`);
     };
     await write().catch(() => write());
+  };
+  // The two spare copies of the list as they are on the drive: whether each reads whole, and when it was written.
+  const spareFile = (s: (typeof SPARES)[number]) => (at(s.sealed).exists ? at(s.sealed) : at(s.plain).exists ? at(s.plain) : null);
+  const lookAtSpares = async (): Promise<(SpareCopy | null)[]> => {
+    const out: (SpareCopy | null)[] = [];
+    for (const s of SPARES) {
+      const file = spareFile(s);
+      if (!file) {
+        out.push(null);
+        continue;
+      }
+      let whole = false;
+      try {
+        const text = await readRecord(s.sealed, s.plain);
+        whole = text !== null && isList(text);
+      } catch {}
+      out.push({ whole, at: file.modificationTime ?? 0 });
+    }
+    return out;
+  };
+  // The spare a save replaces: the same one while saves follow each other, so the other is never touched meanwhile.
+  const spareToWrite = async () => SPARES[await spareSlot(uri, Date.now(), lookAtSpares)];
+  // Reading falls back on whichever spare is whole, the one written last first.
+  const readSpare = async (): Promise<string | null> => {
+    const when = (s: (typeof SPARES)[number]) => {
+      try {
+        return spareFile(s)?.modificationTime ?? -1;
+      } catch {
+        return -1;
+      }
+    };
+    for (const s of [...SPARES].sort((a, b) => when(b) - when(a))) {
+      try {
+        const text = await readRecord(s.sealed, s.plain);
+        if (text !== null && isList(text)) return text;
+      } catch {}
+    }
+    return null;
   };
   made.clear();
   return {
@@ -1020,12 +1077,11 @@ export function openDrive(uri: string, key: Key | null): Drive {
     listAll: async () => walkDrive(root, "").filter((f) => !NOT_FILES.has(f.path)),
     aboutOf: async (path) => {
       const k = key ?? (await encryptionKey(false));
-      if (!k) return null;
+      if (!k) throw new WrongKey("this phone has no key");
+      // An empty or cut-short copy throws its own error here, so it is never taken for a copy locked with another key.
       const handle = at(path).open(FileMode.ReadOnly);
       try {
         return await readAbout(handle, boxFor(k));
-      } catch {
-        return null;
       } finally {
         handle.close();
       }
@@ -1048,7 +1104,7 @@ export function openDrive(uri: string, key: Key | null): Drive {
       }
     },
     readText: (path) => inTurn(uri, path, async () => {
-      if (path === RECORD) return readList(() => readRecord(SEALED_RECORD, RECORD), () => readRecord(SPARE_SEALED, SPARE));
+      if (path === RECORD) return readList(() => readRecord(SEALED_RECORD, RECORD), readSpare);
       const file = at(path);
       if (file.exists) return await file.text();
       // "Not there" must never be confused with "can't look": that would make every file seem new.
@@ -1058,10 +1114,16 @@ export function openDrive(uri: string, key: Key | null): Drive {
     writeText: (path, text) => inTurn(uri, path, async () => {
       if (path !== RECORD) return writePlain(path, text);
       // Once the record is encrypted it stays so, in both copies.
-      if (sealRecord || at(SEALED_RECORD).exists || at(SPARE_SEALED).exists) {
-        await writeList(() => writeSealed(SEALED_RECORD, RECORD, text), () => writeSealed(SPARE_SEALED, SPARE, text));
+      if (sealRecord || at(SEALED_RECORD).exists || SPARES.some((s) => at(s.sealed).exists)) {
+        await writeList(
+          () => writeSealed(SEALED_RECORD, RECORD, text),
+          async () => {
+            const spare = await spareToWrite();
+            await writeSealed(spare.sealed, spare.plain, text);
+          },
+        );
       } else {
-        await writeList(() => writePlain(RECORD, text), () => writePlain(SPARE, text));
+        await writeList(() => writePlain(RECORD, text), async () => writePlain((await spareToWrite()).plain, text));
       }
     }),
     copyIn: async (from, path, sealed, wrap) => {

@@ -234,11 +234,14 @@ function parseAbout(plain: Uint8Array): About {
   }
 }
 
-/** What an encrypted file says about itself, reading only its first piece. Null for a BKP1 file, which says nothing. */
+/**
+ * What an encrypted file says about itself, reading only its first piece. Null for a BKP1 file, which says nothing.
+ * Throws `WrongKey` when the key is refused, and another error when the file is empty, cut short or not a Flash Keep file.
+ */
 export async function readAbout(source: Source, box: Box): Promise<About | null> {
   const opened = await start(source);
   if (opened.version === 1) return null;
   const piece = await readPiece(source);
   if (!piece || piece.last) throw new Error("the encrypted file is damaged");
-  return parseAbout(await box.open(piece.body, aad(opened.id, 0, false)));
+  return parseAbout(await firstOpen(box, piece.body, aad(opened.id, 0, false)));
 }

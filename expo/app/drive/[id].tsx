@@ -10,7 +10,7 @@ import { previewCopy, restore } from "@/lib/device";
 import { plural, when } from "@/lib/format";
 import { readable } from "@/lib/layout";
 import { askRebuild, settleDriveSettings } from "@/lib/ask";
-import { driveId, driveOnline, driveOnly, recheckDrive, renameDrive, useStore } from "@/lib/store";
+import { driveId, driveOnline, driveOnly, rebuildLeftOut, recheckDrive, renameDrive, useStore } from "@/lib/store";
 import { baseName, isSealedPath } from "@/lib/sync";
 import { symbolProps } from "@/lib/symbols";
 import { useDriveWatch } from "@/lib/drive-watch";
@@ -86,6 +86,8 @@ export default function DriveScreen() {
     // Rechecking also settles any setting this drive holds differently, the same way choosing it or backing up does.
     const settled = typeof gone === "number" ? await settleDriveSettings(drive!.id) : "ok";
     setBusy(false);
+    // Copies a rebuild could not read are left out of the list, and said.
+    const left = rebuilt ? rebuildLeftOut() : 0;
     const files =
       typeof gone !== "number"
         ? gone.failed === "busy"
@@ -94,13 +96,15 @@ export default function DriveScreen() {
             ? `Flash Keep can't see ${drive!.name} right now. Unplug it, plug it back in and recheck.`
             : gone.failed === "damaged"
               ? `${drive!.name}'s list of files is damaged, so nothing on it was changed. Your backed-up files are still there. Recheck the drive to rebuild the list.`
+              : gone.failed === "key" && gone.files
+              ? `This phone's key opens none of the encrypted files on ${drive!.name} (${plural(gone.files, "file")} tried), so its list was not rebuilt and nothing on the drive was changed. That happens when the drive was backed up with a different key, for example before the app was installed again. On the Drives screen, open Recovery key, choose Enter a key from another phone and enter the key the drive was backed up with, then recheck.`
               : gone.failed === "key"
               ? `${drive!.name} is plugged in, but this phone's key doesn't open its list of files. That happens when the drive was backed up with a different key, for example by this phone before a key from another phone was entered. On the Drives screen, open Recovery key, choose Enter a key from another phone and enter the key the drive was backed up with, then recheck.`
               : gone.failed === "write"
                 ? `${drive!.name} was read, but its list couldn't be updated on it. Check that the drive isn't full or locked against writing, then recheck.${gone.detail ? ` (${gone.detail})` : ""}`
                 : `${drive!.name} is plugged in, but its list of files couldn't be read. Unplug it, plug it back in and recheck.${gone.detail ? ` (${gone.detail})` : ""}`
         : rebuilt
-          ? `${drive!.name}'s list of files was rebuilt from the files on the drive.`
+          ? `${drive!.name}'s list of files was rebuilt from the files on the drive.${left > 0 ? ` ${plural(left, "file")} on the drive ${left === 1 ? "is" : "are"} empty or cut short and ${left === 1 ? "was" : "were"} left out. The next backup writes ${left === 1 ? "it" : "them"} again from this phone.` : ""}`
           : gone === 0
           ? "Everything is still on the drive. Nothing needs writing again."
           : `${plural(gone, "file")} missing from the drive. The next backup writes ${gone === 1 ? "it" : "them"} again.`;

@@ -1,5 +1,6 @@
 // The backup rules, free of any phone API so they can be tested: what gets written, what is skipped,
 // and how older copies are kept on the drive.
+import { WrongKey } from "./seal";
 
 export type VaultFile = {
   id: string;
@@ -80,7 +81,10 @@ export interface Drive {
   writeText(path: string, text: string): Promise<void>;
   /** `wrap` is what an encrypted copy says about itself inside the encryption, and whether its size is rounded up. */
   copyIn(localUri: string, path: string, sealed?: boolean, wrap?: Wrap): Promise<void>;
-  /** What an encrypted copy on the drive says about itself. Null when it says nothing or can't be opened. */
+  /**
+   * What an encrypted copy on the drive says about itself. Null when it says nothing. Throws `WrongKey` when the
+   * phone's key is not the one it was locked with, and any other error when the copy is empty, cut short or unreadable.
+   */
   aboutOf?(path: string): Promise<{ path?: string; at?: number } | null>;
   move(from: string, to: string): Promise<void>;
   remove(path: string): Promise<void>;
@@ -324,7 +328,8 @@ export function parseManifest(text: string | null): Manifest {
   return parsed as Manifest;
 }
 
-const isList = (text: string) => {
+/** Whether text read off a drive is a whole list of files, not an empty or cut-off one. */
+export const isList = (text: string) => {
   try {
     const parsed: unknown = JSON.parse(text);
     return !!parsed && typeof parsed === "object";
@@ -363,6 +368,32 @@ export async function readList(main: () => Promise<string | null>, spare: () => 
 export async function writeList(main: () => Promise<void>, spare: () => Promise<void>): Promise<void> {
   await main();
   await spare().catch(() => {});
+}
+
+/** One of the drive's two spare copies of its list: whether it reads as a whole list, and when it was last written. */
+export type SpareCopy = { whole: boolean; at: number };
+
+/** How long a spare copy is left alone after it was written before the other one may be replaced. */
+export const SPARE_REST = 5 * 60_000;
+
+const spareTurns = new Map<string, { slot: 0 | 1; at: number }>();
+
+/**
+ * Which of a drive's two spare copies a save replaces. A phone may still be holding the last writes in memory when
+ * the cable is pulled, which leaves every file written in those moments empty. So while saves follow each other, the
+ * same spare is replaced each time and the other is never touched: one whole list always sits on the drive at rest.
+ * Only after a pause (`SPARE_REST`) is the choice made again: a missing or damaged spare first, otherwise the older one.
+ */
+export async function spareSlot(drive: string, now: number, look: () => Promise<readonly (SpareCopy | null)[]>): Promise<0 | 1> {
+  const turn = spareTurns.get(drive);
+  if (turn && now >= turn.at && now - turn.at < SPARE_REST) {
+    turn.at = now;
+    return turn.slot;
+  }
+  const [first, second] = await look();
+  const slot = !first?.whole ? 0 : !second?.whole ? 1 : second.at < first.at ? 1 : 0;
+  spareTurns.set(drive, { slot, at: now });
+  return slot;
 }
 
 export type SyncResult = {
@@ -803,7 +834,8 @@ export function adoptVersions(
     if (path.startsWith(`${VERSIONS_DIR}/`) || !isSealedPath(path) || byDisk.has(path)) continue;
     // A copy under a hidden name says inside itself what it is.
     const key = abouts[path]?.path ?? unsealedPath(path);
-    if (out[key]) continue;
+    // A copy under a hidden name that does not say what it is (empty, cut short, another key) can't be listed as a file.
+    if (out[key] || isHiddenPath(key)) continue;
     out[key] = { hash: "", size, syncedAt: abouts[path]?.at ?? at ?? 0, versions: [], sealed: true, path };
     byDisk.set(path, key);
     adopted++;
@@ -818,6 +850,7 @@ export function adoptVersions(
     if (cut <= 0 || (!stamp && !(about?.path && about.at))) continue;
     const disk = rest.slice(0, cut);
     const key = about?.path ?? byDisk.get(disk) ?? unsealedPath(disk);
+    if (isHiddenPath(key)) continue;
     const entry: Entry = out[key] ?? { hash: "", size: 0, syncedAt: 0, versions: [], sealed: isSealedPath(disk), path: disk, missing: true };
     if (entry.versions.some((v) => v.path === path)) continue;
     let savedAt = about?.at ?? 0;
@@ -833,7 +866,12 @@ export function adoptVersions(
 }
 
 /** Asks each hidden copy the record does not account for what it is. Only those are opened, so a normal backup opens none. */
-export async function aboutsFor(drive: Drive, manifest: Manifest, found: readonly { path: string }[]): Promise<Record<string, { path?: string; at?: number }>> {
+export async function aboutsFor(
+  drive: Drive,
+  manifest: Manifest,
+  found: readonly { path: string }[],
+  unread?: Unread,
+): Promise<Record<string, { path?: string; at?: number }>> {
   const out: Record<string, { path?: string; at?: number }> = {};
   if (!drive.aboutOf) return out;
   const known = new Set<string>();
@@ -844,11 +882,26 @@ export async function aboutsFor(drive: Drive, manifest: Manifest, found: readonl
   for (const { path } of found) {
     if (known.has(path) || !isSealedPath(path)) continue;
     if (!isHiddenPath(path) && !path.startsWith(`${VERSIONS_DIR}/${HIDDEN_DIR}/`)) continue;
-    const about = await drive.aboutOf(path).catch(() => null);
-    if (about) out[path] = about;
+    try {
+      const about = await drive.aboutOf(path);
+      if (about?.path) out[path] = about;
+      else unread?.damaged.push(path);
+    } catch (error) {
+      (error instanceof WrongKey ? unread?.key : unread?.damaged)?.push(path);
+    }
   }
   return out;
 }
+
+/** Hidden copies that would not say what they are: refused by the phone's key, or empty, cut short or unreadable. */
+export type Unread = { key: string[]; damaged: string[] };
+
+/**
+ * Whether a rebuild of the drive's list must stop for the key. Only when the key opened none of the hidden copies and
+ * was refused by at least one: a key that opened any of them is the drive's key, and the copies it could not read are
+ * damaged ones, left out of the list so the next backup writes those files again.
+ */
+export const keyRefused = (opened: number, unread: Unread) => opened === 0 && unread.key.length > 0;
 
 /** A drive that lives in memory: the practice drive, and the tests. */
 export function memoryDrive(seed?: Manifest, delayMs = 0): Drive & { files: Map<string, string>; wraps: Map<string, Wrap> } {

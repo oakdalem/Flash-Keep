@@ -9,6 +9,8 @@ import {
   onDriveOnly,
   deletedElsewhere as trashedButHeld,
   aboutsFor,
+  keyRefused,
+  type Unread,
   adoptVersions,
   hidesAny,
   TRASH_CHOICES,
@@ -437,14 +439,21 @@ type Listed = { path: string; size: number; at?: number }[];
 // Hands the screen a turn, so it can draw and take touches during long work on a drive.
 const breathe = (ms = 0) => new Promise<void>((r) => setTimeout(() => r(), ms));
 
-async function withVersions(drive: Drive, manifest: Manifest, listed?: Listed): Promise<{ manifest: Manifest; adopted: number }> {
+async function withVersions(
+  drive: Drive,
+  manifest: Manifest,
+  listed?: Listed,
+): Promise<{ manifest: Manifest; adopted: number; opened: number; unread: Unread }> {
+  // Copies under hidden names that would not say what they are, and how many did.
+  const unread: Unread = { key: [], damaged: [] };
   const list = drive.listAll ?? drive.listVersions;
-  if (!listed && !list) return { manifest, adopted: 0 };
+  if (!listed && !list) return { manifest, adopted: 0, opened: 0, unread };
   try {
     const found = listed ?? (await list!());
-    return adoptVersions(manifest, found, await aboutsFor(drive, manifest, found));
+    const abouts = await aboutsFor(drive, manifest, found, unread);
+    return { ...adoptVersions(manifest, found, abouts), opened: Object.keys(abouts).length, unread };
   } catch {
-    return { manifest, adopted: 0 };
+    return { manifest, adopted: 0, opened: 0, unread: { key: [], damaged: [] } };
   }
 }
 
@@ -683,7 +692,21 @@ export function driveTrouble(fallback: string | null = null): string | null {
  * Why a recheck didn't finish: the drive isn't there (or another one is at its address), a backup is running, its list
  * needs a key this phone lacks, its list is damaged, it couldn't be read, or it was read but its list couldn't be written back.
  */
-export type RecheckFailure = { failed: "unplugged" | "busy" | "key" | "damaged" | "read" | "write"; detail?: string };
+export type RecheckFailure = {
+  failed: "unplugged" | "busy" | "key" | "damaged" | "read" | "write";
+  detail?: string;
+  /** With "key" after a rebuild: how many of the drive's encrypted files this phone's key was refused by (none opened). */
+  files?: number;
+};
+
+// How many copies the last rebuild of a drive's list left out because they could not be read: read once by the screen.
+let unreadCopies = 0;
+/** After a list was rebuilt: how many files on the drive were empty, cut short or unreadable and so are not in it. */
+export function rebuildLeftOut(): number {
+  const n = unreadCopies;
+  unreadCopies = 0;
+  return n;
+}
 
 /** Looks at what is really on a drive. Returns how many files are gone from it, or why it could not be looked at. */
 export async function recheckDrive(id: string, rebuild = false): Promise<number | RecheckFailure> {
@@ -693,6 +716,8 @@ export async function recheckDrive(id: string, rebuild = false): Promise<number 
   if (!link || !driveOnline(link)) return { failed: "unplugged" };
   if (link.kind !== "folder") return 0;
   let writing = false;
+  let filesRefused = 0;
+  unreadCopies = 0;
   // Reading a full drive takes a moment: the drive's page says so meanwhile.
   set({ reading: link.name });
   device.keepScreenOn("drive", true);
@@ -727,10 +752,13 @@ export async function recheckDrive(id: string, rebuild = false): Promise<number 
       return drive.exists!(path);
     });
     const found = await withVersions(drive, result.manifest, listed);
-    // A file under a hidden name that would not say what it is means this phone's key is not the drive's: no list is written.
-    if (remake && Object.keys(found.manifest).some(isHiddenPath)) {
+    // Only a key that opened none of the drive's hidden copies and was refused by them is not the drive's key: no list
+    // is written. A key that opened any is the right one, and a copy that is empty or cut short is left out of the list.
+    if (remake && keyRefused(found.opened, found.unread)) {
+      filesRefused = found.unread.key.length;
       throw new device.KeyNeeded("this phone's key does not open the drive's files");
     }
+    if (remake) unreadCopies = found.unread.key.length + found.unread.damaged.length;
     if (remake || result.gone > 0 || found.adopted > 0) {
       writing = true;
       await drive.writeText(MANIFEST_PATH, JSON.stringify(found.manifest));
@@ -738,8 +766,9 @@ export async function recheckDrive(id: string, rebuild = false): Promise<number 
     set({ drives: state.drives.map((d) => (d.id === id ? { ...d, manifest: found.manifest } : d)) });
     return result.gone;
   } catch (error) {
-    if (error instanceof device.KeyNeeded) return { failed: "key" };
+    if (error instanceof device.KeyNeeded) return filesRefused ? { failed: "key", files: filesRefused } : { failed: "key" };
     if (error instanceof RecordDamaged) return { failed: "damaged", detail: String(error.message).slice(0, 200) };
+    unreadCopies = 0;
     return { failed: writing ? "write" : "read", detail: String((error as Error)?.message ?? error).slice(0, 160) };
   } finally {
     set({ reading: null });

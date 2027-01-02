@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
-import { readList, writeList, foldersUnread, backupQueue, keepOf, aboutsFor, canPurge, deletedElsewhere, onDriveOnly, goneFromPhone, deletedBefore, leftOut, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, RecordDamaged, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
+import { WrongKey } from "./seal";
+import { spareSlot, SPARE_REST, keyRefused, type SpareCopy, type Unread, readList, writeList, foldersUnread, backupQueue, keepOf, aboutsFor, canPurge, deletedElsewhere, onDriveOnly, goneFromPhone, deletedBefore, leftOut, adoptVersions, driveNickname, newestCopy, versionPath, MANIFEST_PATH, TRASH_DAYS, purgeTrash, putBack, isPlain, isSealedPath, plainRules, memoryDrive, parseManifest, RecordDamaged, pickTarget, recheck, syncToDrive, type VaultFile } from "./sync";
 
 const file = (name: string, hash: string): VaultFile => ({
   id: name, name, kind: "file", size: 100, hash, uri: `local:${hash}`, addedAt: 0, updatedAt: 0,
@@ -819,6 +820,53 @@ test("the spare copy of the list is only replaced once the list itself is saved"
   expect(kept).toEqual([]);
   // The list is saved even when the spare then can't be.
   await writeList(async () => {}, async () => { throw new Error("unplugged"); });
+});
+
+test("a save replaces only one spare copy of the list, so the other stays untouched on the drive", async () => {
+  const whole = (at: number): SpareCopy => ({ whole: true, at });
+  let looks = 0;
+  const look = (spares: (SpareCopy | null)[]) => async () => {
+    looks++;
+    return spares;
+  };
+  // A new drive: the first spare is written. Saves that follow each other keep replacing that same one, without looking again.
+  expect(await spareSlot("usb-a", 1_000, look([null, null]))).toBe(0);
+  expect(await spareSlot("usb-a", 60_000, look([whole(1_000), null]))).toBe(0);
+  expect(await spareSlot("usb-a", 60_000 + SPARE_REST - 1, look([whole(60_000), null]))).toBe(0);
+  expect(looks).toBe(1);
+  // After a pause the first spare has long reached the drive: only now is the other one written.
+  const later = 60_000 + SPARE_REST * 3;
+  expect(await spareSlot("usb-a", later, look([whole(60_000), null]))).toBe(1);
+  // Both whole: the older one is replaced.
+  expect(await spareSlot("usb-b", later, look([whole(5), whole(9)]))).toBe(0);
+  expect(await spareSlot("usb-c", later, look([whole(9), whole(5)]))).toBe(1);
+  // A spare that was emptied by a cable pulled too soon is the one replaced, however new it looks; the whole one is kept.
+  expect(await spareSlot("usb-d", later, look([whole(5), { whole: false, at: 9 }]))).toBe(1);
+  expect(await spareSlot("usb-e", later, look([{ whole: false, at: 9 }, whole(5)]))).toBe(0);
+});
+
+test("rebuilding a drive's list leaves out hidden copies that are empty or cut short, and stops only for a key that opens none", async () => {
+  const good = "_data/aa/aa01.flashkeep";
+  const empty = "_data/bb/bb01.flashkeep";
+  const other = "_data/cc/cc01.flashkeep";
+  const found = [good, empty, other].map((path) => ({ path, size: 10 }));
+  const drive = memoryDrive();
+  drive.aboutOf = async (path) => {
+    if (path === good) return { path: "Vault/Tax return.pdf", at: 7 };
+    if (path === other) throw new WrongKey("the key does not open this file");
+    throw new Error("the encrypted file is cut short");
+  };
+  const unread: Unread = { key: [], damaged: [] };
+  const abouts = await aboutsFor(drive, {}, found, unread);
+  expect(unread).toEqual({ key: [other], damaged: [empty] });
+  // The key opened one copy, so it is the drive's key: the list is rebuilt from the healthy copy alone.
+  expect(keyRefused(Object.keys(abouts).length, unread)).toBe(false);
+  const { manifest } = adoptVersions({}, found, abouts);
+  expect(Object.keys(manifest)).toEqual(["Vault/Tax return.pdf"]);
+  // Damaged copies alone never read as a wrong key.
+  expect(keyRefused(0, { key: [], damaged: [empty] })).toBe(false);
+  // A key that opened nothing and was refused is not the drive's key.
+  expect(keyRefused(0, { key: [other], damaged: [empty] })).toBe(true);
 });
 
 test("a folder added again asks about files deleted in the app earlier, not about the rest", () => {

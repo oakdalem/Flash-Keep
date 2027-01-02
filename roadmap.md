@@ -12,6 +12,7 @@
 - [ ] Upload the social preview image in the repository's settings (GitHub → Settings → General → Social preview)
 - [ ] Later, for anyone who wants to take it on: bring back automatic checking of added folders on Android (removed because a folder chosen earlier was never read again on a pull, with no reason shown; reported on GrapheneOS). First step: show the exact reason the phone gives when a saved folder can't be reopened, then test on stock Android and on GrapheneOS. Until then, adding the folder again picks up its changes and skips what is unchanged
 - [ ] Not yet tried on real hardware:
+  - on a real Android phone and iPhone: the drive's list read back after each save and the two spare copies (only one replaced per session; a drive pulled without ejecting should come back with its list read from the other spare); rebuilding a list with an empty or cut-short file in `_data` (left out and counted, no wrong-key message)
   - the Android APK built without the network permission: the app's details list no network access, and adding photos, thumbnails, a backup, a restore and the three links still work
   - Stop during a backup and during Back up all plugged-in drives; on Android, the notice while the app looks for a known drive, the "found" message when one is plugged in, and a second drive at another drive's address not being taken for it
   - the three links at the bottom of the Drives screen and at the top of the packaged computer app; Recent backups grouped by drive, with Clear history, Clear all history and their Undo

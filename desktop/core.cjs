@@ -21,7 +21,12 @@ const SETTINGS = "_flashkeep.settings.json";
 // The spare copy of the record, read when the record itself is damaged or gone.
 const SPARE = "_flashkeep.spare.json";
 const SPARE_SEALED = "_flashkeep.spare.sealed";
-const NOT_FILES = new Set([RECORD, SEALED_RECORD, SETTINGS, SPARE, SPARE_SEALED]);
+// The phone keeps two spares and replaces only one at a time, so one is always at rest on the drive.
+const SPARES = [
+  [SPARE_SEALED, SPARE],
+  ["_flashkeep.spare.2.sealed", "_flashkeep.spare.2.json"],
+];
+const NOT_FILES = new Set([RECORD, SEALED_RECORD, SETTINGS, ...SPARES.flat()]);
 const VERSIONS = "_versions";
 const ENDING = ".flashkeep";
 const STAMP = /^(\d{4})-(\d\d)-(\d\d) (\d\d)\.(\d\d)\.(\d\d) /;
@@ -73,9 +78,15 @@ function stampOf(ms) {
 async function readRecord(root, key) {
   const main = await readOne(root, key, SEALED_RECORD, RECORD);
   if (main.record || main.state === "locked") return main;
-  // Damaged or gone: the spare copy the phone keeps of the record answers, when it is whole.
-  const spare = await readOne(root, key, SPARE_SEALED, SPARE);
-  return spare.record || spare.state === "locked" ? spare : main;
+  // Damaged or gone: a spare copy the phone keeps of the record answers, when it is whole. The one written last is tried first.
+  const written = (names) => Math.max(...names.map((name) => fs.statSync(path.join(root, name), { throwIfNoEntry: false })?.mtimeMs ?? -1));
+  let locked = null;
+  for (const [sealedName, plainName] of [...SPARES].sort((a, b) => written(b) - written(a))) {
+    const spare = await readOne(root, key, sealedName, plainName);
+    if (spare.record) return spare;
+    if (spare.state === "locked") locked = locked ?? spare;
+  }
+  return locked ?? main;
 }
 
 async function readOne(root, key, sealedName, plainName) {
