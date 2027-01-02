@@ -42,7 +42,7 @@ There is no limit on the number of drives: as many as the phone shows at once ca
 
 1. Open the app and press **Add → All photos**, so photos taken, changed or deleted since last time are picked up.
 2. Press **Add → A folder** and choose each folder you back up again, for the same reason.
-3. Plug in a drive and wait until the app shows it (drives are the one thing the app looks for by itself).
+3. Plug in a drive and wait until the app shows it (drives are the one thing the app looks for by itself). It looks every few seconds, and only while the app is open on the screen: with the app in the background or the phone locked it checks nothing, and it looks again the moment you return to it. Only drives already added are found this way; a new drive is added once by hand.
 4. Press **Back up**.
 
 A backup copies what is on the app's list as it stands. Skip steps 1 and 2 and it still runs, but it does not know about photos or files that were added or deleted since.
