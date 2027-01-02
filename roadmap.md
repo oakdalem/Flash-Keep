@@ -15,7 +15,7 @@
   - Stop during a backup and during Back up all plugged-in drives; on Android, the notice while the app looks for a known drive, the "found" message when one is plugged in, and a second drive at another drive's address not being taken for it
   - the three links at the bottom of the Drives screen and at the top of the packaged computer app; Recent backups grouped by drive, with Clear history, Clear all history and their Undo
   - hiding sizes and dates
-  - the screen staying on during a backup, during Back up all plugged-in drives and during Restore many at once, and going back to its normal timeout afterwards, on an iPhone and an Android phone
+  - the screen staying on during a backup, during Back up all plugged-in drives, during Restore many at once and during every other drive step or folder and photo read (adding a folder or All photos with a lot of files, Recheck the drive, emptying a full trash), and going back to its normal timeout afterwards, on an iPhone and an Android phone
   - times and dates following the device: an iPhone and an Android phone switched to a 24-hour clock and to a day-first region, and the computer app on a computer set that way
   - the reading and checking spinners, the one-pass recheck, and the settings question after Recheck the drive
   - `expo/build-apk.sh` on Linux; remembering the key in the macOS computer app

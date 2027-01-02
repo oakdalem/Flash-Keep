@@ -6,6 +6,7 @@ export const photosAvailable = true;
 export const timeStyle = () => styleOf();
 /** Quick view leaves the screen to the browser. */
 export const keepScreenOn = (_reason: string, _on: boolean) => {};
+export const awake = <T>(_reason: string, work: () => Promise<T>): Promise<T> => work();
 export const foldersAvailable = false;
 export const folderAccessKept = false;
 export class WrongPlace extends Error {}

@@ -549,7 +549,7 @@ export async function addFromDrive(id: string, paths: readonly string[], onProgr
   const plan = await planFor(link, paths);
   if (typeof plan === "string") return plan;
   const photos = state.library && plan.library && paths.some((p) => p.startsWith("Photos/"));
-  const library = photos ? (await device.scanLibrary(false).catch(() => null))?.items : undefined;
+  const library = photos ? (await device.awake("add", () => device.scanLibrary(false).catch(() => null)))?.items : undefined;
   let added = 0;
   let failed = 0;
   // Files whose folder has to be chosen again first.
@@ -617,7 +617,7 @@ export async function putBackFromTrash(id: string, paths: readonly string[]): Pr
   if (typeof plan === "string") return plan;
   let manifest: Manifest;
   try {
-    manifest = await putBack(opened(link), paths);
+    manifest = await device.awake("drive", () => putBack(opened(link), paths));
     set({ drives: state.drives.map((d) => (d.id === id ? { ...d, manifest } : d)) });
   } catch (error) {
     noteTrouble(error);
@@ -646,6 +646,8 @@ export async function emptyTrash(id: string, paths: readonly string[], early = f
   const link = state.drives.find((d) => d.id === id);
   // The drive at this address has to be this very drive: another one plugged in at it is never read or changed in its name.
   if (!link || state.sync || !driveOnline(link)) return null;
+  // Held until the last file is gone: a full trash can take longer than the screen's timeout.
+  device.keepScreenOn("drive", true);
   try {
     // The screen gets a turn before the drive is touched and after each file, so its spinner shows and counts.
     await breathe(50);
@@ -658,6 +660,8 @@ export async function emptyTrash(id: string, paths: readonly string[], early = f
   } catch (error) {
     noteTrouble(error);
     return null;
+  } finally {
+    device.keepScreenOn("drive", false);
   }
 }
 
@@ -691,6 +695,7 @@ export async function recheckDrive(id: string, rebuild = false): Promise<number 
   let writing = false;
   // Reading a full drive takes a moment: the drive's page says so meanwhile.
   set({ reading: link.name });
+  device.keepScreenOn("drive", true);
   try {
     await breathe(50);
     const drive = device.openDrive(link.uri, null);
@@ -738,6 +743,7 @@ export async function recheckDrive(id: string, rebuild = false): Promise<number 
     return { failed: writing ? "write" : "read", detail: String((error as Error)?.message ?? error).slice(0, 160) };
   } finally {
     set({ reading: null });
+    device.keepScreenOn("drive", false);
   }
 }
 
@@ -762,6 +768,7 @@ export async function chooseDrive(
     // A drive that already holds a backup keeps its record of what is on it.
     // Reading a full drive takes a moment: the screens say so meanwhile.
     set({ reading: picked.name });
+    device.keepScreenOn("drive", true);
     let manifest: Manifest;
     let mark: string | undefined;
     let fresh = false;
@@ -787,6 +794,7 @@ export async function chooseDrive(
       fresh = !mark;
     } finally {
       set({ reading: null });
+      device.keepScreenOn("drive", false);
     }
     // Two drives can end up carrying one id (a drive copied onto another, or stamped by a build that mixed them up).
     // Adding a drive, or re-linking a row that has no id yet, with a drive that carries another row's id is asked about.
@@ -908,6 +916,7 @@ export type SettingsQuestion = { driveId: string; drive: string; ask: SettingNam
 export async function checkDriveSettings(id?: string): Promise<SettingsQuestion | null> {
   const target = id ? (state.drives.find((d) => d.id === id && driveOnline(d)) ?? null) : targetDrive(state);
   if (!target || target.kind !== "folder" || state.sync) return null;
+  device.keepScreenOn("drive", true);
   try {
     const drive = device.openDrive(target.uri, null);
     const text = await drive.readText(SETTINGS_PATH);
@@ -919,6 +928,8 @@ export async function checkDriveSettings(id?: string): Promise<SettingsQuestion 
     if (write) await drive.writeText(SETTINGS_PATH, JSON.stringify({ ...mine, drive: markOf(text) ?? target.mark }));
   } catch {
     // A drive that can't be read is reported by the backup itself.
+  } finally {
+    device.keepScreenOn("drive", false);
   }
   return null;
 }
@@ -929,12 +940,15 @@ export async function answerDriveSettings(q: SettingsQuestion, useDrive: boolean
   // The person may have swapped drives while the question was up: the answer is only ever written to the drive it was about.
   if (!link || !driveOnline(link)) return false;
   const mine = useDrive ? adopt(settingsNow(state), q.theirs, q.ask) : settingsNow(state);
+  device.keepScreenOn("drive", true);
   try {
     const drive = device.openDrive(link.uri, null);
     const own = markOf(await drive.readText(SETTINGS_PATH).catch(() => null));
     await drive.writeText(SETTINGS_PATH, JSON.stringify({ ...mine, drive: own ?? link.mark }));
   } catch {
     return false;
+  } finally {
+    device.keepScreenOn("drive", false);
   }
   if (useDrive) {
     const hide = { names: mine.hideNames, sizes: mine.hideSizes, dates: mine.hideDates };

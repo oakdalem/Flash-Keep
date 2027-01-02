@@ -69,6 +69,16 @@ export function keepScreenOn(reason: string, on: boolean) {
   } catch {}
 }
 
+/** Holds the screen on for as long as `work` takes, however it ends. */
+export async function awake<T>(reason: string, work: () => Promise<T>): Promise<T> {
+  keepScreenOn(reason, true);
+  try {
+    return await work();
+  } finally {
+    keepScreenOn(reason, false);
+  }
+}
+
 /**
  * How this phone is set to write times and dates. The 12 or 24-hour switch is read from the phone itself, because the
  * language alone does not say it (an iPhone in US English can be set to 24 hours); the region decides day or month first.
@@ -402,7 +412,8 @@ async function fetchCopy(options: Copy, dest: Place) {
 export async function restore(options: Copy): Promise<"done" | "canceled"> {
   const folder = await chooseFolder();
   if (!folder) return "canceled";
-  await fetchCopy(options, { root: folder.uri, path: options.name.split("/").pop() ?? options.name });
+  // Held only once the folder is chosen: one big file can take longer than the screen's timeout.
+  await awake("restore", () => fetchCopy(options, { root: folder.uri, path: options.name.split("/").pop() ?? options.name }));
   return "done";
 }
 
@@ -491,7 +502,7 @@ async function show(file: File): Promise<Shown> {
 /** Opens a backed-up file, or one of its older copies, in the phone's own viewer without saving it anywhere. */
 export async function previewCopy(options: Copy): Promise<Shown> {
   const dest = new File(previewDir(), options.name.split("/").pop() ?? options.name);
-  await fetchCopy(options, dest);
+  await awake("open", () => fetchCopy(options, dest));
   return show(dest);
 }
 
@@ -500,7 +511,7 @@ export async function previewLocal(file: { name: string; path?: string; uri: str
   // On Android a file left in its own folder is an address the viewer can't open, so it is made readable for the moment.
   if (!file.assetId && !(SAF && file.ref)) return show(new File(localUri(file)));
   const dest = new File(previewDir(), file.name.split("/").pop() ?? file.name);
-  await (await source(localUri(file))).copy(dest, { overwrite: true });
+  await awake("open", async () => (await source(localUri(file))).copy(dest, { overwrite: true }));
   return show(dest);
 }
 
@@ -594,13 +605,15 @@ export async function pickFiles(): Promise<Picked[]> {
   } catch {}
   stage.create({ intermediates: true, idempotent: true });
   const out: Picked[] = [...kept];
-  for (const [i, file] of others.entries()) {
-    const slot = new Directory(stage, String(i));
-    slot.create({ idempotent: true });
-    await file.copy(slot);
-    const copy = slot.list()[0];
-    if (copy instanceof File) out.push({ ...describe(copy, plain(copy.name)), temp: true });
-  }
+  await awake("add", async () => {
+    for (const [i, file] of others.entries()) {
+      const slot = new Directory(stage, String(i));
+      slot.create({ idempotent: true });
+      await file.copy(slot);
+      const copy = slot.list()[0];
+      if (copy instanceof File) out.push({ ...describe(copy, plain(copy.name)), temp: true });
+    }
+  });
   return out;
 }
 
@@ -613,9 +626,12 @@ export async function pickFolder(found?: (count: number) => void): Promise<Folde
   const root = await chooseFolder();
   if (!root) return { items: [] };
   found?.(0);
-  // Long enough for the screen to come back from the picker and draw that it is working, before the folder is read.
-  await breathe(80);
-  return listFolder(root, nameOf(root) || "Folder", found);
+  // Held from the moment the folder is chosen: listing a big folder can outlast the screen's timeout.
+  return awake("add", async () => {
+    // Long enough for the screen to come back from the picker and draw that it is working, before the folder is read.
+    await breathe(80);
+    return listFolder(root, nameOf(root) || "Folder", found);
+  });
 }
 
 async function listFolder(root: Directory, top: string, found?: (count: number) => void): Promise<FolderPick> {

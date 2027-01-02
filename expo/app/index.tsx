@@ -128,6 +128,13 @@ export default function VaultScreen() {
   const [round, setRound] = useState<{ n: number; of: number } | null>(null);
   // What is being added right now, shown while a big folder or a long list of files is taken in.
   const [adding, setAdding] = useState<string | null>(null);
+  // Reading a folder or the photo library and adding what was found hold the screen on: with a lot of files it outlasts the screen's timeout.
+  const busyAdding = adding !== null;
+  useEffect(() => {
+    if (!busyAdding) return;
+    keepScreenOn("adding", true);
+    return () => keepScreenOn("adding", false);
+  }, [busyAdding]);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const listed = useMemo(() => listFiles(rows, query, open), [rows, query, open]);
