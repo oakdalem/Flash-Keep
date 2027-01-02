@@ -628,23 +628,24 @@ export default function VaultScreen() {
                 <Text numberOfLines={1} ellipsizeMode="middle" className="text-foreground" style={{ fontSize: 15 }}>
                   {s.sync?.name ? `${s.sync.checking ? "Checking" : "Copying"} ${s.sync.name}` : s.sync ? "Checking what changed" : "Getting the next drive ready"}
                 </Text>
-                <Meter
-                  bare
-                  kind="bar"
-                  label="Backup progress"
-                  value={s.sync?.done ?? 0}
-                  max={Math.max(1, s.sync?.total ?? 1)}
-                  valueText={`${s.sync?.done ?? 0} of ${s.sync?.total ?? 0} copies written`}
-                />
+                <View className="flex-row items-center gap-stack">
+                  <View className="flex-1">
+                    <Meter
+                      bare
+                      kind="bar"
+                      label="Backup progress"
+                      value={s.sync?.done ?? 0}
+                      max={Math.max(1, s.sync?.total ?? 1)}
+                      valueText={`${s.sync?.done ?? 0} of ${s.sync?.total ?? 0} copies written`}
+                    />
+                  </View>
+                  {halting || s.sync?.stopping ? null : <Quiet label="Stop" onPress={stop} />}
+                </View>
                 {halting || s.sync?.stopping ? (
                   <Text className="text-muted-foreground" style={{ fontSize: 14, lineHeight: 19 }}>
                     Stopping once this file is finished, so nothing is left half written. A big video can take a moment.
                   </Text>
-                ) : (
-                  <View className="items-end">
-                    <Quiet label="Stop" onPress={stop} />
-                  </View>
-                )}
+                ) : null}
               </View>
             ) : !target ? (
               <GlassButton prominent fullWidth tint={c.primary} label={s.drives.length === 0 ? "Add a drive" : again ? "Choose the drive again" : "Check drives"} onPress={again || s.drives.length === 0 ? reconnect : () => router.push("/drives")} />
