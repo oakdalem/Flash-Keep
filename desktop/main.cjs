@@ -17,13 +17,13 @@ let busy = false;
 let temp = null;
 
 
-const publicItemsWith = () => items.map(({ id, path: p, sealed, size, older, trashedAt, hidden }) => ({ id, path: p, sealed, size, older, trashedAt, hidden }));
+const publicItemsWith = () => items.map(({ id, path: p, sealed, size, older, trashedAt, hidden, broken }) => ({ id, path: p, sealed, size, older, trashedAt, hidden, broken }));
 
 async function load(folder) {
   const found = await core.scan(folder, key);
   root = folder;
   items = found.items;
-  return { folder, items: publicItemsWith(), record: found.record, recordState: found.recordState, nameless: found.nameless, unreadable: found.unreadable, key: key ? await core.checkKey(root, items, key) : "missing" };
+  return { folder, items: publicItemsWith(), record: found.record, recordState: found.recordState, nameless: found.nameless, broken: found.broken, unreadable: found.unreadable, key: key ? await core.checkKey(root, items, key) : "missing" };
 }
 
 // Where a remembered key lives: encrypted by the computer's key store, in this app's own settings folder.

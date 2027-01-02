@@ -115,7 +115,8 @@ async function readOne(root, key, sealedName, plainName) {
 /**
  * Everything on the drive: latest copies and older copies, found by walking the folder, so a damaged or missing
  * record loses nothing. The record adds what is in the trash and the real names of files kept under hidden names;
- * a hidden file the record does not know is asked what it is (that needs the key).
+ * a hidden file the record does not know is asked what it is (that needs the key). One that is empty or damaged
+ * cannot answer: it is marked `broken` and counted apart from the ones that only wait for the key.
  */
 async function scan(root, key = null) {
   const items = [];
@@ -153,6 +154,7 @@ async function scan(root, key = null) {
     }
   }
   let nameless = 0;
+  let broken = 0;
   for (const item of items) {
     const version = olderOnes.get(item.disk);
     if (latest.has(item.disk)) {
@@ -177,15 +179,21 @@ async function scan(root, key = null) {
             item.older = stampOf(about.at);
           }
         }
-      } catch {}
+      } catch (error) {
+        // The key is not at fault when the file itself is cut short or changed: say so instead of asking for the key.
+        if (error instanceof Problem && error.code !== "key") item.broken = "damaged";
+      }
     }
-    if (item.hidden) nameless++;
+    // A hidden file with nothing in it has no name to give, whatever the key: a copy that never got written.
+    if (item.hidden && item.size === 0) item.broken = "empty";
+    if (item.hidden && item.broken) broken++;
+    else if (item.hidden) nameless++;
     const at = record?.[item.path]?.trashedAt;
     if (typeof at === "number") item.trashedAt = at;
   }
   items.sort((a, b) => a.path.localeCompare(b.path) || (a.older ? 1 : 0) - (b.older ? 1 : 0) || b.olderAt - a.olderAt);
   items.forEach((item, i) => (item.id = i));
-  return { items, record: state !== "none", recordState: state, unreadable, nameless };
+  return { items, record: state !== "none", recordState: state, unreadable, nameless, broken };
 }
 
 async function readFull(handle, buffer) {

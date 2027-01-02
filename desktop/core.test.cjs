@@ -184,6 +184,21 @@ test("a drive written by the phone with names, sizes and dates hidden opens here
   // Padded on the drive, exact once saved.
   assert.ok(fs.statSync(path.join(d.root, `_data/a0/${id("a")}.flashkeep`)).size > 20_000);
 
+  // A hidden file that is empty or cut short is told apart from one that only waits for the key.
+  d.put(`_data/e0/${id("e")}.flashkeep`, Buffer.alloc(0));
+  const strayFile = fs.readFileSync(path.join(d.root, `_data/d0/${id("d")}.flashkeep`));
+  d.put(`_data/f0/${id("f")}.flashkeep`, strayFile.subarray(0, 30));
+  const holes = await core.scan(d.root, key);
+  assert.equal(holes.broken, 2);
+  assert.equal(holes.nameless, 0);
+  assert.deepEqual(holes.items.filter((i) => i.broken).map((i) => i.broken).sort(), ["damaged", "empty"]);
+  assert.equal((await core.scan(d.root)).items.filter((i) => i.broken).length, 1);
+  const other = await core.scan(d.root, crypto.randomBytes(32));
+  assert.equal(other.broken, 2);
+  assert.ok(other.nameless > 0);
+  fs.rmSync(path.join(d.root, "_data/e0"), { recursive: true });
+  fs.rmSync(path.join(d.root, "_data/f0"), { recursive: true });
+
   // A list that was cut off while being saved is damaged, not locked: the files are still found and named.
   const whole = fs.readFileSync(path.join(d.root, "_flashkeep.sealed"));
   d.put("_flashkeep.sealed", whole.subarray(0, whole.length - 9));

@@ -48,12 +48,22 @@ function el(tag, cls, text) {
 }
 
 const HIDDEN_FOLDER = "Hidden names";
+// Hidden files with nothing readable in them: left by a copy that was cut short, not waiting for a key.
+const BROKEN_FOLDER = "Empty or damaged";
+const groupOf = (item) => (item.broken ? BROKEN_FOLDER : HIDDEN_FOLDER);
+
+/** What stands in for the name of a file whose real name could not be read, and why. */
+function unknownName(item) {
+  if (item.broken === "empty") return "Empty file: nothing was written here, so there is nothing to open";
+  if (item.broken) return "Damaged file: it was cut short or changed, so it cannot be opened";
+  return keyState === "ok" ? "Hidden name: this recovery key does not open this file" : "Hidden name: enter the recovery key to see what this is";
+}
 
 /** The files to show, as folders holding folders and files, each folder knowing everything under it. */
 function tree(rows) {
   const top = { path: "", folders: new Map(), files: [], all: [], size: 0 };
   for (const item of rows) {
-    const parts = item.hidden ? [HIDDEN_FOLDER] : item.path.split("/").slice(0, -1);
+    const parts = item.hidden ? [groupOf(item)] : item.path.split("/").slice(0, -1);
     let at = top;
     at.all.push(item);
     at.size += item.size;
@@ -83,7 +93,7 @@ function fileRow(item, depth) {
     else picked.delete(item.id);
     draw();
   });
-  const name = el("span", item.hidden ? "name unknown" : "name", item.hidden ? "Hidden name: enter the recovery key to see what this is" : item.path.slice(item.path.lastIndexOf("/") + 1));
+  const name = el("span", item.hidden ? "name unknown" : "name", item.hidden ? unknownName(item) : item.path.slice(item.path.lastIndexOf("/") + 1));
   name.title = item.hidden ? "" : item.path;
   row.append(box, name);
   if (item.older) row.append(el("span", "tag", olderLabel(item.older)));
@@ -91,6 +101,7 @@ function fileRow(item, depth) {
   if (!item.sealed) row.append(el("span", "tag", "Not encrypted"));
   row.append(el("span", "size", size(item.size)));
   const open = el("button", "", "Open");
+  open.disabled = !!item.broken;
   open.addEventListener("click", async () => {
     if (item.sealed && keyState !== "ok") return say("Enter the recovery key first.", "bad");
     say(`Opening ${item.path}…`);
@@ -219,7 +230,7 @@ function loaded(result) {
   items = result.items;
   picked = new Set();
   // A drive with a single folder at its top shows that folder open; more than one start closed, as an overview.
-  const tops = new Set(items.map((i) => (i.hidden ? HIDDEN_FOLDER : i.path.includes("/") ? i.path.slice(0, i.path.indexOf("/")) : null)).filter(Boolean));
+  const tops = new Set(items.map((i) => (i.hidden ? groupOf(i) : i.path.includes("/") ? i.path.slice(0, i.path.indexOf("/")) : null)).filter(Boolean));
   if (opened.size === 0 && tops.size === 1) opened = new Set(tops);
   outFolder = null;
   $("showOut").hidden = true;
@@ -242,6 +253,7 @@ function loaded(result) {
         ? "."
         : ". No Flash Keep record was found here, so every file in the folder is listed.") +
     (result.nameless && result.recordState !== "locked" ? ` ${plural(result.nameless, "file")} with a hidden name could not be identified.` : "") +
+    (result.broken ? ` ${plural(result.broken, "file")} on the drive ${result.broken === 1 ? "is" : "are"} empty or damaged, left by a copy that was cut short.` : "") +
     (result.unreadable ? ` ${plural(result.unreadable, "item")} could not be read.` : "");
   say("");
   keyNote();
